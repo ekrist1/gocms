@@ -9,7 +9,7 @@
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
     <div class="page-heading entry-heading">
-        <a class="icon-action" href="{{.CPPrefix}}/collections/{{.Collection.Handle}}" aria-label="Back to {{.Collection.Title}}" title="Back to {{.Collection.Title}}"><cms-icon name="ArrowLeft"></cms-icon></a>
+        <a class="icon-action" href="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if and .Collection.Settings.V.Structure (ne .Site .DefaultSite)}}?site={{.Site}}{{end}}" aria-label="Back to {{.Collection.Title}}" title="Back to {{.Collection.Title}}"><cms-icon name="ArrowLeft"></cms-icon></a>
         <h1><span>{{if .IsNew}}New entry{{else}}{{.Entry.Title}}{{end}}</span>{{if not .IsNew}}<span class="status" data-state="{{.Entry.Status}}">{{.Entry.Status}}</span>{{end}}</h1>
         <span class="hint" x-show="dirty" x-cloak role="status">Unsaved changes</span>
         {{if not .IsNew}}{{with .Entry.URI}}<a class="icon-action" href="{{.}}" target="_blank" rel="noopener" title="View saved page" aria-label="View saved page"><cms-icon name="ExternalLink"></cms-icon></a>{{end}}{{end}}

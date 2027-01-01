@@ -44,6 +44,18 @@ Paths are relative to `/api/cms`. Writes need a token and the permission listed 
 | Redirects | `GET`, `POST /redirects` · `GET`, `PUT`, `DELETE /redirects/{redirect}` |
 | Account | `GET /me` · `POST /tokens` |
 
+## Collection ordering
+
+Set `settings.structure` to an object to enable [ordering](content-modelling.md#ordering), for example `{"max_depth":2,"expects_root":true}`. Omit the limit or use 0 for unlimited depth. Use `null` to disable ordering.
+
+Read the current tree with an authenticated `GET /collections/{collection}/tree`. Send the complete tree with `PUT /collections/{collection}/tree` and the `reorder entries` permission. Use `?site=fr` to select a site. Include each entry ID once, including drafts. The server rejects missing, duplicate, foreign or overly deep entries.
+
+```json
+{"tree":[{"entry":"PARENT_ID","children":[{"entry":"CHILD_ID"}]},{"entry":"NEXT_ID"}]}
+```
+
+Ordered lists default to the configured site. The tree determines each entry’s numeric `order` before pagination. Use `sort` to override it for a query.
+
 ## Find entries
 
 ```text

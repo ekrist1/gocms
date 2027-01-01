@@ -34,7 +34,10 @@ func (s *resolver) navigation(handle string) ([]*NavItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := models.ResolveNavigation(s.ctx, tree.Tree.V)
+	return s.resolveTree(tree.Tree.V)
+}
+func (s *resolver) resolveTree(nodes []models.TreeNode) ([]*NavItem, error) {
+	items, err := models.ResolveNavigation(s.ctx, nodes)
 	if err != nil {
 		return nil, err
 	}

@@ -138,6 +138,10 @@ func (e Entry) ComputeURI(col *Collection) *string {
 	if col == nil {
 		return e.URI
 	}
+	return e.computeURI(col, "", 1, col.Settings.V.Structure.HasRoot() && (e.Order != nil && *e.Order == 1 || e.Order == nil && e.Slug == "home"))
+}
+
+func (e Entry) computeURI(col *Collection, parent string, depth int, root bool) *string {
 	pattern := col.RoutePattern(e.Site)
 	if pattern == "" {
 		return nil
@@ -152,6 +156,13 @@ func (e Entry) ComputeURI(col *Collection) *string {
 		"{id}":         e.ID,
 		"{collection}": e.Collection,
 		"{mount}":      strings.Trim(col.Settings.V.Mount, "/"),
+	}
+	if col.Settings.V.Structure != nil {
+		repl["{parent_uri}"] = strings.Trim(parent, "/")
+		repl["{depth}"] = fmt.Sprint(depth)
+		if root {
+			repl["{slug}"] = ""
+		}
 	}
 	if e.Date != nil {
 		repl["{year}"] = fmt.Sprintf("%04d", e.Date.Year())
@@ -169,11 +180,6 @@ func (e Entry) ComputeURI(col *Collection) *string {
 		}
 		return ""
 	})
-	// Handle home slug on root-structured collections
-	if e.Slug == "home" && col.Settings.V.Structure != nil && col.Settings.V.Structure.Root {
-		root := "/"
-		return &root
-	}
 	// Collapse duplicate slashes
 	for strings.Contains(uri, "//") {
 		uri = strings.ReplaceAll(uri, "//", "/")

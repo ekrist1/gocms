@@ -148,6 +148,8 @@ The links use Tailwind classes. To write your own, loop over `.Links`.
 
 ## Menus
 
+For an orderable collection, `cmsEntries`, `cmsPaginate` and `cmsCollection` list parents before their children in the saved order. An explicit `sort` overrides ordering. Use `cmsTree "pages"` to render the hierarchy with the same recursive template as a menu. A hidden parent hides its branch in the tree.
+
 `cmsNav` returns the items of a [menu](content-modelling.md#navigation), or nothing if there is no menu with that handle.
 
 ```html
@@ -190,8 +192,9 @@ These work in every view of your application.
 | --- | --- |
 | `cmsEntries "blog" "limit" 5` | Entries that match. See [Lists of entries](#lists-of-entries) |
 | `cmsPaginate "blog" "per_page" 10` | One page of entries. See [Pages](#pages) |
-| `cmsCollection "blog"` | All published entries, newest first |
+| `cmsCollection "blog"` | Published entries in the collection’s default order |
 | `cmsEntry "pages" "about"` | One published entry, by slug, or nothing |
+| `cmsTree "pages"` | Published entries of an orderable collection, nested like menu items |
 | `cmsNav "main"` | The items of a menu. See [Menus](#menus) |
 | `cmsTaxonomy "tags"` | All terms, with their own `.Fields` |
 | `cmsGlobal "site"` | The values of a global set, as they are stored |

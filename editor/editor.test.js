@@ -1604,3 +1604,47 @@ test('history restores list filters, scroll and the editor tab without storing d
   assert.equal(main.querySelector('details').open, true)
   assert.equal(main.querySelector('input').value, 'original')
 })
+
+test('collection reordering moves branches and enforces depth without menu editing controls', async (t) => {
+  const window = openPanel(t, `<input name="_token" value="csrf">
+    <cms-navigation-editor collection editable expect-root site="fr" handle="pages" max-depth="2"
+      items='[{"entry":"a"},{"entry":"b"},{"entry":"c"}]'
+      entries='[{"id":"a","title":"Home"},{"id":"b","title":"Team"},{"id":"c","title":"Contact"}]'>
+    </cms-navigation-editor>`)
+  const editor = window.document.querySelector('cms-navigation-editor')
+  await editor.updateComplete
+  assert.equal(editor.querySelector('.pill').textContent, 'Root')
+  assert.equal(editor.querySelector('[title=Remove],.builder-tools,.entry-picker'), null)
+  const move = async (index, key) => {
+    editor.querySelectorAll('.grip')[index].dispatchEvent(
+      new window.KeyboardEvent('keydown', { key, bubbles: true }),
+    )
+    await editor.updateComplete
+  }
+  const levels = () => [...editor.querySelectorAll('.menu-row')].map(row =>
+    row.style.getPropertyValue('--depth') + row.querySelector('.field-title span').textContent,
+  )
+  await move(1, 'ArrowRight')
+  await move(0, 'ArrowDown')
+  assert.deepEqual(levels(), ['0Contact','0Home','1Team'])
+  await move(1, 'ArrowRight')
+  assert.deepEqual(levels(), ['0Contact','0Home','1Team'])
+  let sent
+  window.fetch = async (url, {body}) => {
+    sent = [url, JSON.parse(body)]
+    return {ok:false,status:422,json:async()=>({message:'Reload the list.'})}
+  }
+  editor.querySelector('.save-menu').click()
+  await tick()
+  assert.equal(sent[0], '/admin/collections/pages/order')
+  assert.equal(sent[1].site, 'fr')
+  assert.equal(sent[1].items[1].children[0].entry, 'b')
+  assert.equal(editor.dataset.dirty,'true')
+  assert.equal(editor.querySelector('[role=alert]').textContent, 'Reload the list.')
+  await move(2, 'ArrowLeft')
+  editor.maxDepth = 1
+  await editor.updateComplete
+  await move(1, 'ArrowRight')
+  assert.deepEqual(levels(), ['0Contact','0Home','0Team'])
+  assert.equal(editor.querySelector('[title="Move in"]'),null)
+})

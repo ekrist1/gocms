@@ -66,10 +66,14 @@ func (s *resolver) query(handles string, args []any) (*entryQuery, options, erro
 	if len(args)%2 != 0 {
 		return nil, opt, errors.New("give names and values in pairs")
 	}
+	hasSite := false
 	for i := 0; i < len(args); i += 2 {
 		name, ok := args[i].(string)
 		if !ok {
 			return nil, opt, fmt.Errorf("%v is in the place of a name", args[i])
+		}
+		if name == "site" || strings.HasPrefix(name, "site:") {
+			hasSite = true
 		}
 		value := args[i+1]
 		switch name {
@@ -94,16 +98,25 @@ func (s *resolver) query(handles string, args []any) (*entryQuery, options, erro
 			}
 		}
 	}
-	if opt.sort == "" {
-		opt.sort = "-date,-created_at"
-		if len(names) == 1 && names[0] != "*" {
-			if col, err := model.Query[models.Collection]().WhereEq("handle", names[0]).First(s.ctx); err == nil && col.Settings.V.SortField != "" {
+	if len(names) == 1 && names[0] != "*" {
+		if col, err := model.Query[models.Collection]().WhereEq("handle", names[0]).First(s.ctx); err == nil {
+			if col.Settings.V.Structure != nil {
+				if !hasSite {
+					q = q.WhereEq("site", s.c.DefaultSite)
+				}
+				if opt.sort == "" {
+					opt.sort = "order"
+				}
+			} else if opt.sort == "" && col.Settings.V.SortField != "" {
 				opt.sort = col.Settings.V.SortField
 				if !strings.EqualFold(col.Settings.V.SortDir, "asc") {
 					opt.sort = "-" + opt.sort
 				}
 			}
 		}
+	}
+	if opt.sort == "" {
+		opt.sort = "-date,-created_at"
 	}
 	q, err = order(q, opt.sort)
 	return q, opt, err

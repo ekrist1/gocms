@@ -1,8 +1,10 @@
 package cp
 
 import (
+	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -274,6 +276,9 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 		Dated          bool   `json:"dated"`
 		DefaultPublish bool   `json:"default_publish"`
 		Configure      bool   `json:"configure"`
+		Orderable      bool   `json:"orderable"`
+		MaxDepth       int    `json:"max_depth"`
+		ExpectRoot     bool   `json:"expect_root"`
 		// Blank values arrive as null, so a map tells "Default" from "not on the form".
 		Views formValues `json:"view"`
 	}
@@ -294,6 +299,10 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 			c.flashError(r, "Enter a collection title.")
 			return web.Redirect(c.CPPrefix + "/collections/" + handle + "?settings=1")
 		}
+		settings.Structure = nil
+		if form.Orderable {
+			settings.Structure = &models.CollectionStructure{MaxDepth: form.MaxDepth, ExpectsRoot: form.ExpectRoot}
+		}
 		settings.Dated = form.Dated
 		settings.DefaultPublishState = form.DefaultPublish
 		for key, name := range form.Views.strings() {
@@ -309,7 +318,7 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 		}
 	}
 	if err := models.UpdateCollection(r, &col, title, settings); err != nil {
-		if !errors.Is(err, models.ErrRouteConflict) && !errors.Is(err, models.ErrInvalidRoute) {
+		if !errors.Is(err, models.ErrStructure) && !errors.Is(err, models.ErrRouteConflict) && !errors.Is(err, models.ErrInvalidRoute) {
 			return web.Fail(err)
 		}
 		c.flashError(r, err.Error())
@@ -320,7 +329,11 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 }
 
 type EntriesPage struct {
-	Configure bool
+	Site                     string
+	Sites                    []string
+	Depth                    map[string]int
+	OrderItems, OrderEntries string
+	Configure                bool
 	LayoutData
 	Collection models.Collection
 	Entries    []models.Entry
@@ -334,26 +347,51 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	entries, err := model.Query[models.Entry]().
-		WhereEq("collection", handle).
-		OrderByDesc("updated_at").
-		Get(r)
-	if err != nil {
-		return web.Fail(err)
+	page := EntriesPage{Configure: r.URL.Query().Get("settings") == "1", LayoutData: c.layout(r, col.Title), Collection: col, Site: c.DefaultSite}
+	if col.Settings.V.Structure != nil {
+		page.Sites, err = model.Query[models.Entry]().WhereEq("collection", handle).Distinct().Pluck[string](r, "site")
+		if err != nil {
+			return web.Fail(err)
+		}
+		if !slices.Contains(page.Sites, c.DefaultSite) {
+			page.Sites = append(page.Sites, c.DefaultSite)
+		}
+		slices.Sort(page.Sites)
+		if site := r.URL.Query().Get("site"); site != "" && slices.Contains(page.Sites, site) {
+			page.Site = site
+		}
+		order, err := models.ReadOrder(r, &col, page.Site)
+		if err != nil {
+			return web.Fail(err)
+		}
+		page.Entries, page.Depth = order.Entries, order.Depth
+		if r.URL.Query().Get("reorder") == "1" && page.Can("reorder entries") {
+			items, err := json.Marshal(order.Items)
+			if err != nil {
+				return web.Fail(err)
+			}
+			page.OrderItems = string(items)
+		}
+	} else {
+		page.Entries, err = model.Query[models.Entry]().WhereEq("collection", handle).OrderByDesc("updated_at").Get(r)
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 	bps, err := model.Query[models.Blueprint]().WhereEq("namespace", "collections."+handle).OrderBy("handle").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	for i := range entries {
-		entries[i].Status = entries[i].ComputeStatus(&col, time.Now())
+	page.Blueprints = bps
+	for i := range page.Entries {
+		page.Entries[i].Status = page.Entries[i].ComputeStatus(&col, time.Now())
 	}
-	page := EntriesPage{
-		Configure:  r.URL.Query().Get("settings") == "1",
-		Blueprints: bps,
-		LayoutData: c.layout(r, col.Title),
-		Collection: col,
-		Entries:    entries,
+	if page.OrderItems != "" {
+		entries, err := json.Marshal(relatedEntries(page.Entries))
+		if err != nil {
+			return web.Fail(err)
+		}
+		page.OrderEntries = string(entries)
 	}
 	if page.Configure {
 		page.Views = c.collectionViews(r, col)
@@ -692,6 +730,10 @@ func (c *Controller) EntryDelete(r *web.Request) *web.Response {
 		return web.Abort(404)
 	}
 	if err := models.DeleteEntry(r, &entry); err != nil {
+		if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+			c.flashError(r, "Cannot promote the child entries: "+err.Error())
+			return web.Redirect(c.CPPrefix + "/collections/" + handle)
+		}
 		return web.Fail(err)
 	}
 	c.flash(r, "Entry deleted.")
@@ -712,4 +754,25 @@ func slugify(s string) string {
 		}
 	}
 	return strings.Trim(sb.String(), "-")
+}
+
+// EntryOrder saves one site's complete entry hierarchy.
+func (c *Controller) EntryOrder(r *web.Request) *web.Response {
+	var in struct {
+		Site  string            `json:"site"`
+		Items []models.TreeNode `json:"items"`
+	}
+	if err := r.BindInto(&in); err != nil || in.Items == nil {
+		return web.Abort(422)
+	}
+	if in.Site == "" {
+		in.Site = c.DefaultSite
+	}
+	if _, err := models.SaveOrder(r, r.PathValue("collection"), in.Site, in.Items); err != nil {
+		if errors.Is(err, models.ErrStructure) || errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+			return web.JSON(map[string]string{"message": err.Error()}).WithStatus(422)
+		}
+		return web.Fail(err)
+	}
+	return web.JSON(map[string]any{"items": in.Items})
 }

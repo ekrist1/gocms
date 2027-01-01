@@ -78,13 +78,23 @@ Then visit:
 3. Open the collection and choose a blueprint when creating an entry. The publishing sidebar controls slug, publication date and published state. The default frontend displays title, excerpt and content. Use a custom Go template to display additional fields.
 4. In rich text, use **Image** to pick an image from the 100 most recently updated assets or enter a URL. **+ Set** inserts structured content. **Live preview** refreshes while you type. Save with Ctrl/⌘ S. Jump between pages with Ctrl/⌘ K.
 
+### Routes, revisions and themes
+
+Open a collection and expand **Collection settings**. Editing its route rebuilds existing entry URLs for the affected site. Use a local pattern like `/news/{year}/{slug}` or `/catalog/{category}/{slug}`. Scalar entry fields and single or double braces are supported. Full Antlers expressions are outside the route parser. Clearing the route removes public URLs. Add redirects separately when moving existing pages.
+
+Enable **Revisions** per collection. On an existing entry, **Save working copy** (Ctrl/⌘ S) saves a separate version without changing the current entry. **Publish changes** applies the form to the live page. Unchecking Published and saving as a draft takes it offline. Use **Revision history → Load version** to bring an older snapshot into the editor. Preview and save to apply it. Loading a version keeps the current publication switch. API saves also record versions. Turning revisions off keeps history, while deleting an entry deletes its versions.
+
+The sidebar theme selector follows the system by default. A light or dark choice is remembered in the browser and shared by the bundled login, control panel, preview and frontend templates.
+
 ### Access and upgrades
+
+Run `go run . migrate` from the example directory or `laravel migrate` in your host application to install the entry revisions table. The local demo uses `SESSION_DRIVER=file` so the browser holds a session identifier. Changing drivers requires signing in again. Use a shared session store for multiple application instances.
 
 Control panel writes now check action permissions in addition to `access cp`. Review existing roles before upgrading. For example, editing blueprints and fieldsets requires `configure blueprints`. Preview requires `create entries` or `edit entries` according to the entry. The Users page requires `view users`. See `handlers/cp/routes.go` for the full list. Rebuild and restart the host app to pick up embedded assets. Update any overridden CP templates alongside them.
 
 ### Compatibility limits
 
-Grid, Replicator, Group, Array and Table fields use JSON editing. The visual builder targets flat fieldsets and entry forms. Terms and globals have separate editors. Unsupported rich text nodes may require source mode. Custom attributes outside the editor schema may be lost when visually editing imported documents. Revisions, working copies, collaborative editing, conditional fields and a visual navigation tree remain outside this release. Check public API, helper and sitemap visibility separately before relying on scheduling for embargoed content.
+Grid, Replicator, Group, Array and Table fields use JSON editing. The visual builder targets flat fieldsets and entry forms. Terms and globals have separate editors. Unsupported rich text nodes may require source mode. Custom attributes outside the editor schema may be lost when visually editing imported documents. Collaborative editing, conditional fields and a visual navigation tree remain outside this release. Check public API, helper and sitemap visibility separately before relying on scheduling for embargoed content.
 
 ### Building the editor
 

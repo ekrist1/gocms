@@ -67,3 +67,48 @@ test('global settings preserve typed values and reject duplicate keys', () => {
   form.rows.push(form.rows[0])
   assert.throws(() => form.serialize(), /unique/)
 })
+
+test('theme selection persists and a live preview posts blank fields without saving', async (t) => {
+  const { window } = new JSDOM(
+    `<html><body x-data="{}">
+ <select data-theme-picker><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select>
+ <form x-data="publish" data-preview="/cp/collections/blog/preview" data-tab="0" data-published="true">
+ <input name="_token" value="example">
+ <input name="field[title]" value="Not saved">
+ <input name="seo[title]" value="">
+ <input type="checkbox" name="published" x-model="published" value="true">
+ <button type="button" @click="live=true; refresh()">Live preview</button>
+ <iframe sandbox="" x-ref="page"></iframe>
+ </form></body></html>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  const requests = []
+  window.fetch = async (url, opts) => {
+    requests.push([url, opts])
+    return { ok: true, text: async () => '<html><body>Not saved</body></html>' }
+  }
+  window.eval(
+    fs.readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8'),
+  )
+  window.eval(bundle)
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const doc = window.document
+  const picker = doc.querySelector('select')
+  picker.value = 'dark'
+  picker.dispatchEvent(new window.Event('change'))
+  assert.equal(window.localStorage.getItem('gocms.theme'), 'dark')
+  doc.querySelector('button').click()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(requests.length, 1)
+  const [url, opts] = requests[0]
+  assert.equal(url, '/cp/collections/blog/preview')
+  assert.equal(opts.body.get('seo[title]'), '')
+  assert.equal(opts.body.get('published'), 'true')
+  assert.equal(opts.body.get('_token'), 'example')
+  assert.match(doc.querySelector('iframe').srcdoc, /data-theme="dark"/)
+  picker.value = 'light'
+  picker.dispatchEvent(new window.Event('change'))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.match(doc.querySelector('iframe').srcdoc, /data-theme="light"/)
+})

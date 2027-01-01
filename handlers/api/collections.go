@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"maps"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
@@ -49,6 +53,11 @@ func (c *CollectionsController) StoreCollection(r *web.Request) *web.Response {
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	in.Handle = ensureHandle(in.Handle, in.Title)
+	for _, pattern := range in.Settings.Routes {
+		if !models.ValidRoute(pattern) {
+			return ErrorJSON(422, models.ErrInvalidRoute.Error())
+		}
+	}
 	if in.Handle == "" || in.Title == "" {
 		return ErrorJSON(http.StatusUnprocessableEntity, "handle and title are required")
 	}
@@ -74,11 +83,14 @@ func (c *CollectionsController) UpdateCollection(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	vals := db.Values{"settings": db.NewJSON(in.Settings)}
-	if strings.TrimSpace(in.Title) != "" {
-		vals["title"] = strings.TrimSpace(in.Title)
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		title = col.Title
 	}
-	if err := model.Update(r, &col, vals); err != nil {
+	if err := models.UpdateCollection(r, &col, title, in.Settings); err != nil {
+		if errors.Is(err, models.ErrInvalidRoute) || errors.Is(err, models.ErrRouteConflict) {
+			return ErrorJSON(422, err.Error())
+		}
 		return web.Fail(err)
 	}
 	return Envelope(col)
@@ -90,9 +102,19 @@ func (c *CollectionsController) DestroyCollection(r *web.Request) *web.Response 
 	if err != nil {
 		return web.Fail(err)
 	}
-	_, _ = model.Query[models.Entry]().WhereEq("collection", handle).Delete(r)
-	_, _ = model.Query[models.Tree]().WhereEq("handle", handle).WhereEq("type", "collection").Delete(r)
-	if err := model.Delete(r, &col); err != nil {
+	err = db.Transaction(r, func(tx context.Context) error {
+		if _, err := model.Query[models.EntryRevision]().WhereEq("collection", handle).Delete(tx); err != nil {
+			return err
+		}
+		if _, err := model.Query[models.Entry]().WhereEq("collection", handle).Delete(tx); err != nil {
+			return err
+		}
+		if _, err := model.Query[models.Tree]().WhereEq("handle", handle).WhereEq("type", "collection").Delete(tx); err != nil {
+			return err
+		}
+		return model.Delete(tx, &col)
+	})
+	if err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()
@@ -243,12 +265,18 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 		Blueprint:  bpHandle,
 		Data:       db.NewJSON(in.Data),
 	}
+	if entry.ID == "" {
+		entry.ID = uuid.NewString()
+	}
 	entry.Status = entry.ComputeStatus(&col, time.Now().UTC())
 	if entry.URI == nil {
 		entry.URI = entry.ComputeURI(&col)
 	}
 
-	if err := model.Create(r, &entry); err != nil {
+	if _, err := models.SaveEntry(r, &col, &entry, true, false, revisionAuthor(r)); err != nil {
+		if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+			return ErrorJSON(422, err.Error())
+		}
 		return web.Fail(err)
 	}
 	return CreatedEnvelope(serializeEntry(entry, nil))
@@ -317,20 +345,21 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 		entry.URI = entry.ComputeURI(&col)
 	}
 
-	err = model.Update(r, &entry, db.Values{
-		"published": entry.Published,
-		"status":    entry.Status,
-		"slug":      entry.Slug,
-		"uri":       entry.URI,
-		"date":      entry.Date,
-		"order":     entry.Order,
-		"blueprint": entry.Blueprint,
-		"data":      entry.Data,
-	})
+	_, err = models.SaveEntry(r, &col, &entry, false, false, revisionAuthor(r))
+	if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+		return ErrorJSON(422, err.Error())
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
 	return Envelope(serializeEntry(entry, nil))
+}
+
+func revisionAuthor(r *web.Request) string {
+	if user := auth.User[models.User](r); user != nil {
+		return user.Name
+	}
+	return "API"
 }
 
 func (c *CollectionsController) DestroyEntry(r *web.Request) *web.Response {
@@ -340,7 +369,7 @@ func (c *CollectionsController) DestroyEntry(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if err := model.Delete(r, &entry); err != nil {
+	if err := models.DeleteEntry(r, &entry); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()

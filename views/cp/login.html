@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" class="h-full bg-slate-950">
 <head>
+    <script src="{{vendorAsset "cms" "theme.js"}}"></script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sign in · {{.SiteName}} CP</title>
@@ -9,6 +10,7 @@
     <link rel="stylesheet" href="{{.UISDKStyleURL}}">
     <script type="module" src="{{.UISDKScriptURL}}"></script>
     {{end}}
+    <link rel="stylesheet" href="{{vendorAsset "cms" "cp.css"}}">
 </head>
 <body class="h-full flex items-center justify-center p-6">
     <div class="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">

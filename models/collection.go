@@ -57,7 +57,7 @@ func (c Collection) RoutePattern(site string) string {
 	if c.Settings.V.Routes == nil {
 		return ""
 	}
-	if r, ok := c.Settings.V.Routes[site]; ok && r != "" {
+	if r, ok := c.Settings.V.Routes[site]; ok {
 		return r
 	}
 	if r, ok := c.Settings.V.Routes["default"]; ok && r != "" {
@@ -158,14 +158,17 @@ func (e Entry) ComputeURI(col *Collection) *string {
 		repl["{month}"] = fmt.Sprintf("%02d", int(e.Date.Month()))
 		repl["{day}"] = fmt.Sprintf("%02d", e.Date.Day())
 	}
-	// Support Statamic's {{ slug }} double-brace syntax as well as {slug}
-	uri := pattern
-	for k, v := range repl {
-		uri = strings.ReplaceAll(uri, k, v)
-		inner := strings.TrimSuffix(strings.TrimPrefix(k, "{"), "}")
-		uri = strings.ReplaceAll(uri, "{{ "+inner+" }}", v)
-		uri = strings.ReplaceAll(uri, "{{"+inner+"}}", v)
-	}
+	uri := routeVariable.ReplaceAllStringFunc(pattern, func(token string) string {
+		key := strings.Trim(token, "{} \t")
+		if value, ok := repl["{"+key+"}"]; ok {
+			return value
+		}
+		switch value := e.Field(key).(type) {
+		case string, float64, int, int64, bool:
+			return fmt.Sprint(value)
+		}
+		return ""
+	})
 	// Handle home slug on root-structured collections
 	if e.Slug == "home" && col.Settings.V.Structure != nil && col.Settings.V.Structure.Root {
 		root := "/"

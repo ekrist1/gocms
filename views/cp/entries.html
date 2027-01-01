@@ -1,9 +1,9 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div class="mb-6 flex items-center justify-between">
+<div class="mb-6 flex flex-wrap gap-3 items-center justify-between">
     <div>
-        <p class="text-sm text-slate-500">Collection <code>{{.Collection.Handle}}</code> · Route <code>{{.Collection.RoutePattern "default" | default "none"}}</code></p>
+        <p class="text-sm text-slate-500">Collection <code>{{.Collection.Handle}}</code> · Route <code>{{.Collection.RoutePattern .DefaultSite | default "none"}}</code></p>
     </div>
     {{if .Can "create entries"}}{{if gt (len .Blueprints) 1}}
     <form action="{{.CPPrefix}}/collections/{{.Collection.Handle}}/create" class="flex gap-2">
@@ -16,6 +16,21 @@
     </a>{{end}}{{end}}
 </div>
 
+{{if .Can "configure collections"}}
+<details class="panel mb-5" x-init="$el.open = new URLSearchParams(location.search).has('settings')">
+  <summary class="cursor-pointer font-medium">Collection settings · Routes &amp; revisions</summary>
+  <form class="mt-4 space-y-4" method="post" action="{{.CPPrefix}}/collections/{{.Collection.Handle}}/settings">
+    {{csrfField}}
+    <label>Route for {{.DefaultSite}}
+      <input class="control font-mono" name="route" placeholder="/articles/{slug}" value="{{.Collection.RoutePattern .DefaultSite}}">
+    </label>
+    <p class="hint">Use {slug}, {id}, {collection}, {mount}, {year}, {month}, {day} or a text field such as {category}. Changing the route updates existing URLs. Leave blank to remove public URLs.</p>
+    <label><input type="checkbox" name="revisions" value="true" {{if .Collection.Settings.V.Revisions}}checked{{end}}> Enable revisions and working copies</label>
+    <p class="hint">Keep a history of saved versions. Turning this off preserves existing history.</p>
+    <button type="submit" class="primary">Save settings</button>
+  </form>
+</details>
+{{end}}
 <div x-data="{q:'',status:''}">
 <div class="flex gap-3 mb-4">
 <input class="control flex-1" type="search" placeholder="Search titles and URLs…" x-model="q">

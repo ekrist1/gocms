@@ -22,6 +22,7 @@ Alpine.data('choices', () => ({
 }))
 Alpine.data('publish', () => ({
   dirty: false,
+  published: false,
   live: false,
   small: false,
   status: '',
@@ -29,6 +30,10 @@ Alpine.data('publish', () => ({
   version: 0,
   init() {
     this.tab = Number(this.$el.dataset.tab)
+    this.published = this.$el.dataset.published === 'true'
+    this.$el.addEventListener('cms-theme', () => {
+      if (this.live) this.refresh()
+    })
   },
   changed() {
     this.dirty = true
@@ -43,16 +48,28 @@ Alpine.data('publish', () => ({
       const response = await fetch(form.dataset.preview, {
         method: 'POST',
         body: new URLSearchParams(new FormData(form)),
+        headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' },
         redirect: 'error',
       })
-      if (!response.ok) throw Error()
+      if (!response.ok)
+        throw Error(
+          response.status === 419
+            ? 'Session expired. Sign in again.'
+            : 'Preview failed (HTTP ' +
+                response.status +
+                '). Check the field values.',
+        )
       const html = await response.text()
       if (version !== this.version) return
-      this.$refs.page.srcdoc = html
+      const theme = document.documentElement.dataset.theme
+      this.$refs.page.srcdoc = ['dark', 'light'].includes(theme)
+        ? html.replace(/<html\b/i, '<html data-theme="' + theme + '"')
+        : html
       this.status = 'Preview · unsaved'
-    } catch {
+    } catch (error) {
       if (version === this.version)
-        this.status = 'Preview unavailable. Check field values and access.'
+        this.status =
+          error.message || 'Preview unavailable. Check field values and access.'
     }
   },
 }))

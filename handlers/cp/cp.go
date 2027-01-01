@@ -2,12 +2,14 @@ package cp
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -34,6 +36,7 @@ type Controller struct {
 
 // LayoutData is shared by every Control Panel view.
 type LayoutData struct {
+	DefaultSite    string
 	Title          string
 	ActiveNav      string
 	SiteName       string
@@ -80,6 +83,7 @@ func (c *Controller) layout(r *web.Request, title, activeNav string) LayoutData 
 	errMsg, _ := r.Session().Value[string]("cms_error")
 
 	return LayoutData{
+		DefaultSite:    c.DefaultSite,
 		Title:          title,
 		ActiveNav:      activeNav,
 		SiteName:       c.SiteName,
@@ -203,11 +207,12 @@ func (c *Controller) CollectionsIndex(r *web.Request) *web.Response {
 
 func (c *Controller) CollectionStore(r *web.Request) *web.Response {
 	var form struct {
-		Title    string `json:"title"`
-		Handle   string `json:"handle"`
-		Route    string `json:"route"`
-		Dated    bool   `json:"dated"`
-		Template string `json:"template"`
+		Title     string `json:"title"`
+		Handle    string `json:"handle"`
+		Route     string `json:"route"`
+		Revisions bool   `json:"revisions"`
+		Dated     bool   `json:"dated"`
+		Template  string `json:"template"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
@@ -225,11 +230,16 @@ func (c *Controller) CollectionStore(r *web.Request) *web.Response {
 	if route == "" {
 		route = "/" + handle + "/{slug}"
 	}
+	if !models.ValidRoute(route) {
+		c.flashError(r, models.ErrInvalidRoute.Error())
+		return web.Redirect(c.CPPrefix + "/collections")
+	}
 	col := models.Collection{
 		Handle: handle,
 		Title:  title,
 		Settings: db.NewJSON(models.CollectionSettings{
 			Routes:              map[string]string{c.DefaultSite: route},
+			Revisions:           form.Revisions,
 			Dated:               form.Dated,
 			Template:            strings.TrimSpace(form.Template),
 			DefaultPublishState: true,
@@ -253,6 +263,37 @@ func (c *Controller) CollectionStore(r *web.Request) *web.Response {
 	}
 
 	c.flash(r, "Collection \""+title+"\" created.")
+	return web.Redirect(c.CPPrefix + "/collections/" + handle)
+}
+
+func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
+	handle := r.PathValue("collection")
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	var form struct {
+		Route     string `json:"route"`
+		Revisions bool   `json:"revisions"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		return web.Fail(err)
+	}
+	settings := col.Settings.V
+	settings.Routes = maps.Clone(settings.Routes)
+	if settings.Routes == nil {
+		settings.Routes = map[string]string{}
+	}
+	settings.Routes[c.DefaultSite] = strings.TrimSpace(form.Route)
+	settings.Revisions = form.Revisions
+	if err := models.UpdateCollection(r, &col, col.Title, settings); err != nil {
+		if !errors.Is(err, models.ErrRouteConflict) && !errors.Is(err, models.ErrInvalidRoute) {
+			return web.Fail(err)
+		}
+		c.flashError(r, err.Error())
+	} else {
+		c.flash(r, "Collection settings saved.")
+	}
 	return web.Redirect(c.CPPrefix + "/collections/" + handle)
 }
 
@@ -304,7 +345,16 @@ type EntryFormField struct {
 	Multiple  bool
 }
 
+type revisionSummary struct {
+	ID        int64
+	Author    string
+	Kind      string
+	CreatedAt time.Time
+}
+
 type EntryFormPage struct {
+	Revisions  []revisionSummary
+	RevisionID string
 	LayoutData
 	Collection models.Collection
 	Entry      models.Entry
@@ -351,7 +401,24 @@ func (c *Controller) EntryEdit(r *web.Request) *web.Response {
 	if entry.Collection != handle {
 		return web.Abort(404)
 	}
+	if id := r.URL.Query().Get("revision"); id != "" {
+		if !loadRevision(r, col, &entry, id) {
+			return web.Abort(404)
+		}
+	}
 	return c.renderEntryForm(r, col, entry, false, nil)
+}
+
+func loadRevision(r *web.Request, col models.Collection, e *models.Entry, id string) bool {
+	if !col.Settings.V.Revisions {
+		return false
+	}
+	rev, err := model.Query[models.EntryRevision]().WhereEq("entry_id", e.ID).WhereEq("collection", col.Handle).WhereEq("id", id).First(r)
+	if err != nil {
+		return false
+	}
+	rev.Apply(e)
+	return true
 }
 
 func entrySchema(r *web.Request, col models.Collection, handle string) (*blueprint.ResolvedSchema, error) {
@@ -562,7 +629,16 @@ tabs:
 		title = "Edit: " + entry.Title()
 	}
 
+	var revisions []revisionSummary
+	if !isNew && col.Settings.V.Revisions {
+		revisions, err = model.Query[models.EntryRevision]().WhereEq("entry_id", entry.ID).OrderByDesc("id").Select("id", "kind", "author", "created_at").Get[revisionSummary](r)
+		if err != nil {
+			return web.Fail(err)
+		}
+	}
 	response := web.View("cms::cp.entry_form", EntryFormPage{
+		Revisions:  revisions,
+		RevisionID: r.URL.Query().Get("revision"),
 		LayoutData: c.layout(r, title, "collection:"+col.Handle),
 		Collection: col,
 		Entry:      entry,
@@ -588,6 +664,22 @@ func (c *Controller) EntryPreview(r *web.Request) *web.Response {
 	return c.submitEntry(r, true)
 }
 
+// Laravel Go normalizes blank form values to null. A nullable map value
+// distinguishes an explicitly cleared field from a field absent on this form.
+type formValues map[string]*string
+
+func (fields formValues) strings() map[string]string {
+	out := make(map[string]string, len(fields))
+	for k, v := range fields {
+		if v != nil {
+			out[k] = *v
+		} else {
+			out[k] = ""
+		}
+	}
+	return out
+}
+
 func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	handle := r.PathValue("collection")
 	entryID := r.PathValue("entry")
@@ -598,18 +690,20 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 
 	var form struct {
-		Slug        string            `json:"slug"`
-		Published   bool              `json:"published"`
-		Date        string            `json:"date"`
-		Blueprint   string            `json:"blueprint"`
-		FieldValues map[string]string `json:"field"`
-		JSONFields  map[string]string `json:"json_field"`
-		BoolFields  map[string]string `json:"bool_field"`
-		ListFields  map[string]string `json:"list_field"`
-		SEO         map[string]string `json:"seo"`
+		Intent      string     `json:"intent"`
+		Slug        string     `json:"slug"`
+		Published   bool       `json:"published"`
+		Date        string     `json:"date"`
+		Blueprint   string     `json:"blueprint"`
+		FieldValues formValues `json:"field"`
+		JSONFields  formValues `json:"json_field"`
+		BoolFields  formValues `json:"bool_field"`
+		ListFields  formValues `json:"list_field"`
+		SEO         formValues `json:"seo"`
 	}
 	if err := r.BindInto(&form); err != nil {
-		return web.Fail(err)
+		// Avoid flashing the full editor payload into a cookie on malformed submissions.
+		return web.Text("Invalid entry form. Check the field values and try again.").WithStatus(422)
 	}
 
 	var existing models.Entry
@@ -623,14 +717,19 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		if existing.Collection != handle {
 			return web.Abort(404)
 		}
+		if id := r.URL.Query().Get("revision"); id != "" {
+			if !loadRevision(r, col, &existing, id) {
+				return web.Abort(404)
+			}
+		}
 		maps.Copy(data, existing.Data.V)
 	}
 
 	errs := blueprint.ValidationErrors{}
-	for k, v := range form.FieldValues {
+	for k, v := range form.FieldValues.strings() {
 		data[k] = v
 	}
-	for k, rawJSON := range form.JSONFields {
+	for k, rawJSON := range form.JSONFields.strings() {
 		rawJSON = strings.TrimSpace(rawJSON)
 		if rawJSON == "" {
 			data[k] = []any{}
@@ -644,10 +743,10 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 			data[k] = rawJSON
 		}
 	}
-	for k, v := range form.BoolFields {
+	for k, v := range form.BoolFields.strings() {
 		data[k] = v == "true" || v == "1" || v == "on"
 	}
-	for k, v := range form.ListFields {
+	for k, v := range form.ListFields.strings() {
 		items := []any{}
 		for _, part := range strings.Split(v, ",") {
 			if part = strings.TrimSpace(part); part != "" {
@@ -661,7 +760,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		if prev, ok := data["seo"].(map[string]any); ok {
 			maps.Copy(seoMap, prev)
 		}
-		for k, v := range form.SEO {
+		for k, v := range form.SEO.strings() {
 			if strings.TrimSpace(v) != "" {
 				seoMap[k] = strings.TrimSpace(v)
 			} else {
@@ -756,6 +855,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 	entry := existing
 	if !isUpdate {
+		entry.ID = uuid.NewString()
 		entry.Site = c.DefaultSite
 		entry.Collection = handle
 	}
@@ -781,27 +881,25 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		entry.Slug = form.Slug
 		return c.renderEntryForm(r, col, entry, !isUpdate, errs)
 	}
-	if isUpdate {
-		if err := model.Update(r, &entry, db.Values{
-			"slug":      entry.Slug,
-			"published": entry.Published,
-			"status":    entry.Status,
-			"uri":       entry.URI,
-			"date":      entry.Date,
-			"blueprint": entry.Blueprint,
-			"data":      entry.Data,
-		}); err != nil {
-			return web.Fail(err)
-		}
-		c.flash(r, "Entry saved.")
-		return web.Redirect(c.CPPrefix + "/collections/" + handle + "/entries/" + entry.ID)
+	working := form.Intent == "working"
+	if working && (!isUpdate || !col.Settings.V.Revisions) {
+		return web.Abort(422)
 	}
-
-	if err := model.Create(r, &entry); err != nil {
+	rev, err := models.SaveEntry(r, &col, &entry, !isUpdate, working, auth.User[models.User](r).Name)
+	if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+		errs["slug"] = []string{err.Error()}
+		return c.renderEntryForm(r, col, entry, !isUpdate, errs)
+	}
+	if err != nil {
 		return web.Fail(err)
 	}
-	c.flash(r, "Entry created.")
-	return web.Redirect(c.CPPrefix + "/collections/" + handle + "/entries/" + entry.ID)
+	path := c.CPPrefix + "/collections/" + handle + "/entries/" + entry.ID
+	if working {
+		c.flash(r, "Working copy saved. The current entry is unchanged.")
+		return web.Redirect(path + "?revision=" + strconv.FormatInt(rev.ID, 10))
+	}
+	c.flash(r, "Entry saved.")
+	return web.Redirect(path)
 }
 
 func (c *Controller) EntryDelete(r *web.Request) *web.Response {
@@ -813,7 +911,7 @@ func (c *Controller) EntryDelete(r *web.Request) *web.Response {
 	if entry.Collection != handle {
 		return web.Abort(404)
 	}
-	if err := model.Delete(r, &entry); err != nil {
+	if err := models.DeleteEntry(r, &entry); err != nil {
 		return web.Fail(err)
 	}
 	c.flash(r, "Entry deleted.")

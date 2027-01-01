@@ -33,7 +33,6 @@
 .cms-prose hr { border-color: #e5e7eb; margin: 2rem 0; }
 
 /* Control panel */
-body[x-data], body:has(form[action$="/login"]) { color-scheme:light; }
 body[x-data] :is(input,select,textarea), form[action$="/login"] input { color:#1e293b; background-color:white; accent-color:#4f46e5; }
 body[x-data] button { cursor:pointer; }
 body[x-data] button:disabled { opacity:.45; cursor:default; }
@@ -87,3 +86,63 @@ label .control { margin-top:.35rem; }
 .image-list:not([hidden]) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); max-height:32vh; overflow:auto; gap:.5rem; margin-top:.5rem; }
 .image-list button { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.75rem; }
 .image-list img { height:6rem; width:100%; object-fit:cover; border-radius:8px; }
+
+/* Shared color tokens for the panel, login, editor and public templates. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+@supports (color: light-dark(black, white)) {
+  :root {
+    --surface: light-dark(#ffffff, #172033);
+    --canvas: light-dark(#f7f9fc, #0c1322);
+    --inset: light-dark(#f1f5f9, #202c41);
+    --line: light-dark(#d5deea, #36445a);
+    --ink: light-dark(#172033, #edf2fc);
+    --subtle: light-dark(#53647a, #aebed4);
+    --link: light-dark(#4338ca, #b0baff);
+    --selected: light-dark(#eef2ff, #293455);
+    --color-slate-50: var(--canvas);
+    --color-slate-100: var(--inset);
+    --color-slate-200: var(--line);
+    --color-slate-300: var(--line);
+    --color-slate-400: var(--subtle);
+    --color-slate-500: var(--subtle);
+    --color-slate-600: var(--subtle);
+    --color-slate-700: var(--ink);
+    --color-slate-800: var(--ink);
+    --color-slate-900: var(--ink);
+    --color-slate-950: var(--ink);
+    --color-indigo-50: var(--selected);
+    --color-indigo-700: var(--link);
+    --color-rose-600: light-dark(#be123c, #fda4af);
+    --color-rose-700: light-dark(#be123c, #fda4af);
+  }
+  html, body { color:var(--ink); }
+  html.bg-slate-950 { background:var(--canvas); }
+  .bg-white, .bg-white\/90, .panel, .secondary, .bard, .preview-pane iframe, dialog { background-color:var(--surface); color:var(--ink); }
+  .bg-slate-900, .bg-slate-950 { background-color:#111b2d; }
+  .text-indigo-600, .cms-prose a, .bard-editable a { color:var(--link); }
+  .hint, .cms-prose blockquote { color:var(--subtle); }
+  .panel, .bard, .secondary, .field-row, .set-card, .bard-bar, .set-bar, .preview-pane iframe { border-color:var(--line); }
+  .bard-bar, .set-bar, .cms-prose code, .secondary:hover, .field-row:hover { background-color:var(--inset); }
+  .cms-prose pre code { background:transparent; }
+  body[x-data] :is(input, select, textarea), form[action$="/login"] input {
+    color:var(--ink); background-color:var(--surface); border-color:var(--line);
+  }
+  .bard-bar button:hover, .set-bar button:hover, .field-row.chosen, .chosen { color:var(--link); background:var(--selected); }
+  #navigation {
+    background:light-dark(#edf2f8,#090f1c);
+    color:var(--ink);
+    --color-slate-800:var(--line);
+    --color-slate-300:var(--ink);
+    border-color:var(--line);
+  }
+  #navigation :is(a,button) { color:var(--ink); }
+  #navigation :is(a,button):hover, #navigation .bg-slate-800 { background:var(--selected); color:var(--link); }
+  #navigation .bg-indigo-600 { color:white; background:#4f46e5; }
+  #navigation .text-white.truncate { color:var(--ink); }
+  #navigation [data-theme-picker] { color:var(--ink); background-color:var(--surface); }
+  .bg-rose-50 { color:#9f1239; }
+  .bg-amber-50 { color:#92400e; }
+  .bg-emerald-50 { color:#065f46; }
+}

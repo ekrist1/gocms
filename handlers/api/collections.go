@@ -300,7 +300,7 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 		if rejected, ok := errors.AsType[models.Rejection](err); ok {
 			return ErrorJSON(http.StatusUnprocessableEntity, "The entry was not accepted.", rejected)
 		}
-		if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+		if errors.Is(err, models.ErrOrigin) || errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
 			return ErrorJSON(422, err.Error())
 		}
 		return web.Fail(err)
@@ -385,7 +385,7 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 	if rejected, ok := errors.AsType[models.Rejection](err); ok {
 		return ErrorJSON(http.StatusUnprocessableEntity, "The entry was not accepted.", rejected)
 	}
-	if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+	if errors.Is(err, models.ErrOrigin) || errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
 		return ErrorJSON(422, err.Error())
 	}
 	if err != nil {

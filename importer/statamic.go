@@ -425,7 +425,7 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 		return err
 	}
 
-	var protected []models.Entry
+	origins := map[string]bool{}
 	for _, de := range entries {
 		if de.IsDir() || !isYAML(de.Name()) {
 			continue
@@ -590,8 +590,8 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 					return err
 				}
 			}
-			if entry.Access != "" {
-				protected = append(protected, entry)
+			if originID != nil {
+				origins[*originID] = true
 			}
 			sum.Entries++
 			return nil
@@ -600,9 +600,20 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 			return err
 		}
 	}
-	// Translations are as protected as their original, whichever came first.
-	for _, entry := range protected {
-		if err := models.ShareAccess(ctx, &entry); err != nil {
+	// Translations are as protected as their original, whichever came first and
+	// whatever they say themselves.
+	for id := range origins {
+		origin, err := model.Find[models.Entry](ctx, id)
+		if db.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if origin.OriginID != nil && origins[*origin.OriginID] {
+			continue // the first original covers it
+		}
+		if err := models.ShareAccess(ctx, &origin); err != nil {
 			return err
 		}
 	}

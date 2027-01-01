@@ -162,7 +162,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 				cpCtrl.Session.Store = start.Store
 			}
 		}
-		m.Web.Append(frontend.RememberRequest{})
+		m.Web.Append(frontend.RememberRequest{Private: len(cfg.Access) > 0})
 		if cfg.EnableRedirects {
 			skip := []string{"/api", "/vendor"}
 			if cfg.CPPrefix != "" {

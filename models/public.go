@@ -88,9 +88,21 @@ func publishedEntries(ctx context.Context) (*model.Builder[Entry], []Collection,
 	return q, collections, nil
 }
 
-// ShareAccess gives the translations of an entry the same access, because they
-// hold the same content.
+// ShareAccess gives the translations of an entry the same access, and theirs in
+// turn, because they show its content where they have none of their own.
 func ShareAccess(ctx context.Context, e *Entry) error {
-	_, err := model.Query[Entry]().WhereEq("origin_id", e.ID).Update(ctx, db.Values{"access": e.Access})
-	return err
+	seen := []string{e.ID}
+	for from := seen; len(from) > 0; {
+		ids, err := model.Query[Entry]().WhereIn("origin_id", from).WhereNotIn("id", seen).Pluck[string](ctx, "id")
+		if err != nil {
+			return err
+		}
+		if len(ids) > 0 {
+			if _, err := model.Query[Entry]().WhereIn("id", ids).Update(ctx, db.Values{"access": e.Access}); err != nil {
+				return err
+			}
+		}
+		seen, from = append(seen, ids...), ids
+	}
+	return nil
 }

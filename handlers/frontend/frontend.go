@@ -118,7 +118,7 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 		}
 		layout := pickView(r, "layout", chosen("layout"), tax.Settings.V.Layout, c.Layout)
 
-		return c.personal(renderPage(viewName, layout, TermPageData{
+		return renderPage(viewName, layout, TermPageData{
 			Term:           term,
 			Taxonomy:       tax,
 			Entries:        entries,
@@ -128,7 +128,7 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 			UISDK:          c.UISDK,
 			UISDKScriptURL: c.UISDKScriptURL,
 			UISDKStyleURL:  c.UISDKStyleURL,
-		}, func(d *TermPageData, html template.HTML) { d.Content = html }))
+		}, func(d *TermPageData, html template.HTML) { d.Content = html })
 	}
 
 	return web.Abort(http.StatusNotFound)

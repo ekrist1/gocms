@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,6 +25,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms"
+	"github.com/ekrist1/gocms/importer"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -66,6 +69,7 @@ func shopApp(t *testing.T) *laraveltest.Client {
 	}
 	views := fstest.MapFS{
 		"list.html":       {Data: []byte(`{{range cmsEntries "pages" "slug:not" "broken" "sort" "slug"}}[{{.Slug}}]{{end}}|{{range cmsEntries "pages" "protected" true "access:not" "broken" "sort" "slug"}}[{{.Slug}}{{if not .Allowed}} locked{{end}}]{{end}}|{{if cmsAllowed "premium"}}PREMIUM{{end}}`)},
+		"filter.html":     {Data: []byte(`only {{range cmsEntries "pages" "protected" true "access" "premium"}}[{{.Slug}}]{{end}} not {{range cmsEntries "pages" "protected" true "access:not" "premium" "sort" "slug"}}[{{.Slug}}]{{end}}`)},
 		"tree.html":       {Data: []byte(`{{range cmsTree "docs"}}[{{.Title}}{{range .Children}}>{{.Title}}{{end}}]{{end}}|{{range cmsNav "main"}}[{{.Title}}]{{end}}`)},
 		"pages/show.html": {Data: []byte(`{{.Title}}:{{index .Data "body"}}{{if cmsAllowed "premium"}} PREMIUM{{end}}`)},
 		"cms/denied.html": {Data: []byte(`TEASER {{.Entry.Fields.intro}} {{.Rule.Handle}}`)},
@@ -98,6 +102,7 @@ func shopApp(t *testing.T) *laraveltest.Client {
 				}
 				return web.Redirect("/")
 			})
+			r.Get("/filter", func(*web.Request) *web.Response { return web.View("filter", nil) })
 			r.Get("/tree", func(*web.Request) *web.Response { return web.View("tree", nil) })
 			r.Get("/list", func(*web.Request) *web.Response { return web.View("list", nil) })
 		}},
@@ -167,6 +172,8 @@ func TestProtectedEntries(t *testing.T) {
 	// Visitors
 	client.Get("/about").AssertOK().AssertSee("secret-about").AssertDontSee("PREMIUM").AssertHeader("Cache-Control", "private, no-cache")
 	client.Get("/guides/taster").AssertOK()
+	client.Get("/list").AssertHeader("Cache-Control", "private, no-cache")
+	client.Get("/filter").AssertSee("only [vip] not [about][club][course-free][gone]")
 	client.Get("/list").AssertSee("[about]|[about][club locked][course-free locked][gone locked][vip locked]|")
 	for path, secret := range map[string]string{"/club": "secret-club", "/guides/inner": "secret-inner"} {
 		client.Get(path).AssertRedirect("/login").AssertDontSee(secret).AssertHeader("Cache-Control", "private, no-store")
@@ -474,4 +481,80 @@ func TestFailingRuleClosesThePage(t *testing.T) {
 	}
 	addPage(t, client, "pages", "a", "broken")
 	client.Get("/a").AssertStatus(500).AssertDontSee("secret-a")
+}
+
+// addTranslation adds a page to a collection, as a translation of another.
+func addTranslation(t *testing.T, client *laraveltest.Client, token, collection, slug, origin string) (models.Entry, int) {
+	t.Helper()
+	res := client.WithToken(token).PostJSON("/api/cms/collections/"+collection+"/entries", map[string]any{
+		"site": "no", "slug": slug, "origin_id": origin, "published": true, "access": "public", "data": map[string]any{"title": slug},
+	})
+	entry, err := model.Query[models.Entry]().WhereEq("slug", slug).First(client.Context())
+	if err != nil && !db.IsNotFound(err) {
+		t.Fatal(err)
+	}
+	return entry, res.Status
+}
+
+func TestTranslationsAreAsProtectedAsTheirOriginal(t *testing.T) {
+	client := shopApp(t)
+	ctx := client.Context()
+	_, token := seedAdminAndToken(t, client)
+	for handle, access := range map[string]string{"pages": "", "guides": "members"} {
+		if err := model.Create(ctx, &models.Collection{Handle: handle, Title: handle, Settings: db.NewJSON(models.CollectionSettings{Access: access})}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := addPage(t, client, "pages", "a", "")
+	b, status := addTranslation(t, client, token, "pages", "b", a.ID)
+	if status != 201 {
+		t.Fatalf("status %d", status)
+	}
+	c, _ := addTranslation(t, client, token, "pages", "c", b.ID)
+	client.WithToken(token).PatchJSON("/api/cms/collections/pages/entries/"+a.ID, map[string]any{"access": "members"}).AssertOK()
+	client.Refresh(&b)
+	client.Refresh(&c)
+	if b.Access != "members" || c.Access != "members" {
+		t.Errorf("translations have access %q and %q", b.Access, c.Access)
+	}
+
+	// An original elsewhere has other protection, and one that doesn't exist none.
+	guide := addPage(t, client, "guides", "guide", "")
+	for name, origin := range map[string]string{"elsewhere": guide.ID, "missing": "00000000-0000-4000-8000-000000000000"} {
+		if _, status := addTranslation(t, client, token, "pages", name, origin); status != 422 {
+			t.Errorf("an original %s gives status %d", name, status)
+		}
+	}
+}
+
+func TestImportedTranslationsFollowTheirOriginal(t *testing.T) {
+	client := shopApp(t)
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"content/collections/guides.yaml":      "title: Guides\ninject:\n  protect: members\nroute: '/guides/{slug}'\n",
+		"content/collections/guides/en/one.md": "---\nid: 11111111-1111-4111-8111-111111111111\ntitle: One\n---\n",
+		"content/collections/guides/no/one.md": "---\nid: 22222222-2222-4222-8222-222222222222\norigin: 11111111-1111-4111-8111-111111111111\ntitle: En\nprotect: public\n---\n",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := importer.ImportStatamicDir(client.Context(), dir, "default"); err != nil {
+		t.Fatal(err)
+	}
+	col, err := model.Query[models.Collection]().WhereEq("handle", "guides").First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	translation, err := model.Find[models.Entry](client.Context(), "22222222-2222-4222-8222-222222222222")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rule := translation.Protection(&col); rule != "members" {
+		t.Errorf("the translation is protected by %q", rule)
+	}
 }

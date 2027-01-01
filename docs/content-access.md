@@ -44,7 +44,7 @@ With rules in place, **Who can see it** appears in two places:
 - **On a collection**, under **Configure**. It applies to all its entries.
 - **On an entry**, beside its slug and date. It can follow the collection, choose another rule, or be open to everyone.
 
-Translations follow their original. The choice isn't part of the revision history, so restoring an old version never opens an entry.
+Translations follow their original, which has to be in the same collection. The choice isn't part of the revision history, so restoring an old version never opens an entry.
 
 If you remove a rule from the code, nobody can see what it protected. The control panel says so where the rule is chosen. If a rule returns an error, the page isn't shown either.
 
@@ -60,7 +60,7 @@ If you remove a rule from the code, nobody can see what it protected. The contro
 
 Previews in the control panel show everything.
 
-When there are rules, pages are sent with `Cache-Control: private`, because they can differ between visitors. If you cache pages yourself, do so per visitor.
+When there are rules, pages are sent with `Cache-Control: private`, because they can differ between visitors. This includes your application's own pages, unless they set the header themselves. Don't make a page public if its template uses `cmsAllowed` or lists protected content.
 
 ## In templates
 

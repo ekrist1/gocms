@@ -130,7 +130,7 @@ Name several collections as `"blog,news"`, or all with `"*"`. Drafts, and entrie
 | `"title:contains"` | The text contains the value, in any case |
 | `"price:gt"`, `:gte`, `:lt`, `:lte` | Greater or less than the value |
 
-`id`, `slug`, `uri`, `date`, `order`, `site`, `collection`, `blueprint`, `created_at` and `updated_at` work like fields. Dates are `"2026-01-31"` or a date value, such as `"date:lt" now`. Numbers and text are different: a number field needs `3`, not `"3"`.
+`id`, `slug`, `uri`, `date`, `order`, `site`, `collection`, `blueprint`, `access`, `created_at` and `updated_at` work like fields. Dates are `"2026-01-31"` or a date value, such as `"date:lt" now`. Numbers and text are different: a number field needs `3`, not `"3"`.
 
 For a list of other posts on an entry's page, use `"id:not" .Entry.ID`.
 

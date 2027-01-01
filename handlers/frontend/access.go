@@ -232,7 +232,7 @@ func (c *Controller) denied(r *web.Request, handle string, entry models.Entry, c
 func (c *Controller) servePublished(r *web.Request, entry models.Entry, col models.Collection) *web.Response {
 	rule := entry.Protection(&col)
 	if rule == "" {
-		return c.personal(c.RenderEntry(r, entry, col))
+		return c.RenderEntry(r, entry, col)
 	}
 	ok, err := c.resolver(r).allowed(rule, &entry)
 	if err != nil {
@@ -245,13 +245,4 @@ func (c *Controller) servePublished(r *web.Request, entry models.Entry, col mode
 		}
 	}
 	return page(r, rule, entry, col).WithHeader("Cache-Control", "private, no-store")
-}
-
-// personal keeps pages out of shared caches when rules exist, because a list or
-// a template on any page can depend on who asks.
-func (c *Controller) personal(res *web.Response) *web.Response {
-	if len(c.Access) > 0 && res.Header.Get("Cache-Control") == "" {
-		res.WithHeader("Cache-Control", "private, no-cache")
-	}
-	return res
 }

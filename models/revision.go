@@ -53,6 +53,9 @@ func recordRevision(ctx context.Context, e *Entry, author, kind string) (*EntryR
 	return rev, model.Create(ctx, rev)
 }
 
+// ErrOrigin is returned for a translation whose original isn't in its collection.
+var ErrOrigin = errors.New("the original must be an entry in the same collection")
+
 // SaveEntry keeps REST and CP writes in the same transaction as history.
 // A working copy is only a snapshot and never updates the public entry. Access
 // isn't part of the history, so restoring a version never opens an entry.
@@ -85,11 +88,16 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 				e.Order = previous.Order
 			}
 		}
-		if e.OriginID != nil {
+		if e.OriginID != nil && *e.OriginID != "" {
 			// A translation is as protected as its original.
 			origin, err := model.Query[Entry]().WhereEq("id", *e.OriginID).First(tx)
 			if err != nil && !db.IsNotFound(err) {
 				return err
+			}
+			// Protection can come from the collection, so they have to share it. An
+			// original that was deleted later doesn't stop its translations.
+			if err == nil && origin.Collection != col.Handle || err != nil && create {
+				return ErrOrigin
 			}
 			if err == nil {
 				e.Access = origin.Access
@@ -127,6 +135,10 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 		}
 		if create {
 			if err := model.Create(tx, e); err != nil {
+				return err
+			}
+			// It can replace a deleted original with the same ID.
+			if err := ShareAccess(tx, e); err != nil {
 				return err
 			}
 		} else {

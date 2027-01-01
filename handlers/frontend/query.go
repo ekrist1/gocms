@@ -22,7 +22,7 @@ type entryQuery = model.Builder[models.Entry]
 // entryColumns are the names in a query that aren't fields in the entry's data.
 var entryColumns = map[string]bool{
 	"id": true, "site": true, "slug": true, "uri": true, "date": true, "order": true,
-	"collection": true, "blueprint": true, "created_at": true, "updated_at": true,
+	"collection": true, "blueprint": true, "access": true, "created_at": true, "updated_at": true,
 }
 
 var fieldName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -307,8 +307,16 @@ type requestKey struct{}
 
 // RememberRequest lets template functions read the page number from the request,
 // and remember what the access rules answered.
-type RememberRequest struct{}
+type RememberRequest struct {
+	// Private keeps pages out of shared caches. It's set when there are access
+	// rules, because a template on any page can ask them, also the application's.
+	Private bool
+}
 
-func (RememberRequest) Handle(r *web.Request, next web.Next) *web.Response {
-	return next(r.WithContext(context.WithValue(context.WithValue(r.Context(), requestKey{}, r), visitorKey{}, &visitor{answers: map[string]bool{}})))
+func (m RememberRequest) Handle(r *web.Request, next web.Next) *web.Response {
+	res := next(r.WithContext(context.WithValue(context.WithValue(r.Context(), requestKey{}, r), visitorKey{}, &visitor{answers: map[string]bool{}})))
+	if m.Private && res.Header.Get("Cache-Control") == "" {
+		res.WithHeader("Cache-Control", "private, no-cache")
+	}
+	return res
 }

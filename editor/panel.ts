@@ -1,11 +1,11 @@
-import './icons.js'
-import { ask } from './dialog.js'
+import './icons.ts'
+import { ask } from './dialog.ts'
 document.addEventListener('submit', async (event) => {
-  const form = event.target
+  const form = event.target as HTMLFormElement
   if (!form.matches('form[data-confirm]')) return
   event.preventDefault()
   const ok = await ask({
-    title: form.dataset.confirm,
+    title: form.dataset.confirm || 'Delete this?',
     description: 'This action cannot be undone.',
     action: 'Delete',
     destructive: true,
@@ -16,7 +16,7 @@ document.addEventListener('submit', async (event) => {
 // Page refreshes and tab closure remain subject to the browser's beforeunload
 // rules. Use the panel's own confirmation for navigation within the CMS.
 document.addEventListener('click', async (event) => {
-  const link = event.target.closest('a[href]')
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]')
   if (
     !link ||
     link.target ||

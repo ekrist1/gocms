@@ -1,11 +1,27 @@
+import type { AlpineComponent } from 'alpinejs'
+
+interface Row {
+  key: string
+  type: 'Text' | 'JSON'
+  value: string
+}
+
 // Preserve nested values, booleans and numbers when editing a global set.
-export default function globals() {
+export default function globals(): AlpineComponent<{
+  rows: Row[]
+  error: string
+  raw: string | null
+  load(text: string): void
+  serialize(): string
+  toggle(): void
+  submit(event: Event): void
+}> {
   return {
     rows: [],
     error: '',
     raw: null,
     init() {
-      this.load(this.$el.dataset.values)
+      this.load(this.$el.dataset.values || '{}')
     },
     load(text) {
       try {
@@ -21,11 +37,11 @@ export default function globals() {
         this.raw = null
         this.error = ''
       } catch (e) {
-        this.error = e.message
+        this.error = (e as Error).message
       }
     },
     serialize() {
-      const values = new Map()
+      const values = new Map<string, unknown>()
       for (const row of this.rows) {
         if (!row.key.trim() || values.has(row.key))
           throw Error('Give each setting a unique key.')
@@ -42,7 +58,7 @@ export default function globals() {
         this.raw = this.serialize()
         this.error = ''
       } catch (e) {
-        this.error = e.message
+        this.error = (e as Error).message
       }
     },
     submit(event) {
@@ -50,10 +66,10 @@ export default function globals() {
         if (this.raw !== null) this.load(this.raw)
         else this.error = ''
         if (this.error) throw Error(this.error)
-        this.$refs.payload.value = this.serialize()
+        ;(this.$refs.payload as HTMLInputElement).value = this.serialize()
       } catch (e) {
         event.preventDefault()
-        this.error = e.message
+        this.error = (e as Error).message
       }
     },
   }

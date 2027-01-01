@@ -217,14 +217,35 @@ const icons = {
   X,
 }
 
-class PanelIcon extends HTMLElement {
+/**
+ * Shows an icon.
+ *
+ * @attr {string} name - One of the names above. Others show a page.
+ */
+export class PanelIcon extends HTMLElement {
   static observedAttributes = ['name']
+  // Lit finds its place in a copied template by counting nodes, so draw nothing
+  // until the icon is on the page.
+  connectedCallback() {
+    this.draw()
+  }
   attributeChangedCallback() {
-    const name = this.getAttribute('name')
+    if (this.isConnected) this.draw()
+  }
+  private draw() {
+    const name = this.getAttribute('name') ?? ''
     this.replaceChildren(
-      createElement(Object.hasOwn(icons, name) ? icons[name] : FileText),
+      createElement(Object.hasOwn(icons, name)
+          ? icons[name as keyof typeof icons]
+          : FileText),
     )
     this.setAttribute('aria-hidden', 'true')
   }
 }
 customElements.define('cms-icon', PanelIcon)
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'cms-icon': PanelIcon
+  }
+}

@@ -664,7 +664,11 @@ func TestEmptyAssetFieldAllowsSeveralFiles(t *testing.T) {
 		if err := model.Create(ctx, &entry); err != nil {
 			t.Fatal(err)
 		}
-		want := `data-multiple="` + map[string]string{"empty": "true", "single": "false"}[id] + `"`
-		client.ActingAs(&admin).Get("/cp/collections/blog/entries/" + id).AssertOK().AssertSee(want)
+		body := client.ActingAs(&admin).Get("/cp/collections/blog/entries/" + id).AssertOK().Body
+		_, field, _ := strings.Cut(body, "<cms-asset-field")
+		field, _, found := strings.Cut(field, ">")
+		if !found || strings.Contains(field, " multiple") != (id == "empty") {
+			t.Errorf("%s: got <cms-asset-field%s>", id, field)
+		}
 	}
 }

@@ -1,10 +1,42 @@
-import { Extension } from '@tiptap/core'
-import Suggestion from '@tiptap/suggestion'
-import { element, icon, newID } from './sets.js'
+import { Extension, type ChainedCommands, type Editor } from '@tiptap/core'
+import Suggestion, { type SuggestionProps } from '@tiptap/suggestion'
+import { element, icon, newID, type SetDefinition } from './sets.ts'
 
-// Blocks that the editor can insert. key matches Bard's "buttons" setting.
-export function blocks(sets, allowed, insertImage) {
-  const list = [
+export interface Block {
+  /** Matches Bard's "buttons" setting, or "set:" and the set's handle. */
+  key: string
+  title: string
+  help: string
+  icon: string
+  /** More words to find it by. */
+  words: string
+  group: string
+  chain?: (chain: ChainedCommands) => ChainedCommands
+  /** Runs instead of a command. */
+  run?: () => unknown
+}
+type Row = [
+  key: string,
+  title: string,
+  help: string,
+  icon: string,
+  words: string,
+  chain: Block['chain'],
+  run?: Block['run'],
+]
+declare module '@tiptap/core' {
+  interface Storage {
+    slashMenu: { opened: boolean }
+  }
+}
+
+// Blocks that the editor can insert.
+export function blocks(
+  sets: Record<string, SetDefinition>,
+  allowed: (button: string) => boolean,
+  insertImage: () => unknown,
+) {
+  const rows: Row[] = [
     [
       'paragraph',
       'Text',
@@ -13,7 +45,7 @@ export function blocks(sets, allowed, insertImage) {
       'body p',
       (c) => c.setParagraph(),
     ],
-    ...[2, 3, 4].map((level) => [
+    ...([2, 3, 4] as const).map((level): Row => [
       'h' + level,
       'Heading ' + level,
       ['Section title', 'Subsection title', 'Small heading'][level - 2],
@@ -59,7 +91,7 @@ export function blocks(sets, allowed, insertImage) {
       'Choose or upload an image',
       'Image',
       'picture photo asset media',
-      null,
+      undefined,
       insertImage,
     ],
     [
@@ -79,6 +111,7 @@ export function blocks(sets, allowed, insertImage) {
       (c) => c.setHorizontalRule(),
     ],
   ]
+  const list: Block[] = rows
     .filter(([key]) => key === 'paragraph' || allowed(key))
     .map(([key, title, help, iconName, words, chain, run]) => ({
       key,
@@ -107,17 +140,17 @@ export function blocks(sets, allowed, insertImage) {
   return list
 }
 
-export function search(list, query) {
+export function search(list: Block[], query: string) {
   const words = query.toLowerCase().trim()
   if (!words) return list
-  const rank = (item) => {
+  const rank = (item: Block) => {
     const title = item.title.toLowerCase()
     if (title.startsWith(words)) return 0
     if (title.includes(words)) return 1
     return (item.words + ' ' + item.group).toLowerCase().includes(words) ? 2 : 3
   }
   return list
-    .map((item) => [rank(item), item])
+    .map((item) => [rank(item), item] as const)
     .filter(([n]) => n < 3)
     .sort((a, b) => a[0] - b[0])
     .map(([, item]) => item)
@@ -130,10 +163,10 @@ function menu() {
   el.id = 'slash-' + ++menus
   el.setAttribute('role', 'listbox')
   el.setAttribute('aria-label', 'Insert a block')
-  let items = []
-  let command
+  let items: Block[] = []
+  let command: (item: Block) => void
   let index = 0
-  function choose(next, scroll) {
+  function choose(next: number, scroll = false) {
     index = items.length ? (next + items.length) % items.length : 0
     el.querySelectorAll('[role=option]').forEach((option, i) => {
       option.setAttribute('aria-selected', String(i === index))
@@ -145,10 +178,10 @@ function menu() {
     get active() {
       return items.length ? el.id + '-' + index : ''
     },
-    show(props) {
+    show(props: SuggestionProps<Block>) {
       ;({ items, command } = props)
       el.replaceChildren()
-      let group
+      let group: string | undefined
       items.forEach((item, i) => {
         // Search results are ranked, so groups would repeat.
         if (!props.query && item.group !== group)
@@ -167,7 +200,7 @@ function menu() {
       if (!items.length) element(el, 'p', 'No matching blocks', 'hint')
       choose(0, true)
     },
-    key(event) {
+    key(event: KeyboardEvent) {
       if (event.key === 'ArrowDown') choose(index + 1, true)
       else if (event.key === 'ArrowUp') choose(index - 1, true)
       else if (['Enter', 'Tab'].includes(event.key) && items[index])
@@ -178,7 +211,10 @@ function menu() {
   }
 }
 
-export const SlashMenu = Extension.create({
+export const SlashMenu = Extension.create<
+  { list: Block[] },
+  { opened: boolean }
+>({
   name: 'slashMenu',
   addOptions() {
     return { list: [] }
@@ -189,7 +225,7 @@ export const SlashMenu = Extension.create({
   addProseMirrorPlugins() {
     const { storage, options, editor } = this
     return [
-      Suggestion({
+      Suggestion<Block>({
         editor,
         char: '/',
         allow: ({ state, range }) =>
@@ -197,14 +233,14 @@ export const SlashMenu = Extension.create({
         items: ({ query }) => search(options.list, query),
         command({ editor, range, props: item }) {
           const chain = editor.chain().focus().deleteRange(range)
-          if (item.chain) item.chain(chain).run()
-          else {
-            chain.run()
-            item.run()
-          }
+          if (item.chain) return void item.chain(chain).run()
+          chain.run()
+          item.run?.()
         },
         render() {
-          let view, unmount, range
+          let view: ReturnType<typeof menu>
+          let unmount: (() => void) | undefined
+          let range: SuggestionProps['range']
           const input = editor.view.dom
           const describe = () =>
             input.setAttribute('aria-activedescendant', view.active)
@@ -244,7 +280,7 @@ export const SlashMenu = Extension.create({
 })
 
 // Opens the menu from a button: on the current empty line, or on a new one.
-export function openMenu(editor) {
+export function openMenu(editor: Editor) {
   const { $from } = editor.state.selection
   editor.storage.slashMenu.opened = true
   const chain = editor.chain().focus()

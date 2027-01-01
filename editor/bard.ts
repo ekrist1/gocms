@@ -1,4 +1,9 @@
-import { Editor, Mark } from '@tiptap/core'
+import {
+  Editor,
+  Mark,
+  type ChainedCommands,
+  type JSONContent,
+} from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { Placeholder } from '@tiptap/extensions'
 import { BubbleMenu } from '@tiptap/extension-bubble-menu'
@@ -7,19 +12,20 @@ import { TableKit } from '@tiptap/extension-table'
 import TextAlign from '@tiptap/extension-text-align'
 import Superscript from '@tiptap/extension-superscript'
 import Subscript from '@tiptap/extension-subscript'
-import { NodeSelection } from '@tiptap/pm/state'
-import { upload } from './api.js'
-import { remember } from './assets.js'
-import { askForm } from './dialog.js'
+import { NodeSelection, type Selection } from '@tiptap/pm/state'
+import { upload } from './api.ts'
+import { remember } from './asset-data.ts'
+import { askForm } from './dialog.ts'
+import { message } from './element.ts'
 import {
   AssetImage,
   editImage,
   imageNode,
   insertImages,
   replaceImage,
-} from './images.js'
-import { button, element, setDefinitions, setNode } from './sets.js'
-import { SlashMenu, blocks, openMenu } from './slash.js'
+} from './images.ts'
+import { button, element, setDefinitions, setNode } from './sets.ts'
+import { SlashMenu, blocks, openMenu } from './slash.ts'
 
 const Small = Mark.create({
   name: 'small',
@@ -27,71 +33,126 @@ const Small = Mark.create({
   renderHTML: () => ['small', 0],
 })
 
-// Toolbar buttons: Bard name, icon, label, command, options, active check.
-// null separates groups.
-const tools = [
-  ['h2', 'Heading2', 'Heading 2', 'toggleHeading', { level: 2 }, 'heading'],
-  ['h3', 'Heading3', 'Heading 3', 'toggleHeading', { level: 3 }, 'heading'],
+interface Tool {
+  /** Name in Bard's "buttons" setting. */
+  key: string
+  icon: string
+  label: string
+  run: (chain: ChainedCommands) => ChainedCommands
+  /** Arguments for isActive. */
+  active?: [name: string | object, attributes?: object]
+  /** Also shown on selected text. */
+  inline?: boolean
+}
+// Toolbar buttons. null separates groups.
+const tools: (Tool | null)[] = [
+  ...([2, 3] as const).map((level) => ({
+    key: 'h' + level,
+    icon: 'Heading' + level,
+    label: 'Heading ' + level,
+    run: (c: ChainedCommands) => c.toggleHeading({ level }),
+    active: ['heading', { level }] as [string, object],
+  })),
   null,
-  ['bold', 'Bold', 'Bold', 'toggleBold', , 'bold'],
-  ['italic', 'Italic', 'Italic', 'toggleItalic', , 'italic'],
-  ['underline', 'Underline', 'Underline', 'toggleUnderline', , 'underline'],
-  [
-    'strikethrough',
-    'Strikethrough',
-    'Strikethrough',
-    'toggleStrike',
-    ,
-    'strike',
-  ],
-  ['code', 'Code', 'Inline code', 'toggleCode', , 'code'],
-  [
-    'superscript',
-    'Superscript',
-    'Superscript',
-    'toggleSuperscript',
-    ,
-    'superscript',
-  ],
-  ['subscript', 'Subscript', 'Subscript', 'toggleSubscript', , 'subscript'],
-  ['removeformat', 'RemoveFormatting', 'Clear formatting', 'unsetAllMarks'],
+  {
+    key: 'bold',
+    icon: 'Bold',
+    label: 'Bold',
+    run: (c) => c.toggleBold(),
+    active: ['bold'],
+    inline: true,
+  },
+  {
+    key: 'italic',
+    icon: 'Italic',
+    label: 'Italic',
+    run: (c) => c.toggleItalic(),
+    active: ['italic'],
+    inline: true,
+  },
+  {
+    key: 'underline',
+    icon: 'Underline',
+    label: 'Underline',
+    run: (c) => c.toggleUnderline(),
+    active: ['underline'],
+    inline: true,
+  },
+  {
+    key: 'strikethrough',
+    icon: 'Strikethrough',
+    label: 'Strikethrough',
+    run: (c) => c.toggleStrike(),
+    active: ['strike'],
+    inline: true,
+  },
+  {
+    key: 'code',
+    icon: 'Code',
+    label: 'Inline code',
+    run: (c) => c.toggleCode(),
+    active: ['code'],
+    inline: true,
+  },
+  {
+    key: 'superscript',
+    icon: 'Superscript',
+    label: 'Superscript',
+    run: (c) => c.toggleSuperscript(),
+    active: ['superscript'],
+    inline: true,
+  },
+  {
+    key: 'subscript',
+    icon: 'Subscript',
+    label: 'Subscript',
+    run: (c) => c.toggleSubscript(),
+    active: ['subscript'],
+    inline: true,
+  },
+  {
+    key: 'removeformat',
+    icon: 'RemoveFormatting',
+    label: 'Clear formatting',
+    run: (c) => c.unsetAllMarks(),
+  },
   null,
-  ['unorderedlist', 'List', 'Bullet list', 'toggleBulletList', , 'bulletList'],
-  [
-    'orderedlist',
-    'ListOrdered',
-    'Numbered list',
-    'toggleOrderedList',
-    ,
-    'orderedList',
-  ],
-  ['quote', 'Quote', 'Quote', 'toggleBlockquote', , 'blockquote'],
-  ['codeblock', 'SquareCode', 'Code block', 'toggleCodeBlock', , 'codeBlock'],
+  {
+    key: 'unorderedlist',
+    icon: 'List',
+    label: 'Bullet list',
+    run: (c) => c.toggleBulletList(),
+    active: ['bulletList'],
+  },
+  {
+    key: 'orderedlist',
+    icon: 'ListOrdered',
+    label: 'Numbered list',
+    run: (c) => c.toggleOrderedList(),
+    active: ['orderedList'],
+  },
+  {
+    key: 'quote',
+    icon: 'Quote',
+    label: 'Quote',
+    run: (c) => c.toggleBlockquote(),
+    active: ['blockquote'],
+  },
+  {
+    key: 'codeblock',
+    icon: 'SquareCode',
+    label: 'Code block',
+    run: (c) => c.toggleCodeBlock(),
+    active: ['codeBlock'],
+  },
   null,
-  [
-    'alignleft',
-    'AlignLeft',
-    'Align left',
-    'setTextAlign',
-    'left',
-    { textAlign: 'left' },
-  ],
-  [
-    'aligncenter',
-    'AlignCenter',
-    'Align center',
-    'setTextAlign',
-    'center',
-    { textAlign: 'center' },
-  ],
-  [
-    'alignright',
-    'AlignRight',
-    'Align right',
-    'setTextAlign',
-    'right',
-    { textAlign: 'right' },
-  ],
+  ...(['left', 'center', 'right'] as const).map((side) => ({
+    key: 'align' + side,
+    icon: 'Align' + side[0].toUpperCase() + side.slice(1),
+    label: 'Align ' + side,
+    run: (c: ChainedCommands) => c.setTextAlign(side),
+    active: [{ textAlign: side }] as [object],
+  })),
   null,
 ]
 // Without a "buttons" setting, show a compact toolbar. The rest stays available
@@ -101,9 +162,9 @@ const standard =
     ' ',
   )
 
-async function editLink(editor) {
+async function editLink(editor: Editor) {
   const link = editor.getAttributes('link')
-  const values = await askForm({
+  const values = await askForm<{ href: string; blank: boolean }>({
     title: link.href ? 'Edit link' : 'Add link',
     icon: 'Link',
     action: 'Apply link',
@@ -141,12 +202,18 @@ async function editLink(editor) {
   chain.run()
 }
 
-export function bardEditor(root) {
-  const source = root.querySelector('textarea')
-  const config = JSON.parse(root.dataset.config || '{}') || {}
+interface Config {
+  buttons?: string[]
+  container?: string
+  placeholder?: string
+}
+
+export function bardEditor(root: HTMLElement) {
+  const source = root.querySelector('textarea')!
+  const config: Config = JSON.parse(root.dataset.config || '{}') || {}
   const sets = setDefinitions(JSON.parse(root.dataset.sets || '{}'))
   const names = Array.isArray(config.buttons) ? config.buttons : standard
-  const allowed = (name) => names.includes(name)
+  const allowed = (name: string) => names.includes(name)
   const assets = { container: config.container || '' }
 
   const bar = element(root, 'div', null, 'bard-bar')
@@ -157,30 +224,30 @@ export function bardEditor(root) {
   const notice = element(foot, 'span')
   notice.setAttribute('role', 'status')
   const count = element(foot, 'span')
-  let editor, wrapped
-  const states = []
+  // Unset while the document is edited as JSON, when the buttons are disabled.
+  let editor: Editor
+  let wrapped = false
+  // What to update when the selection changes.
+  const states: (() => void)[] = []
+  const watch = (btn: HTMLElement, ...active: NonNullable<Tool['active']>) =>
+    states.push(() => {
+      const on = (editor.isActive as (...args: unknown[]) => boolean)(...active)
+      btn.classList.toggle('chosen', on)
+      btn.setAttribute('aria-pressed', String(on))
+    })
 
-  function tool(parent, [, iconName, label, command, options, active]) {
-    const btn = button(
-      parent,
-      '',
-      label,
-      () => editor.chain().focus()[command](options).run(),
-      iconName,
-    )
-    if (active) {
-      const args = typeof active === 'string' ? [active, options] : [active]
-      states.push([btn, args])
-    }
-    return btn
+  function tool(parent: Element, t: Tool) {
+    const run = () => t.run(editor.chain().focus()).run()
+    const btn = button(parent, '', t.label, run, t.icon)
+    if (t.active) watch(btn, ...t.active)
   }
-  const divide = (parent) => element(parent, 'i', null, 'divider')
+  const divide = (parent: Element) => element(parent, 'i', null, 'divider')
 
-  async function uploadImages(files, pos) {
+  async function uploadImages(files: FileList, pos?: number) {
     const images = [...files].filter((f) => f.type.startsWith('image/'))
-    if (!images.length) return false
+    if (!images.length) return
     notice.textContent = 'Uploading ' + images.length + ' image(s)…'
-    const failed = []
+    const failed: string[] = []
     for (const file of images) {
       try {
         const [item] = remember([await upload(file, assets)])
@@ -194,13 +261,17 @@ export function bardEditor(root) {
           )
         chain.run()
       } catch (e) {
-        failed.push(file.name + ': ' + e.message)
+        failed.push(file.name + ': ' + message(e))
       }
     }
     notice.textContent = failed.join(' ')
   }
 
-  function bubble(name, show, build) {
+  function bubble(
+    name: string,
+    show: (editor: Editor, selection: Selection) => boolean,
+    build: (el: HTMLElement) => void,
+  ) {
     const el = element(null, 'div', null, 'bard-bubble')
     el.setAttribute('role', 'toolbar')
     build(el)
@@ -218,26 +289,16 @@ export function bardEditor(root) {
 
   // Builds the contextual toolbars. They are recreated with every visual session.
   function menus() {
-    const plain = (editor, sel) =>
+    const plain = (editor: Editor, sel: Selection) =>
       !sel.empty &&
       !(sel instanceof NodeSelection) &&
       !editor.isActive('codeBlock')
     const text = bubble('textMenu', plain, (el) => {
       for (const t of tools)
-        if (
-          t &&
-          /^toggle(Bold|Italic|Underline|Strike|Code|Superscript|Subscript)$/.test(
-            t[3],
-          ) &&
-          (allowed(t[0]) || !config.buttons)
-        )
-          tool(el, t)
+        if (t?.inline && (allowed(t.key) || !config.buttons)) tool(el, t)
       if (allowed('anchor')) {
         divide(el)
-        states.push([
-          button(el, '', 'Link', () => editLink(editor), 'Link'),
-          ['link'],
-        ])
+        watch(button(el, '', 'Link', () => editLink(editor), 'Link'), 'link')
       }
     })
     const link = bubble(
@@ -247,21 +308,11 @@ export function bardEditor(root) {
         const href = element(el, 'a', null, 'bubble-url')
         href.target = '_blank'
         href.rel = 'noopener noreferrer'
-        states.push([
-          {
-            classList: {
-              toggle() {
-                const url = editor.getAttributes('link').href || ''
-                href.textContent = url
-                href.href = /^(https?:|mailto:|tel:|\/|#)/i.test(url)
-                  ? url
-                  : '#'
-              },
-            },
-            setAttribute() {},
-          },
-          ['link'],
-        ])
+        states.push(() => {
+          const url: string = editor.getAttributes('link').href || ''
+          href.textContent = url
+          href.href = /^(https?:|mailto:|tel:|\/|#)/i.test(url) ? url : '#'
+        })
         button(el, '', 'Edit link', () => editLink(editor), 'Pencil')
         button(
           el,
@@ -275,7 +326,7 @@ export function bardEditor(root) {
     )
     const image = bubble(
       'imageMenu',
-      (editor, sel) =>
+      (_editor, sel) =>
         sel instanceof NodeSelection && sel.node.type.name === 'image',
       (el) => {
         button(
@@ -306,17 +357,15 @@ export function bardEditor(root) {
       (editor, sel) =>
         sel.empty && editor.isActive('table') && !editor.isActive('link'),
       (el) => {
-        const act = (label, command) =>
-          button(el, label, label, () =>
-            editor.chain().focus()[command]().run(),
-          )
-        act('+ Row', 'addRowAfter')
-        act('+ Column', 'addColumnAfter')
+        const act = (label: string, run: Tool['run']) =>
+          button(el, label, label, () => run(editor.chain().focus()).run())
+        act('+ Row', (c) => c.addRowAfter())
+        act('+ Column', (c) => c.addColumnAfter())
         divide(el)
-        act('− Row', 'deleteRow')
-        act('− Column', 'deleteColumn')
+        act('− Row', (c) => c.deleteRow())
+        act('− Column', (c) => c.deleteColumn())
         divide(el)
-        act('Header row', 'toggleHeaderRow')
+        act('Header row', (c) => c.toggleHeaderRow())
         button(
           el,
           '',
@@ -336,13 +385,7 @@ export function bardEditor(root) {
     return [text, link, image, table, floating]
   }
 
-  function refresh() {
-    for (const [btn, args] of states) {
-      const on = editor.isActive(...args)
-      btn.classList.toggle('chosen', on)
-      btn.setAttribute('aria-pressed', String(on))
-    }
-  }
+  const refresh = () => states.forEach((update) => update())
   function tally() {
     // Plain text leaves out sets, which hold their own fields.
     const words =
@@ -358,7 +401,7 @@ export function bardEditor(root) {
       if (!Array.isArray(nodes))
         throw Error('Expected a Bard array or document.')
       // ProseMirror disallows empty text nodes.
-      const clean = (list) =>
+      const clean = (list: JSONContent[]): JSONContent[] =>
         list
           .filter((n) => n.type !== 'text' || n.text !== '')
           .map((n) => (n.content ? { ...n, content: clean(n.content) } : n))
@@ -406,7 +449,8 @@ export function bardEditor(root) {
             const files = event.dataTransfer?.files
             if (
               moved ||
-              ![...(files || [])].some((f) => f.type.startsWith('image/'))
+              !files ||
+              ![...files].some((f) => f.type.startsWith('image/'))
             )
               return false
             event.preventDefault()
@@ -420,20 +464,23 @@ export function bardEditor(root) {
           handlePaste(_view, event) {
             const files = event.clipboardData?.files
             // Word processors add a picture of the text next to the text itself.
-            if (!files?.length || event.clipboardData.getData('text/html'))
+            if (!files?.length || event.clipboardData?.getData('text/html'))
               return false
             uploadImages(files)
             return [...files].some((f) => f.type.startsWith('image/'))
           },
         },
-        onTransaction: () => editor && refresh(),
+        // A new editor already sends these while it is being made.
+        onTransaction: ({ editor: changed }) =>
+          changed === editor && refresh(),
         onUpdate: ({ editor }) => {
           const doc = editor.getJSON()
           // The editor keeps an empty last line for typing. It isn't content.
+          const last = () => doc.content.at(-1)
           while (
             doc.content.length > 1 &&
-            doc.content.at(-1).type === 'paragraph' &&
-            !doc.content.at(-1).content
+            last()?.type === 'paragraph' &&
+            !last()?.content
           )
             doc.content.pop()
           source.value = JSON.stringify(wrapped ? doc : doc.content)
@@ -450,7 +497,7 @@ export function bardEditor(root) {
       source.hidden = false
       canvas.hidden = true
       count.textContent = ''
-      notice.textContent = 'JSON mode · ' + e.message
+      notice.textContent = 'JSON mode · ' + message(e)
     }
     sync()
   }
@@ -465,14 +512,11 @@ export function bardEditor(root) {
   add.append('Add')
   divide(bar)
   for (const t of tools) {
-    if (t && allowed(t[0])) tool(bar, t)
-    else if (!t && bar.lastChild.tagName !== 'I') divide(bar)
+    if (t && allowed(t.key)) tool(bar, t)
+    else if (!t && bar.lastElementChild?.tagName !== 'I') divide(bar)
   }
   if (allowed('anchor'))
-    states.push([
-      button(bar, '', 'Link', () => editLink(editor), 'Link'),
-      ['link'],
-    ])
+    watch(button(bar, '', 'Link', () => editLink(editor), 'Link'), 'link')
   if (allowed('image'))
     button(bar, '', 'Image', () => insertImages(editor, assets), 'Image')
   const right = element(bar, 'span', null, 'bar-end')
@@ -485,7 +529,6 @@ export function bardEditor(root) {
     () => {
       if (!source.hidden) return visual()
       editor.destroy()
-      editor = null
       states.length = permanent
       source.hidden = false
       canvas.hidden = true
@@ -502,7 +545,7 @@ export function bardEditor(root) {
     () => {
       const on = root.classList.toggle('bard-full')
       full.setAttribute('aria-pressed', String(on))
-      full.firstChild.setAttribute('name', on ? 'Minimize2' : 'Maximize2')
+      full.firstElementChild?.setAttribute('name', on ? 'Minimize2' : 'Maximize2')
     },
     'Maximize2',
   )

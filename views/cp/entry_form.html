@@ -46,27 +46,7 @@
                 <textarea class="control" rows="10" id="f-{{.Handle}}" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
               </div>
               {{else if eq .Type "assets"}}
-              <div class="asset-field" x-data="assetField" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}" data-container="{{.Container}}" data-max="{{.MaxItems}}" :class="over && 'over'"
-                @dragover.prevent="over=true" @dragleave="over=false" @drop.prevent="if($event.dataTransfer.files.length) drop($event.dataTransfer.files); over=false">
-                <input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}" :value="value">
-                <template x-for="(ref,i) in refs" :key="ref">
-                  <div class="asset-row" :draggable="refs.length>1" @dragstart="from=i; $event.dataTransfer.setData('text/plain',ref)" @dragend="from=null" @drop.stop.prevent="$event.dataTransfer.files.length ? drop($event.dataTransfer.files) : move(from,i); over=false">
-                    <span class="grip" x-show="refs.length>1" title="Drag to reorder"><cms-icon name="GripVertical"></cms-icon></span>
-                    <span class="asset-thumb"><template x-if="item(ref)?.image"><img :src="item(ref).url" alt="" draggable="false" :style="{objectPosition:position(item(ref).focus)}"></template><template x-if="!item(ref)?.image"><cms-icon :name="item(ref)?fileIcon(item(ref)):'TriangleAlert'"></cms-icon></template></span>
-                    <span class="asset-name"><span x-text="item(ref)?.name || ref"></span><small x-text="item(ref) ? (item(ref).width ? item(ref).width+'×'+item(ref).height+' · ' : '')+size(item(ref).size) : 'This asset is missing'"></small></span>
-                    <small class="hint warn" x-show="item(ref)?.image && !item(ref).alt">No alt text</small>
-                    <button type="button" class="icon-action" title="Move up" x-show="i>0" @click="move(i,i-1)"><cms-icon name="ArrowUp"></cms-icon></button>
-                    <button type="button" class="icon-action" title="Move down" x-show="i<refs.length-1" @click="move(i,i+1)"><cms-icon name="ArrowDown"></cms-icon></button>
-                    <button type="button" class="icon-action destructive" title="Remove" @click="remove(i)"><cms-icon name="X"></cms-icon></button>
-                  </div>
-                </template>
-                <div class="asset-actions" x-show="!full || max===1">
-                  <button type="button" class="secondary" id="f-{{.Handle}}" @click="browse()"><cms-icon name="Images"></cms-icon><span x-text="max===1 && refs.length ? 'Replace' : 'Browse assets'">Browse assets</span></button>
-                  <button type="button" class="link" @click="$refs.file.click()" x-text="uploading?'Uploading…':'Upload a file'">Upload a file</button><span class="hint">or drop it here</span>
-                  <input type="file" hidden x-ref="file" {{if .Multiple}}multiple{{end}} @input.stop @change.stop="drop($el.files).then(()=>$el.value='')">
-                </div>
-                <p class="field-error" role="alert" x-show="error" x-text="error"></p>
-              </div>
+              <cms-asset-field name="json_field[{{.Handle}}]" value="{{.JSONValue}}" container="{{.Container}}" max="{{.MaxItems}}" {{if .Multiple}}multiple{{end}} input-id="f-{{.Handle}}"></cms-asset-field>
               {{else if .Choices}}
               <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}">
                 <input type="hidden" name="json_field[{{.Handle}}]" :value="JSON.stringify(value)">

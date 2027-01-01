@@ -483,3 +483,5 @@ body:has(.bard-full) .cp-frame {isolation:auto}
 .cp-shell .check-row {display:flex;gap:9px}
 .cp-page .panel .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .cp-page .panel .form-grid label {font-size:13px;font-weight:500}
+/* These elements render into the page, and their content sets the layout. */
+cms-asset-manager,cms-asset-browser,cms-asset-field,cms-blueprint-builder {display:contents}

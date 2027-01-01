@@ -93,6 +93,26 @@ func index(r *web.Request) *web.Response {
 
 These classes match the rest of the control panel: `panel` for a box, `control` for inputs, `primary` and `secondary` for buttons, `icon-action` for icon buttons, `list-shell` with `entry-table` for tables, `row-actions`, `pill`, `hint`, `empty-list`, and `switch` on a checkbox. Other Tailwind classes only work if GoCMS happens to use them, so bring your own stylesheet for the rest.
 
+### Asset field
+
+`<cms-asset-field>` lets people pick, upload and reorder assets in your own forms:
+
+```html
+<cms-asset-field name="photo" value="{{.Photo}}" container="images"></cms-asset-field>
+```
+
+| Attribute | Meaning |
+| --- | --- |
+| `name` | The form field. It is sent as JSON: one reference, or a list with `multiple` |
+| `value` | The stored JSON, or a single reference as plain text |
+| `container` | Limits the choice to one container. Paths are then stored without its name |
+| `multiple`, `max` | Allows several assets, up to `max` |
+| `input-id` | ID for its button, so that a `<label>` can point to it |
+
+It sends an `input` event when the value changes. It needs `{{csrfField}}` somewhere on the page for uploads. To show names and thumbnails of stored assets, the page must also have a `data-library` attribute, as `entry_form.html` does. Without it, they are shown as missing.
+
+You can write elements of your own in the same way, with any library or none. Don't add content in the constructor or before the element is on the page: wait for `connectedCallback`. Otherwise it can break the template it is used in.
+
 ### Icons
 
 Use `<cms-icon name="Inbox"></cms-icon>` in a view, or the name in an `Item`. An unknown name shows a plain page.
@@ -207,5 +227,13 @@ npm test
 cd ..
 go test ./...
 ```
+
+The code is TypeScript. `npm run build` doesn't check types, but `npm test` does, and it also checks the HTML in the components. It tests the built files, so build first.
+
+- Larger components are [Lit](https://lit.dev) elements: `asset-browser.ts`, `asset-field.ts`, `asset-manager.ts` and `blueprint-builder.ts`. They render into the page without a shadow root, so they share its styles.
+- The rich text editor is plain TypeScript around Tiptap.
+- Alpine handles menus, toggles and simple forms in the Go templates.
+
+TypeScript stays on version 6, because the HTML checker doesn't work with version 7.
 
 Commit the built files with your change. Run the build as well after using a new Tailwind class in a view. Hand-written styles are in `public/control.css` and `public/cp.css`.

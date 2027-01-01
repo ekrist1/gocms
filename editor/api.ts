@@ -1,7 +1,11 @@
-const base = () => document.body.dataset.cp ?? ''
-const token = () => document.querySelector('input[name=_token]')?.value || ''
+import type { Asset } from './asset-data.ts'
 
-function problem(status, data) {
+const base = () => document.body.dataset.cp ?? ''
+// The form token that the page carries.
+export const token = () =>
+  document.querySelector<HTMLInputElement>('input[name=_token]')?.value || ''
+
+function problem(status: number, data: { message?: string } | null) {
   if (status === 419)
     return 'Your session expired. Reload the page and sign in.'
   if (status === 403) return 'You don’t have permission to do this.'
@@ -10,7 +14,10 @@ function problem(status, data) {
 }
 
 // GET without a body, POST JSON with one. Rejects with a message that can be shown.
-export async function request(path, body) {
+export async function request<T = unknown>(
+  path: string,
+  body?: object,
+): Promise<T> {
   const response = await fetch(base() + path, {
     method: body ? 'POST' : 'GET',
     headers: {
@@ -29,7 +36,11 @@ export async function request(path, body) {
 }
 
 // fetch can't report upload progress, so this uses XMLHttpRequest.
-export function upload(file, { container = '', folder = '' }, onProgress) {
+export function upload(
+  file: File,
+  { container = '', folder = '' }: { container?: string; folder?: string },
+  onProgress?: (percent: number) => void,
+): Promise<Asset> {
   return new Promise((resolve, reject) => {
     const form = new FormData()
     form.append('container', container)

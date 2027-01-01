@@ -2,13 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { JSDOM } from 'jsdom'
-import builder from './builder.js'
-import globals from './globals.js'
+import globals from './globals.ts'
 
 const bundle = fs.readFileSync(
   new URL('../public/bard.js', import.meta.url),
   'utf8',
 )
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
+// jsdom lacks these browser features.
+function addBrowserFeatures(window) {
+  window.structuredClone = structuredClone
+  const dialog = window.HTMLDialogElement.prototype
+  dialog.showModal = function () {
+    this.open = true
+  }
+  dialog.close = function () {
+    this.open = false
+    this.dispatchEvent(new window.Event('close'))
+  }
+}
 
 test('adding, editing and disabling a Bard set updates the submitted document', async (t) => {
   const { window } = new JSDOM(
@@ -45,24 +58,99 @@ test('adding, editing and disabling a Bard set updates the submitted document', 
   assert.equal(data()[0].content[0].text, 'Intro')
 })
 
-test('blueprint editing preserves custom field metadata and leaves the original alone', () => {
-  const original = {
-    Kind: 'Blueprint',
-    Data: {
-      fields: [{ handle: 'title', field: { type: 'text', custom: true } }],
+test('blueprint editing keeps unknown settings and saves only valid fields', async (t) => {
+  const catalog = [
+    {
+      ID: 4,
+      Kind: 'Blueprint',
+      Namespace: 'collections.blog',
+      Handle: 'article',
+      Title: 'Article',
+      Data: {
+        color: 'red',
+        fields: [{ handle: 'title', field: { type: 'text', custom: true } }],
+      },
     },
+  ]
+  const { window } = new JSDOM(
+    `<input name="_token" value="secret"><cms-blueprint-builder heading="Blueprints" kind="Blueprint" action="/cp/blueprints" containers='[{"handle":"media","title":"Media"}]'></cms-blueprint-builder>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const sent = []
+  window.fetch = async (url, { body }) => {
+    sent.push([url, Object.fromEntries(body)])
+    return { ok: false, url }
   }
-  const form = builder()
-  form.open(original)
-  const group = form.sections[0]
-  form.editingSection = group
-  form.selected = { handle: 'extra', field: { type: 'text' } }
-  form.$refs = { fieldEditor: { close() {} } }
-  form.applyField()
-  form.move(group.fields, 1, -1)
-  assert.equal(group.fields[1].field.custom, true)
-  assert.equal(original.Data.fields.length, 1)
-  assert.equal(form.dirty, true)
+  const el = window.document.querySelector('cms-blueprint-builder')
+  el.setAttribute('catalog', JSON.stringify(catalog))
+  window.eval(bundle)
+  const find = (selector) => el.querySelector(selector)
+  const click = async (button) => {
+    button.click()
+    await tick()
+  }
+  const input = async (label, value, event = 'input') => {
+    const control = [...el.querySelectorAll('.field-editor label')]
+      .find((l) => l.textContent.trim().startsWith(label))
+      .querySelector('input,select,textarea')
+    control.value = value
+    control.dispatchEvent(new window.Event(event, { bubbles: true }))
+    await tick()
+  }
+  const submit = async (form) => {
+    form.dispatchEvent(
+      new window.Event('submit', { bubbles: true, cancelable: true }),
+    )
+    await tick()
+  }
+  await tick()
+  await click(find('.catalog-row'))
+  assert.equal(el.dataset.dirty, 'false')
+
+  await click(find('.builder-tools button'))
+  await input('Display name', 'Title')
+  await submit(find('.field-editor form'))
+  assert.match(find('.field-editor .field-error').textContent, /already in use/)
+  await input('Display name', 'Cover photo')
+  await input('Type', 'assets', 'change')
+  await input('Maximum files', '2', 'change')
+  await input('Container', 'media', 'change')
+  await submit(find('.field-editor form'))
+  assert.equal(el.dataset.dirty, 'true')
+
+  const grip = el.querySelectorAll('.grip')[1]
+  grip.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }),
+  )
+  await tick()
+  assert.equal(window.document.activeElement, el.querySelector('.grip'))
+
+  await submit(find('#definition'))
+  const [url, form] = sent[0]
+  assert.equal(url, '/cp/blueprints')
+  assert.equal(form._token, 'secret')
+  assert.deepEqual(
+    [form.kind, form.id, form.handle, form.namespace],
+    ['Blueprint', '4', 'article', 'collections.blog'],
+  )
+  const data = JSON.parse(form.data_json)
+  assert.equal(data.color, 'red')
+  const [cover, title] = data.tabs.main.sections[0].fields
+  assert.deepEqual(cover, {
+    handle: 'cover_photo',
+    field: {
+      type: 'assets',
+      display: 'Cover photo',
+      width: 100,
+      max_items: 2,
+      container: 'media',
+    },
+  })
+  assert.equal(title.field.custom, true)
+  assert.match(find('.notice.failure').textContent, /Could not save/)
+  assert.equal(el.catalog[0].Data.fields.length, 1, 'the list is unchanged')
 })
 
 test('global settings preserve typed values and reject duplicate keys', () => {
@@ -128,13 +216,7 @@ test('delete waits for modal confirmation and respects cancel', async (t) => {
   const doc = window.document
   let submissions = 0
   window.HTMLFormElement.prototype.submit = () => submissions++
-  window.HTMLDialogElement.prototype.showModal = function () {
-    this.open = true
-  }
-  window.HTMLDialogElement.prototype.close = function () {
-    this.open = false
-    this.dispatchEvent(new window.Event('close'))
-  }
+  addBrowserFeatures(window)
   window.eval(bundle)
   const button = doc.querySelector('button')
   button.click()
@@ -160,30 +242,44 @@ test('the asset field keeps stored formats and respects its limit', async (t) =>
     size: 1,
   })
   const { window } = new JSDOM(
-    `<form x-data="{}">
-      <div id="bare" x-data="assetField" data-value='["a.txt"]' data-multiple="true" data-container="media" data-max="2"><input type="hidden" name="bare" :value="value"></div>
-      <div id="one" x-data="assetField" data-value='"media::a.txt"' data-multiple="false" data-container="" data-max="1"><input type="hidden" name="one" :value="value"></div>
+    `<form>
+      <cms-asset-field name="bare" value='["a.txt"]' multiple container="media" max="2"></cms-asset-field>
+      <cms-asset-field name="one" value='"media::a.txt"'></cms-asset-field>
+      <cms-asset-field name="none" value="null" multiple></cms-asset-field>
     </form>`,
     { runScripts: 'outside-only', url: 'https://test.local' },
   )
   t.after(() => window.close())
   window.eval(bundle)
-  const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
   await tick()
   const doc = window.document
-  const data = (id) => window.Alpine.$data(doc.getElementById(id))
-  const value = (name) => JSON.parse(doc.querySelector(`[name=${name}]`).value)
+  const form = doc.querySelector('form')
+  const value = (name) => JSON.parse(new window.FormData(form).get(name))
+  const field = (name) => doc.querySelector(`cms-asset-field[name=${name}]`)
+  const seen = []
+  form.addEventListener('input', (e) =>
+    seen.push(e.target.name + ' ' + JSON.stringify(value(e.target.name))),
+  )
   assert.deepEqual(value('bare'), ['a.txt'])
-  data('bare').add([item('b.txt'), item('b.txt'), item('c.txt')])
-  data('one').add([item('b.txt')])
-  await tick()
+  assert.equal(value('one'), 'media::a.txt')
+  assert.deepEqual(value('none'), [])
+  await field('bare').add([item('b.txt'), item('b.txt'), item('c.txt')])
+  await field('one').add([item('b.txt')])
   assert.deepEqual(value('bare'), ['a.txt', 'b.txt'])
   assert.equal(value('one'), 'media::b.txt')
-  data('bare').move(1, 0)
-  data('one').remove(0)
+  assert.equal(field('bare').querySelector('.asset-actions'), null, 'full')
+  field('bare').querySelector('[title="Move down"]').click()
+  field('one').querySelector('[title="Remove"]').click()
   await tick()
   assert.deepEqual(value('bare'), ['b.txt', 'a.txt'])
   assert.equal(value('one'), '')
+  // The form hears about each change after its value is in place.
+  assert.deepEqual(seen, [
+    'bare ["a.txt","b.txt"]',
+    'one "media::b.txt"',
+    'bare ["b.txt","a.txt"]',
+    'one ""',
+  ])
 })
 
 test('editing keeps alignment, tables, asset images and unknown set values', async (t) => {

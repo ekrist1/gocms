@@ -267,7 +267,7 @@ type BlueprintsPage struct {
 	LayoutData
 	Kind        string
 	Catalog     string
-	Containers  []models.AssetContainer
+	Containers  string // JSON, for the builder
 	Collections []models.Collection
 	Taxonomies  []models.Taxonomy
 }
@@ -284,9 +284,19 @@ func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 	if page.Taxonomies, err = model.Query[models.Taxonomy]().OrderBy("title").Get(r); err != nil {
 		return web.Fail(err)
 	}
-	if page.Containers, err = model.Query[models.AssetContainer]().OrderBy("title").Get(r); err != nil {
+	containers, err := model.Query[models.AssetContainer]().OrderBy("title").Get(r)
+	if err != nil {
 		return web.Fail(err)
 	}
+	choices := []map[string]string{}
+	for _, c := range containers {
+		choices = append(choices, map[string]string{"handle": c.Handle, "title": c.Title})
+	}
+	encoded, err := json.Marshal(choices)
+	if err != nil {
+		return web.Fail(err)
+	}
+	page.Containers = string(encoded)
 	bps, err := model.Query[models.Blueprint]().OrderBy("namespace").OrderBy("handle").Get(r)
 	if err != nil {
 		return web.Fail(err)

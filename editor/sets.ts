@@ -1,19 +1,55 @@
 import { Node } from '@tiptap/core'
-import { fileIcon, lookup, pickAssets, position } from './assets.js'
+import type { Node as DocNode } from '@tiptap/pm/model'
+import { pickAssets } from './asset-browser.ts'
+import { fileIcon, lookup, position } from './asset-data.ts'
+import { choices, type FieldConfig } from './fields.ts'
 
-export function element(parent, tag, text, cls) {
+interface SetField {
+  handle: string
+  display?: string
+  field?: FieldConfig | string
+}
+interface SetConfig {
+  display?: string
+  instructions?: string
+  icon?: string
+  fields?: SetField[]
+  /** Blueprints list sets directly, or inside groups. */
+  sets?: Record<string, SetConfig>
+}
+export interface SetDefinition {
+  display: string
+  instructions?: string
+  icon: string
+  fields: SetField[]
+  group: string
+}
+type Values = Record<string, unknown> & { type: string }
+
+export function element<K extends keyof HTMLElementTagNameMap>(
+  parent: Element | null,
+  tag: K,
+  text?: string | null,
+  cls?: string,
+) {
   const el = document.createElement(tag)
   if (text) el.textContent = text
   if (cls) el.className = cls
   parent?.append(el)
   return el
 }
-export function icon(name) {
+export function icon(name: string) {
   const el = document.createElement('cms-icon')
   el.setAttribute('name', name)
   return el
 }
-export function button(parent, label, title, action, iconName) {
+export function button(
+  parent: Element | null,
+  label: string,
+  title: string,
+  action: () => unknown,
+  iconName?: string,
+) {
   const btn = element(parent, 'button', iconName ? '' : label)
   btn.type = 'button'
   btn.title = title
@@ -30,16 +66,16 @@ export const newID = () =>
   crypto.randomUUID?.() ||
   'set_' + crypto.getRandomValues(new Uint32Array(2)).join('_')
 
-const text = (handle, display) => ({
+const text = (handle: string, display: string): SetField => ({
   handle,
   field: { type: 'text', display },
 })
-const area = (handle, display) => ({
+const area = (handle: string, display: string): SetField => ({
   handle,
   field: { type: 'textarea', display },
 })
 // These match the set templates in the Go renderer.
-const defaults = {
+const defaults: Record<string, SetConfig> = {
   callout: {
     display: 'Callout',
     instructions: 'Highlight a tip or warning',
@@ -104,33 +140,24 @@ const defaults = {
 }
 
 // Blueprints list sets directly, or inside groups like { text: { sets: {…} } }.
-export function setDefinitions(config) {
-  const sets = {}
-  const add = (key, def, group) => {
+export function setDefinitions(config: Record<string, SetConfig>) {
+  const sets: Record<string, SetDefinition> = {}
+  const add = (key: string, def: SetConfig, group: string) => {
     const base = defaults[key]
     const fields = (def.fields || []).map((f) => {
       // Older blueprints describe the fields of the bundled sets with labels only.
-      const known = base?.fields.find((b) => b.handle === f.handle)
-      return known && !f.field
-        ? {
-            ...known,
-            field: {
-              ...known.field,
-              display: known.field.options ? known.field.display : f.display,
-            },
-          }
-        : f
+      const known = base?.fields?.find((b) => b.handle === f.handle)
+      if (typeof known?.field !== 'object' || f.field) return f
+      const display = known.field.options ? known.field.display : f.display
+      return { ...known, field: { ...known.field, display } }
     })
     sets[key] = {
-      display: key,
+      display: def.display ?? key,
+      instructions: def.instructions ?? base?.instructions,
       icon: base?.icon || 'Blocks',
-      instructions: base?.instructions,
-      ...def,
-      ...(base && { icon: base.icon }),
       fields,
       group,
     }
-    if (!base) sets[key].icon = 'Blocks'
   }
   for (const [key, def] of Object.entries(defaults)) add(key, def, 'Sets')
   for (const [key, def] of Object.entries(config)) {
@@ -142,28 +169,28 @@ export function setDefinitions(config) {
   return sets
 }
 
-function options(field) {
-  const raw = field.options || {}
-  if (!Array.isArray(raw)) return Object.entries(raw)
-  return raw.map((o) =>
-    typeof o === 'object' ? [o.key ?? o.value, o.value ?? o.label] : [o, o],
-  )
-}
-
 // Each control returns a function that shows a new value, or null if the type
 // has no visual editor.
-function control(parent, handle, field, value, change) {
+type Change = (value: unknown) => void
+type Show = (value: unknown) => void
+function control(
+  parent: Element,
+  handle: string,
+  field: FieldConfig,
+  value: unknown,
+  change: Change,
+): Show | null {
   const type = field.type || 'text'
   if (type === 'assets') return assetControl(parent, field, value, change)
   if (value !== null && typeof value === 'object') return null
-  let input
+  let input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   if (['select', 'radio', 'button_group'].includes(type)) {
-    input = element(parent, 'select', null, 'control')
-    input.add(new Option('Choose…', ''))
-    const known = options(field)
+    const select = (input = element(parent, 'select', null, 'control'))
+    select.add(new Option('Choose…', ''))
+    const known = choices(field)
     if (value && !known.some(([key]) => key === value))
-      known.push([value, value])
-    for (const [key, label] of known) input.add(new Option(label ?? key, key))
+      known.push([String(value), String(value)])
+    for (const [key, label] of known) select.add(new Option(label, key))
   } else if (
     ['textarea', 'markdown', 'code', 'html'].includes(type) ||
     ['body', 'quote', 'code'].includes(handle)
@@ -183,33 +210,43 @@ function control(parent, handle, field, value, change) {
     if (['date', 'time', 'color'].includes(type)) input.type = type
     if (['integer', 'float'].includes(type)) {
       input.type = 'number'
-      input.step = type === 'float' ? 'any' : 1
+      input.step = type === 'float' ? 'any' : '1'
     }
   }
-  if (field.placeholder) input.placeholder = field.placeholder
+  if (field.placeholder && 'placeholder' in input)
+    input.placeholder = field.placeholder
+  const toggle =
+    input instanceof HTMLInputElement && input.type === 'checkbox'
+      ? input
+      : null
   input.oninput = () =>
     change(
-      input.type === 'checkbox'
-        ? input.checked
-        : input.type === 'number'
-          ? input.value === ''
+      toggle
+        ? toggle.checked
+        : input.type !== 'number'
+          ? input.value
+          : input.value === ''
             ? null
-            : input.valueAsNumber
-          : input.value,
+            : Number(input.value),
     )
   return (v) => {
-    if (input.type === 'checkbox') input.checked = !!v
-    else if (input.value !== String(v ?? '')) input.value = v ?? ''
+    if (toggle) toggle.checked = !!v
+    else if (input.value !== String(v ?? '')) input.value = String(v ?? '')
   }
 }
 
-function assetControl(parent, field, value, change) {
+function assetControl(
+  parent: Element,
+  field: FieldConfig,
+  value: unknown,
+  change: Change,
+): Show {
   const box = element(parent, 'div', null, 'set-assets')
   const single = field.max_items === 1 || typeof value === 'string'
-  const show = (v) => {
+  const show: Show = (v) => {
     box.replaceChildren()
-    const refs = (Array.isArray(v) ? v : [v]).filter(Boolean)
-    const save = (list) => change(single ? (list[0] ?? '') : list)
+    const refs: string[] = (Array.isArray(v) ? v : [v]).filter(Boolean)
+    const save = (list: string[]) => change(single ? (list[0] ?? '') : list)
     refs.forEach((ref, i) => {
       const asset = lookup(
         ref.includes('::') || !field.container
@@ -261,13 +298,13 @@ function assetControl(parent, field, value, change) {
   return show
 }
 
-const summary = (values) =>
+const summary = (values: Values) =>
   Object.entries(values)
     .filter(([k, v]) => k !== 'type' && typeof v === 'string' && v)
-    .map(([, v]) => lookup(v)?.name || v)
+    .map(([, v]) => lookup(v)?.name || String(v))
     .join(' · ')
 
-export function setNode(sets) {
+export function setNode(sets: Record<string, SetDefinition>) {
   return Node.create({
     name: 'set',
     group: 'block',
@@ -289,7 +326,7 @@ export function setNode(sets) {
     },
     addNodeView() {
       return ({ node, view, getPos }) => {
-        function update(attrs) {
+        function update(attrs: Record<string, unknown>) {
           const pos = getPos()
           if (pos !== undefined)
             view.dispatch(
@@ -314,7 +351,7 @@ export function setNode(sets) {
               ),
             )
         }
-        function move(direction) {
+        function move(direction: number) {
           const pos = getPos()
           if (pos === undefined) return
           const $pos = view.state.doc.resolve(pos)
@@ -332,8 +369,8 @@ export function setNode(sets) {
               .scrollIntoView(),
           )
         }
-        const { values } = node.attrs
-        const def = sets[values.type]
+        const values: Values = node.attrs.values
+        const def: SetDefinition | undefined = sets[values.type]
         const dom = document.createElement('div')
         dom.contentEditable = 'false'
         dom.className = 'set-card'
@@ -369,16 +406,17 @@ export function setNode(sets) {
         )
         button(bar, '', 'Remove set', remove, 'Trash2')
 
-        const controls = new Map()
-        const hidden = []
-        const list =
+        const controls = new Map<string, Show>()
+        const hidden: string[] = []
+        const list: SetField[] =
           def?.fields ||
           Object.keys(values)
             .filter((k) => k !== 'type')
             .map((handle) => ({ handle }))
         for (const f of list) {
           if (!f.handle) continue
-          const field = typeof f.field === 'object' ? f.field : f
+          const field: FieldConfig =
+            typeof f.field === 'object' ? f.field : { display: f.display }
           const name = field.display || f.display || f.handle
           const isAsset = field.type === 'assets'
           const label = element(
@@ -417,10 +455,10 @@ export function setNode(sets) {
         return {
           dom,
           stopEvent: (e) =>
-            !!e.target.closest('input,textarea,button,select') &&
+            !!(e.target as Element).closest('input,textarea,button,select') &&
             !e.type.startsWith('drag'),
           ignoreMutation: () => true,
-          update(next) {
+          update(next: DocNode) {
             if (
               next.type !== node.type ||
               next.attrs.id !== node.attrs.id ||

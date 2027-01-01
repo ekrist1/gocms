@@ -39,3 +39,7 @@
 ### Entries and terms that didn't store changes
 
 Before this version, changing the slug, date, order, blueprint or publish state of an existing entry was not stored, though its other content was. The same went for a term's slug. Check entries you meant to unpublish, and save them again.
+
+### Asset and blueprint screens
+
+The asset browser, asset field and blueprint builder are now custom elements. If you copied `assets.html`, `blueprints.html` or `entry_form.html`, start again from the new versions. The Alpine components `assetManager`, `assetBrowser`, `assetField` and `builder` are gone.

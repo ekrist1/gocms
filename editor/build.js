@@ -15,16 +15,15 @@ const css = await compile(
     )
     .join('\n'),
 )
-const classes = ['cp', 'frontend'].flatMap((dir) =>
-  fs
-    .readdirSync('../views/' + dir)
-    .flatMap((file) =>
-      read('../views/' + dir + '/' + file).split(/[^a-zA-Z0-9_:/.[\]%-]+/),
-    ),
+const sources = ['../views/cp/', '../views/frontend/', './']
+  .flatMap((dir) => fs.readdirSync(dir).map((file) => dir + file))
+  .filter((file) => /\.(html|ts)$/.test(file))
+const classes = sources.flatMap((file) =>
+  read(file).split(/[^a-zA-Z0-9_:/.[\]%-]+/),
 )
 fs.writeFileSync('../public/panel.css', css.build([...new Set(classes)]))
 const result = await build({
-  entryPoints: ['index.js'],
+  entryPoints: ['index.ts'],
   bundle: true,
   minify: true,
   metafile: true,

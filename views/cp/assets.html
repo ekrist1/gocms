@@ -1,45 +1,6 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div x-data="assetManager" data-disks="{{.Disks}}" class="asset-page">
-  {{csrfField}}
-  <div class="page-heading">
-    <h1><cms-icon name="Images"></cms-icon>Assets</h1>
-    {{if .Can "configure asset containers"}}
-    <button type="button" class="secondary" @click="edit(current)" :disabled="!current"><cms-icon name="Settings"></cms-icon>Configure</button>
-    <button type="button" class="secondary" @click="edit(null)" :disabled="!current"><cms-icon name="Plus"></cms-icon>New container</button>
-    {{end}}
-  </div>
-  <p class="notice success" role="status" x-show="notice" x-cloak><cms-icon name="Check"></cms-icon><span x-text="notice"></span></p>
-  <div x-ref="browser"></div>
-
-  {{if .Can "configure asset containers"}}
-  <dialog x-ref="settings" class="cp-modal field-modal" aria-label="Container settings" @close="draft=null">
-    <template x-if="draft">
-      <form @submit.prevent="save()">
-        <header><cms-icon name="HardDrive"></cms-icon><h2 x-text="draft.handle?'Configure container':'New container'"></h2>
-          <button type="button" class="icon-action" aria-label="Close" @click="$refs.settings.close()"><cms-icon name="X"></cms-icon></button></header>
-        <div class="modal-body">
-          <div class="form-grid">
-            <label>Title<input autofocus required class="control" x-model="draft.title" placeholder="Documents" @input="if(!draft.handle && !draft.touched) draft.settings.root=draft.title.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')"></label>
-            <label>Disk<select class="control" x-model="draft.disk" :disabled="draft.count>0"><template x-for="disk in disks" :key="disk"><option :value="disk" x-text="disk" :selected="disk===draft.disk"></option></template></select></label>
-            <label class="full">Folder on the disk<input class="control font-mono" x-model="draft.settings.root" @input="draft.touched=true" :readonly="draft.count>0" placeholder="Top level of the disk">
-              <small class="hint" x-text="draft.count>0?'The disk and folder can’t change while the container has assets.':'Containers that share a disk each need their own folder.'"></small></label>
-            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.allow_uploads">Allow uploads</label>
-            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.create_folders">Allow new folders</label>
-            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.allow_renaming">Allow renaming</label>
-            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.allow_moving">Allow moving</label>
-          </div>
-          <p class="field-error" role="alert" x-text="error"></p>
-        </div>
-        <footer>
-          <button type="button" class="secondary" x-show="draft.handle" :disabled="busy" @click="sync()" title="Add files that were put on the disk another way"><cms-icon name="RefreshCw"></cms-icon>Sync with disk</button>
-          <button type="button" class="secondary" x-show="draft.handle" :disabled="busy" @click="remove()"><cms-icon name="Trash2"></cms-icon>Remove</button>
-          <button type="submit" class="primary push" :disabled="busy">Save container</button>
-        </footer>
-      </form>
-    </template>
-  </dialog>
-  {{end}}
-</div>
+{{csrfField}}
+<cms-asset-manager disks="{{.Disks}}" {{if .Can "configure asset containers"}}configure{{end}}></cms-asset-manager>
 {{end}}

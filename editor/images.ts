@@ -1,6 +1,8 @@
 import Image from '@tiptap/extension-image'
-import { lookup, pickAssets } from './assets.js'
-import { askForm } from './dialog.js'
+import type { Editor } from '@tiptap/core'
+import { pickAssets, type PickOptions } from './asset-browser.ts'
+import { lookup, type Asset } from './asset-data.ts'
+import { askForm } from './dialog.ts'
 
 // Show the file behind a container reference, but store only the stable reference.
 export const AssetImage = Image.extend({
@@ -12,17 +14,17 @@ export const AssetImage = Image.extend({
   },
 })
 
-export const imageNode = (item) => ({
+export const imageNode = (item: Asset) => ({
   type: 'image',
   attrs: { src: item.ref, alt: item.alt || '' },
 })
 
-export async function insertImages(editor, options) {
+export async function insertImages(editor: Editor, options: PickOptions) {
   const items = await pickAssets({ type: 'image', ...options })
   if (items) editor.chain().focus().insertContent(items.map(imageNode)).run()
 }
 
-export async function replaceImage(editor, options) {
+export async function replaceImage(editor: Editor, options: PickOptions) {
   const [item] = (await pickAssets({ type: 'image', max: 1, ...options })) || []
   if (!item) return
   const { alt } = editor.getAttributes('image')
@@ -33,9 +35,13 @@ export async function replaceImage(editor, options) {
     .run()
 }
 
-export async function editImage(editor) {
+export async function editImage(editor: Editor) {
   const { src, alt, title } = editor.getAttributes('image')
-  const values = await askForm({
+  const values = await askForm<{
+    alt: string
+    title: string
+    src: string
+  }>({
     title: 'Image details',
     icon: 'Image',
     action: 'Apply',

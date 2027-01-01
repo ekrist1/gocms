@@ -3,7 +3,8 @@
   "type": "module",
   "scripts": {
     "build": "node build.js",
-    "test": "node editor.test.js"
+    "check": "tsc && lit-analyzer '*.ts' --strict --maxWarnings 0",
+    "test": "npm run check && node editor.test.js"
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.1",
@@ -20,10 +21,14 @@
     "@tiptap/suggestion": "3.35.3",
     "alpinejs": "3.17.6",
     "esbuild": "0.28.2",
+    "lit": "3.3.3",
     "lucide": "0.468.0",
     "tailwindcss": "4.3.5"
   },
   "devDependencies": {
-    "jsdom": "31.3.0"
+    "@types/alpinejs": "3.17.0",
+    "jsdom": "31.3.0",
+    "lit-analyzer": "2.0.3",
+    "typescript": "6.0.3"
   }
 }

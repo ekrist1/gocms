@@ -75,7 +75,7 @@ func canResize(a *models.AssetMeta) bool {
 
 func sign(ctx context.Context, parts ...any) string {
 	mac := hmac.New(sha256.New, []byte(config.From(ctx).App.Key))
-	fmt.Fprintf(mac, "%q", parts)
+	fmt.Fprintf(mac, "%#v", parts) // %q would make large numbers the same
 	return hex.EncodeToString(mac.Sum(nil)[:16])
 }
 
@@ -85,7 +85,7 @@ func sign(ctx context.Context, parts ...any) string {
 func (c *Controller) imageKey(ctx context.Context, a *models.AssetMeta, p images.Preset, width int) string {
 	var modified int64
 	if a.LastModified != nil {
-		modified = a.LastModified.Unix()
+		modified = a.LastModified.UnixMicro()
 	}
 	focus := ""
 	if p.Fit == images.Crop {
@@ -384,14 +384,15 @@ func (a *Asset) Picture(preset string, attributes ...string) (template.HTML, err
 	known := a.Width != nil && a.Height != nil && *a.Width > 0 && *a.Height > 0
 	if canResize(&a.AssetMeta) {
 		address := func(width int) string { return a.s.c.imageURL(a.s.ctx, &a.AssetMeta, a.public, preset, width) }
-		if own["src"] == a.URL {
+		replaced := own["src"] != a.URL
+		if !replaced {
 			own["src"] = address(0)
 		}
 		if known {
 			w, h := p.Size(int(*a.Width), int(*a.Height), 0)
 			set("width", strconv.Itoa(w))
 			set("height", strconv.Itoa(h))
-			if widths := p.Widths(int(*a.Width), int(*a.Height)); len(widths) > 0 {
+			if widths := p.Widths(int(*a.Width), int(*a.Height)); len(widths) > 0 && !replaced {
 				srcset := fmt.Sprintf("%s %dw", address(0), w)
 				for _, width := range widths {
 					srcset += fmt.Sprintf(", %s %dw", address(width), width)

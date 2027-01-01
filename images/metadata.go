@@ -71,10 +71,13 @@ func readMetadata(source []byte, format string) metadata {
 	case "jpeg":
 		m = jpegMetadata(source)
 	case "png":
-		m.profile = pngProfile(source)
+		m = pngMetadata(source)
 	case "webp":
 		if d, err := mux.NewDemuxer(source); err == nil {
 			m.profile, _ = d.GetChunk(mux.FourCCICCP)
+			exif, _ := d.GetChunk(mux.FourCCEXIF)
+			// Some programs keep the prefix that JPEG needs.
+			m.orientation = exifOrientation(bytes.TrimPrefix(exif, []byte("Exif\x00\x00")))
 		}
 	}
 	// A profile for print or greyscale doesn't fit what is made here.
@@ -86,6 +89,9 @@ func readMetadata(source []byte, format string) metadata {
 
 func jpegMetadata(b []byte) metadata {
 	var m metadata
+	// Large profiles are split, with the number and count of each part first.
+	// The parts can be in any order. If they don't add up, none are used.
+	parts, count, broken := map[byte][]byte{}, byte(0), false
 	for i := 2; i+4 <= len(b) && b[i] == 0xFF; {
 		marker := b[i+1]
 		if marker == 0xFF { // padding
@@ -100,11 +106,19 @@ func jpegMetadata(b []byte) metadata {
 		if exif, ok := bytes.CutPrefix(segment, []byte("Exif\x00\x00")); ok && marker == 0xE1 && m.orientation == 0 {
 			m.orientation = exifOrientation(exif)
 		}
-		// Large profiles are split, with the number and count of each part first.
 		if part, ok := bytes.CutPrefix(segment, []byte("ICC_PROFILE\x00")); ok && marker == 0xE2 && len(part) > 2 {
-			m.profile = append(m.profile, part[2:]...)
+			n, of := part[0], part[1]
+			if n == 0 || n > of || parts[n] != nil || count != 0 && of != count {
+				broken = true
+			}
+			parts[n], count = part[2:], of
 		}
 		i += 2 + length
+	}
+	if !broken && len(parts) == int(count) {
+		for n := range len(parts) {
+			m.profile = append(m.profile, parts[byte(n+1)]...)
+		}
 	}
 	return m
 }
@@ -134,33 +148,45 @@ func exifOrientation(b []byte) orientation {
 	return 0
 }
 
-func pngProfile(b []byte) []byte {
+func pngMetadata(b []byte) metadata {
+	var m metadata
+	unpacked := false
 	for i := 8; i+12 <= len(b); {
 		length := uint64(binary.BigEndian.Uint32(b[i:]))
 		if uint64(i)+12+length > uint64(len(b)) {
-			return nil
+			break
 		}
 		data := b[i+8 : i+8+int(length)]
 		switch string(b[i+4 : i+8]) {
-		case "IDAT":
-			return nil
+		case "eXIf":
+			m.orientation = exifOrientation(data)
 		case "iCCP":
-			// A name, a zero, the compression method and the compressed profile.
-			name := bytes.IndexByte(data, 0)
-			if name < 0 || name+2 > len(data) {
-				return nil
+			// There can be one. Unpacking more would let a small file keep the
+			// server busy.
+			if !unpacked {
+				m.profile, unpacked = pngProfile(data), true
 			}
-			r, err := zlib.NewReader(bytes.NewReader(data[name+2:]))
-			if err != nil {
-				return nil
-			}
-			profile, err := io.ReadAll(io.LimitReader(r, 4<<20))
-			if err != nil {
-				return nil
-			}
-			return profile
+		case "IEND":
+			return m
 		}
 		i += 12 + int(length)
 	}
-	return nil
+	return m
+}
+
+// pngProfile reads a name, a zero, the compression method and the profile.
+func pngProfile(data []byte) []byte {
+	name := bytes.IndexByte(data, 0)
+	if name < 0 || name+2 > len(data) {
+		return nil
+	}
+	r, err := zlib.NewReader(bytes.NewReader(data[name+2:]))
+	if err != nil {
+		return nil
+	}
+	profile, err := io.ReadAll(io.LimitReader(r, 4<<20))
+	if err != nil {
+		return nil
+	}
+	return profile
 }

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -66,6 +67,7 @@ func TestImages(t *testing.T) {
 		"text":    `[{{(cmsAssetMeta "assets::notes.txt").Picture "card"}}]`,
 		"private": `{{(cmsAssetMeta "secret::a.jpg").ImageURL "card"}}`,
 		"broken":  `{{(cmsAssetMeta "assets::broken.jpg").ImageURL "card"}}`,
+		"other":   `{{(cmsAssetMeta "assets::a b.jpg").Picture "card" "src" "/placeholder.svg"}}`,
 		"typo":    `{{(cmsAssetMeta "assets::a b.jpg").Picture "crad"}}`,
 		"odd":     `{{(cmsAssetMeta "assets::a b.jpg").Picture "card" "class"}}`,
 	}
@@ -183,6 +185,27 @@ func TestImages(t *testing.T) {
 	client.Get(moved).AssertOK()
 	if !strings.Contains(address("picture"), `width="400"`) {
 		t.Error("the size wasn't stored")
+	}
+
+	// So does a file that is replaced, also by one of the same size a moment later.
+	first := time.Now().UTC().Truncate(time.Second)
+	seen := map[string]bool{}
+	for _, change := range []db.Values{
+		{"size": int64(2_000_000), "last_modified": &first},
+		{"size": int64(3_000_000), "last_modified": &first},
+		{"size": int64(3_000_000), "last_modified": new(first.Add(time.Hour))},
+		{"size": int64(3_000_000), "last_modified": new(first.Add(time.Hour + time.Millisecond))},
+	} {
+		if err := model.Update(ctx, &row, change); err != nil {
+			t.Fatal(err)
+		}
+		seen[address("url")] = true
+	}
+	if len(seen) != 4 {
+		t.Errorf("4 versions of a file have %d addresses", len(seen))
+	}
+	if body := address("other"); !strings.Contains(body, `src="/placeholder.svg"`) || strings.Contains(body, "srcset") {
+		t.Errorf("another src is overruled: %s", body)
 	}
 
 	// Private images need an address that was handed out, and it expires.

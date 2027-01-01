@@ -14,9 +14,11 @@ A token has the permissions of its user. Use a separate user with a limited role
 
 ## What is public
 
-With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, published entries, taxonomies, terms, globals, blueprints, fieldsets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
+With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, public entries, taxonomies, terms, globals, blueprints, fieldsets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
 
-Set it to `false` to require a token for all of it. Anyone with a valid token can also read drafts.
+Drafts, and entries their collection hides as [scheduled or expired](content-modelling.md#scheduling), are left out without a token, also from a collection's tree.
+
+Set it to `false` to require a token for all of it. Anyone with a valid token can also read drafts and hidden entries.
 
 ## Endpoints
 

@@ -53,3 +53,7 @@ The asset browser, asset field and blueprint builder are now custom elements. If
 
 - `cmsCollection`, `cmsEntry`, term pages and the sitemap no longer include entries that their collection hides as scheduled or expired.
 - Entries in templates now have `.Fields`. Everything they had before still works. If your own template functions take entries from these lists, they now receive `*frontend.Entry`, which contains the `models.Entry`.
+
+### Scheduled entries in the API
+
+Without a token, the API no longer returns entries that their collection hides as scheduled or expired, and a collection's tree leaves out those entries and drafts. An integration that needs them must send a token.

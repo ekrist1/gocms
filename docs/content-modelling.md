@@ -24,7 +24,7 @@ With revisions on, **Save working copy** stores your changes without touching th
 
 An entry dated in the future is public unless the collection's `future_date_behavior` is `private`. `past_date_behavior` works the same way for past dates. Both need **Publish dates** and are set through the [API](rest-api.md), not the control panel.
 
-Entries hidden this way are also left out of lists in templates, term pages and the sitemap. The API still returns every entry that is switched to Published, also without signing in. Keep embargoed content unpublished if the API is public.
+Entries hidden this way are also left out of lists in templates, term pages, the sitemap, and the API without a token.
 
 ## Blueprints
 

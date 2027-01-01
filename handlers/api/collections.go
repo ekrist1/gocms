@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -129,15 +130,14 @@ func (c *CollectionsController) IndexEntries(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	q := model.Query[models.Entry]().WhereEq("collection", handle)
+	q, err := readableEntries(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	q = q.WhereEq("collection", handle)
 	if site := strings.TrimSpace(r.URL.Query().Get("site")); site != "" {
 		q = q.WhereEq("site", site)
 	}
-	// Public unauthenticated API requests only see published entries.
-	if !isAuthenticated(r) {
-		q = q.WhereEq("published", true)
-	}
-
 	q = applyEntryFilters(q, r)
 	allowedSort := map[string]string{
 		"date":       "date",
@@ -178,9 +178,6 @@ func (c *CollectionsController) ShowEntry(r *web.Request) *web.Response {
 	entry, err := findEntry(r, handle, idOrSlug, querySite(r, c.DefaultSite))
 	if err != nil {
 		return web.Fail(err)
-	}
-	if !entry.Published && !isAuthenticated(r) {
-		return web.Abort(http.StatusNotFound)
 	}
 	return Envelope(serializeEntry(entry, queryFields(r)))
 }
@@ -384,7 +381,31 @@ func (c *CollectionsController) ShowTree(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return Envelope(tree.Tree.V)
+	if isAuthenticated(r) {
+		return Envelope(tree.Tree.V)
+	}
+	q, err := models.PublicEntries(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	ids, err := q.WhereEq("collection", handle).Pluck[string](r, "id")
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(publicNodes(tree.Tree.V, ids))
+}
+
+// publicNodes leaves out entries that visitors can't see, and what is below them.
+func publicNodes(nodes []models.TreeNode, public []string) []models.TreeNode {
+	out := []models.TreeNode{}
+	for _, node := range nodes {
+		if node.Entry != "" && !slices.Contains(public, node.Entry) {
+			continue
+		}
+		node.Children = publicNodes(node.Children, public)
+		out = append(out, node)
+	}
+	return out
 }
 
 func (c *CollectionsController) UpdateTree(r *web.Request) *web.Response {
@@ -423,15 +444,30 @@ func (c *CollectionsController) UpdateTree(r *web.Request) *web.Response {
 	return Envelope(tree.Tree.V)
 }
 
+// readableEntries queries every entry for users, and those that are public for visitors.
+func readableEntries(r *web.Request) (*model.Builder[models.Entry], error) {
+	if isAuthenticated(r) {
+		return model.Query[models.Entry](), nil
+	}
+	return models.PublicEntries(r)
+}
+
 func findEntry(r *web.Request, collection, idOrSlug, site string) (models.Entry, error) {
-	entry, err := model.Query[models.Entry]().
+	q, err := readableEntries(r)
+	if err != nil {
+		return models.Entry{}, err
+	}
+	entry, err := q.
 		WhereEq("collection", collection).
 		WhereEq("id", idOrSlug).
 		First(r)
 	if err == nil {
 		return entry, nil
 	}
-	return model.Query[models.Entry]().
+	if q, err = readableEntries(r); err != nil {
+		return models.Entry{}, err
+	}
+	return q.
 		WhereEq("collection", collection).
 		WhereEq("slug", idOrSlug).
 		WhereEq("site", site).

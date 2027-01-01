@@ -187,3 +187,46 @@ func TestPreparedFields(t *testing.T) {
 		t.Errorf("unsafe or wrong Markdown: %s", funcs)
 	}
 }
+
+func TestAPIHidesScheduledEntriesFromVisitors(t *testing.T) {
+	client := newTestApp(t, nil)
+	_, token := seedAdminAndToken(t, client)
+	create(t, client, models.Collection{Handle: "news", Title: "News", Settings: db.NewJSON(models.CollectionSettings{Dated: true, FutureDateBehavior: "private"})})
+	create(t, client, models.Collection{Handle: "events", Title: "Events", Settings: db.NewJSON(models.CollectionSettings{Dated: true, PastDateBehavior: "private"})})
+	add := func(collection, id string, years int, published bool) {
+		date := time.Now().AddDate(years, 0, 0)
+		create(t, client, models.Entry{ID: id, Site: "default", Collection: collection, Blueprint: collection, Slug: "slug-" + id, Date: &date, Published: published, Data: db.NewJSON(map[string]any{"title": "title-" + id})})
+	}
+	add("news", "now", -1, true)
+	add("news", "later", 1, true)
+	add("news", "draft", -1, false)
+	add("events", "coming", 1, true)
+	add("events", "over", -1, true)
+	create(t, client, models.Tree{Handle: "news", Type: "collection", Site: "default", Settings: db.NewJSON(map[string]any{}), Tree: db.NewJSON([]models.TreeNode{
+		{Entry: "now", Children: []models.TreeNode{{Entry: "draft", Title: "title-draft"}}},
+		{Entry: "later", Children: []models.TreeNode{{Title: "below-later", URL: "/x"}}},
+		{Title: "a link", URL: "/y"},
+	})})
+
+	user := client.WithHeader("Authorization", "Bearer "+token)
+	for path, hidden := range map[string][]string{
+		"/api/cms/collections/news/entries":                         {"title-later", "title-draft"},
+		"/api/cms/collections/news/entries?filter[slug]=slug-later": {"title-later"},
+		"/api/cms/collections/events/entries":                       {"title-over"},
+		"/api/cms/collections/news/tree":                            {"later", "title-draft", "below-later"},
+	} {
+		visitor, signedIn := client.Get(path).AssertOK(), user.Get(path).AssertOK()
+		for _, text := range hidden {
+			visitor.AssertDontSee(text)
+			signedIn.AssertSee(text)
+		}
+	}
+	client.Get("/api/cms/collections/news/entries").AssertSee("title-now")
+	client.Get("/api/cms/collections/events/entries").AssertSee("title-coming")
+	client.Get("/api/cms/collections/news/tree").AssertSee(`"now"`).AssertSee("a link")
+	for _, name := range []string{"news/entries/later", "news/entries/slug-later", "news/entries/draft", "events/entries/over"} {
+		client.Get("/api/cms/collections/" + name).AssertStatus(404)
+		user.Get("/api/cms/collections/" + name).AssertOK()
+	}
+	client.Get("/api/cms/collections/news/entries/slug-now").AssertOK()
+}

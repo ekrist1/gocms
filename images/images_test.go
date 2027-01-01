@@ -2,6 +2,7 @@ package images
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
@@ -225,15 +226,43 @@ func TestWhatCannotBeResized(t *testing.T) {
 	}
 }
 
+func chunk(name string, data []byte) []byte {
+	out := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+	out = append(append(out, name...), data...)
+	return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[4:]))
+}
+
+func TestOddPNGFiles(t *testing.T) {
+	plain := asPNG(t, quarters(80, 160))
+	if w, _, _ := Size(append(slices.Clone(plain), chunk("eXIf", exif(6)[7:])...)); w != 80 {
+		t.Error("data after the end of the image turns it")
+	}
+
+	// A small chunk can hold a large profile, so only one is unpacked.
+	profile := func(last byte) []byte {
+		raw := make([]byte, 1<<20)
+		copy(raw[16:], "RGB ")
+		raw[len(raw)-1] = last
+		var b bytes.Buffer
+		w := zlib.NewWriter(&b)
+		_, _ = w.Write(raw)
+		_ = w.Close()
+		return chunk("iCCP", append([]byte("p\x00\x00"), b.Bytes()...))
+	}
+	many := slices.Concat(plain[:33], profile(1), profile(2), plain[33:])
+	if got := readMetadata(many, "png").profile; len(got) != 1<<20 || got[len(got)-1] != 1 {
+		t.Error("the first profile isn't the one that is used")
+	}
+	invalid := slices.Concat(plain[:33], chunk("iCCP", []byte("p")), profile(2), plain[33:])
+	if readMetadata(invalid, "png").profile != nil {
+		t.Error("another profile is unpacked after an invalid one")
+	}
+}
+
 func TestOrientationInPNGAndWebP(t *testing.T) {
 	// Stored on its side, as orientation 6 says.
 	stored := quarters(80, 160)
 	tiff := exif(6)[7:]
-	chunk := func(name string, data []byte) []byte {
-		out := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
-		out = append(append(out, name...), data...)
-		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[4:]))
-	}
 	plain := asPNG(t, stored)
 	end := len(plain) - 12 // IEND
 	sources := map[string][]byte{
@@ -277,7 +306,15 @@ func TestProfilePartsAreJoinedInOrder(t *testing.T) {
 	if got := readMetadata(asJPEG(t, m, part(2, 2, profile[150:]), part(1, 2, profile[:150])), "jpeg").profile; !bytes.Equal(got, profile) {
 		t.Error("the parts are joined in the wrong order")
 	}
-	if readMetadata(asJPEG(t, m, part(1, 2, profile)), "jpeg").profile != nil {
-		t.Error("a profile with a missing part is used")
+	for name, parts := range map[string][][]byte{
+		"missing":          {part(1, 2, profile)},
+		"different counts": {part(1, 3, profile[:150]), part(2, 2, profile[150:])},
+		"twice":            {part(1, 2, profile[:150]), part(2, 2, profile[150:]), part(2, 2, profile[150:])},
+		"above the count":  {part(1, 1, profile), part(2, 1, profile)},
+		"zero":             {part(0, 1, profile), part(1, 1, profile)},
+	} {
+		if readMetadata(asJPEG(t, m, parts...), "jpeg").profile != nil {
+			t.Errorf("a profile with wrong parts is used: %s", name)
+		}
 	}
 }

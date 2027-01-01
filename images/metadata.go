@@ -90,8 +90,8 @@ func readMetadata(source []byte, format string) metadata {
 func jpegMetadata(b []byte) metadata {
 	var m metadata
 	// Large profiles are split, with the number and count of each part first.
-	// The parts can be in any order.
-	parts, count := map[byte][]byte{}, 0
+	// The parts can be in any order. If they don't add up, none are used.
+	parts, count, broken := map[byte][]byte{}, byte(0), false
 	for i := 2; i+4 <= len(b) && b[i] == 0xFF; {
 		marker := b[i+1]
 		if marker == 0xFF { // padding
@@ -107,17 +107,18 @@ func jpegMetadata(b []byte) metadata {
 			m.orientation = exifOrientation(exif)
 		}
 		if part, ok := bytes.CutPrefix(segment, []byte("ICC_PROFILE\x00")); ok && marker == 0xE2 && len(part) > 2 {
-			parts[part[0]], count = part[2:], int(part[1])
+			n, of := part[0], part[1]
+			if n == 0 || n > of || parts[n] != nil || count != 0 && of != count {
+				broken = true
+			}
+			parts[n], count = part[2:], of
 		}
 		i += 2 + length
 	}
-	for n := 1; n <= count; n++ {
-		part, ok := parts[byte(n)]
-		if !ok {
-			m.profile = nil
-			break
+	if !broken && len(parts) == int(count) {
+		for n := range len(parts) {
+			m.profile = append(m.profile, parts[byte(n+1)]...)
 		}
-		m.profile = append(m.profile, part...)
 	}
 	return m
 }
@@ -149,6 +150,7 @@ func exifOrientation(b []byte) orientation {
 
 func pngMetadata(b []byte) metadata {
 	var m metadata
+	unpacked := false
 	for i := 8; i+12 <= len(b); {
 		length := uint64(binary.BigEndian.Uint32(b[i:]))
 		if uint64(i)+12+length > uint64(len(b)) {
@@ -159,7 +161,13 @@ func pngMetadata(b []byte) metadata {
 		case "eXIf":
 			m.orientation = exifOrientation(data)
 		case "iCCP":
-			m.profile = pngProfile(data)
+			// There can be one. Unpacking more would let a small file keep the
+			// server busy.
+			if !unpacked {
+				m.profile, unpacked = pngProfile(data), true
+			}
+		case "IEND":
+			return m
 		}
 		i += 12 + int(length)
 	}

@@ -24,10 +24,23 @@ export default function publish(): AlpineComponent<{
     timer: 0,
     init() {
       this.tab = Number(this.$el.dataset.tab)
+      this.$el.addEventListener('validation', (event) => {
+        this.tab = (event as CustomEvent<number>).detail
+        this.dirty = true
+      })
+      if (this.$el.dataset.resumePreview) {
+        this.live = true
+        this.small = this.$el.dataset.resumePreview === 'small'
+        this.$nextTick(() => this.refresh())
+      }
       this.published = this.$el.dataset.published === 'true'
       this.$el.addEventListener('cms-theme', () => {
         if (this.live) this.refresh()
       })
+    },
+    destroy() {
+      clearTimeout(this.timer)
+      this.version++
     },
     changed() {
       this.dirty = true

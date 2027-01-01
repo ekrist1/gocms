@@ -53,10 +53,13 @@ export interface Usage {
 }
 
 // Assets that the current document refers to, keyed by "container::path".
-const library: Record<string, Asset> = JSON.parse(
-  document.querySelector<HTMLElement>('[data-library]')?.dataset.library ||
-    '{}',
-)
+let library: Record<string, Asset>
+export function loadLibrary(page: Document) {
+  library = JSON.parse(
+    page.querySelector<HTMLElement>('[data-library]')?.dataset.library || '{}',
+  )
+}
+loadLibrary(document)
 export function remember(items: Asset[]) {
   for (const item of items) library[item.ref] = item
   return items

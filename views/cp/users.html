@@ -41,7 +41,7 @@
 
 {{if or $createUsers $editUsers}}
 <dialog class="cp-modal" x-ref="dialog" aria-label="User"{{if .FormError}} data-open{{end}}>
-  <form method="POST" action="{{.CPPrefix}}/users" :action="$root.dataset.base+(form.id&&'/'+form.id)">
+  <form method="POST" action="{{.CPPrefix}}/users" :action="$root.dataset.base+(form.id&&'/'+form.id)" data-cp-async>
     {{csrfField}}
     <header><cms-icon name="Users"></cms-icon><h2 x-text="form.id?'Edit user':'Create user'">Create user</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
     <div class="modal-body">

@@ -20,7 +20,7 @@
   </table>
 </div>
 <dialog class="cp-modal" id="create-role" aria-label="Create role"{{if .Form.Error}} data-open{{end}}>
-  <form method="POST" action="{{.Link "/roles"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}">
+  <form method="POST" action="{{.Link "/roles"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}" data-cp-async>
     {{csrfField}}
     <header><cms-icon name="KeyRound"></cms-icon><h2>Create role</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
     <div class="modal-body">

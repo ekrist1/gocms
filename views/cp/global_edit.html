@@ -2,7 +2,7 @@
 
 {{define "content"}}
 {{$edit := .Can "edit globals"}}
-<form method="POST" action="{{.CPPrefix}}/globals/{{.Set.Handle}}" x-data="globals" data-values="{{.DataJSON}}" :data-dirty="dirty" @input="dirty=true" @discard="dirty=false" @submit="submit($event)">
+<form method="POST" action="{{.CPPrefix}}/globals/{{.Set.Handle}}" x-data="globals" data-values="{{.DataJSON}}" :data-dirty="dirty" @input="dirty=true" @discard="dirty=false" @submit="submit($event)" data-cp-async>
   {{csrfField}}
   <input type="hidden" name="data_json" x-ref="payload" value="{{.DataJSON}}">
   <div class="page-heading">
@@ -11,7 +11,7 @@
     {{with .Blueprint}}<a class="secondary" href="{{.}}"><cms-icon name="Columns3"></cms-icon>Make a form</a>{{end}}
     {{if $edit}}
     <button type="button" class="secondary" @click="toggle()" :aria-pressed="raw!==null"><cms-icon name="Braces"></cms-icon><span x-text="raw===null?'JSON':'Form'">JSON</span></button>
-    <button type="submit" class="primary">Save changes</button>
+    <button data-cp-save type="submit" class="primary">Save changes</button>
     {{end}}
   </div>
   <p class="hint values-note">Templates read these as <code>{{printf "{{(cmsGlobal %q).name}}" .Set.Handle}}</code></p>

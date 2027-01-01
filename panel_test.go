@@ -222,3 +222,15 @@ func TestRoutePermissionsAreRegistered(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelPrefetchPreservesFlash(t *testing.T) {
+	client := extendedApp(t, gocms.New(), forms{})
+	admin, _ := seedAdminAndToken(t, client)
+	cp := client.ActingAs(&admin).WithoutRedirects()
+	prefetch := cp.WithHeader("Purpose", "prefetch")
+	prefetch.Get("/cp/collections").AssertOK()
+	cp.Post("/cp/forms/clear", url.Values{}).AssertStatus(302)
+	prefetch.Get("/cp/collections").AssertStatus(204)
+	cp.Get("/cp/forms").AssertOK().AssertSee("Cleared")
+	cp.Get("/cp/forms").AssertOK().AssertDontSee("Cleared")
+}

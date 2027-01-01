@@ -2,13 +2,13 @@
 {{define "content"}}
 {{$url := print .CPPrefix "/collections/" .Collection.Handle}}
 {{if and .Configure (.Can "configure collections")}}
-<form method="post" action="{{$url}}/settings" class="settings-form">
+<form method="post" action="{{$url}}/settings" class="settings-form" data-cp-async>
   {{csrfField}}
   <input type="hidden" name="configure" value="true">
   <div class="page-heading">
     <a href="{{$url}}" class="icon-action" aria-label="Back to entries"><cms-icon name="ArrowLeft"></cms-icon></a>
     <h1><cms-icon name="Settings"></cms-icon>Configure collection</h1>
-    <button class="primary" type="submit">Save changes</button>
+    <button data-cp-save class="primary" type="submit">Save changes</button>
   </div>
   <section class="setting-group">
     <h2>Collection</h2>

@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="{{vendorAsset "cms" "control.css"}}">
     {{block "head" .}}{{end}}
 </head>
-<body class="cp-shell" data-cp="{{.CPPrefix}}" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
+<body class="cp-shell" data-cp="{{.CPPrefix}}" data-user="{{with .User}}{{.ID}}{{end}}" @cms-navigated.document="if(matchMedia('(max-width: 800px)').matches) nav=false" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
 <header class="cp-bar">
     <button class="icon-action" @click="nav=!nav" aria-label="Show or hide the menu" aria-controls="navigation"><cms-icon name="PanelLeft"></cms-icon></button>
     <a class="brand" href="{{.Link ""}}"><span class="brand-mark">G</span><span>{{.SiteName}}</span></a>
@@ -58,7 +58,7 @@
     {{end}}
     {{if not .UISDK}}<small class="sr-only">UI-SDK Off</small>{{end}}
   </aside>
-  <main>
+  <main tabindex="-1">
     <div class="cp-page">
       {{if .Flash}}<div role="status" class="notice success"><cms-icon name="Check"></cms-icon>{{.Flash}}</div>{{end}}
       {{if .ErrorMsg}}<div role="alert" class="notice failure"><cms-icon name="CircleAlert"></cms-icon>{{.ErrorMsg}}</div>{{end}}
@@ -67,7 +67,7 @@
     </div>
   </main>
 </div>
-<dialog id="cp-search" class="cp-modal finder" aria-label="Search control panel" x-ref="jump" x-data="{q:'', links:[]}" x-init="links=Array.from(document.querySelectorAll('#navigation a'),a=>({name:a.textContent.trim(),href:a.href}))" @close="q=''">
+<dialog id="cp-search" class="cp-modal finder" aria-label="Search control panel" x-ref="jump" x-data="{q:'', links:[], refresh(){this.links=Array.from(document.querySelectorAll('#navigation a'),a=>({name:a.textContent.trim(),href:a.href}))}}" x-init="refresh()" @cms-navigated.document="refresh()" @close="q=''">
   <header><cms-icon name="Search"></cms-icon><input type="search" autofocus x-ref="search" x-model="q" placeholder="Find a collection or page…" @keydown.enter.prevent="$refs.results.querySelector('a')?.click()"><button class="icon-action" aria-label="Close" @click="$refs.jump.close()"><cms-icon name="X"></cms-icon></button></header>
   <div x-ref="results" class="results">
     <template x-for="link in links.filter(l=>l.name.toLowerCase().includes(q.toLowerCase()))">

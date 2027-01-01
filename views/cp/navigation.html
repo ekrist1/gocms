@@ -22,7 +22,7 @@
 </div>
 {{if $configure}}
 <dialog class="cp-modal" id="create-menu" aria-label="Create menu"{{if .Form.Error}} data-open{{end}}>
-  <form method="POST" action="{{.Link "/navigation"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}">
+  <form method="POST" action="{{.Link "/navigation"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}" data-cp-async>
     {{csrfField}}
     <header><cms-icon name="Link2"></cms-icon><h2>Create menu</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
     <div class="modal-body">

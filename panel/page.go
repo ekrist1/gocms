@@ -192,6 +192,15 @@ func (p *Panel) Guard() web.Middleware {
 				return denied
 			}
 		}
+		// The session middleware ages flash data even on speculative GETs.
+		// Leave it for the next actual visit and never prefetch a one-time message.
+		if r.Method == "GET" && r.IsPrefetch() {
+			session := r.Session()
+			session.Reflash()
+			if session.Has("cms_flash") || session.Has("cms_error") || session.Has("cms_new_token") {
+				return web.NoContent().WithHeader("Cache-Control", "no-store")
+			}
+		}
 		return next(r)
 	})
 }

@@ -764,3 +764,35 @@ cms-field {display:block}
 .shared-list small {display:block;color:var(--subtle);font-size:13px;font-weight:400}
 .set-uses {display:flex;flex-wrap:wrap;gap:4px 14px}
 .cp-shell .set-uses a {color:var(--link);font-weight:600}
+
+/* Avoid flashing a progress bar on short visits. */
+.cp-frame main:focus {outline:none}
+.cp-frame main[aria-busy=true]::before {
+  content:"";position:fixed;inset:0 0 auto;height:3px;background:var(--accent);
+  z-index:100;pointer-events:none;transform-origin:left;transform:scaleX(0);
+  animation:cp-loading 4s .12s ease-out forwards;
+}
+@keyframes cp-loading {from {transform:scaleX(.12)} to {transform:scaleX(.94)}}
+@media (prefers-reduced-motion:reduce) {
+  .cp-frame main[aria-busy=true]::before {animation:none;transform:none}
+}
+
+.cp-shell .cp-toast {
+  position:fixed;bottom:20px;right:20px;z-index:110;max-width:calc(100vw - 40px);
+  margin:0;padding:9px 10px 9px 16px;box-shadow:0 4px 20px #0002;border:var(--hairline)
+}
+.cp-shell form[aria-busy=true] {cursor:progress}
+.cp-shell form[aria-busy=true] button[type=submit] {opacity:.6}
+.cp-shell p[data-save-error] {font-size:13px;margin-top:5px}
+
+/* The shell and sidebar stay still during panel navigation. */
+.cp-frame main.cp-transition {view-transition-name:cp-content}
+:root:has(main.cp-transition) {view-transition-name:none}
+::view-transition-group(cp-content) {animation-duration:150ms}
+::view-transition-old(cp-content) {animation:cp-out 90ms ease-out both}
+::view-transition-new(cp-content) {animation:cp-in 150ms ease-out both}
+@keyframes cp-out {to {opacity:0}}
+@keyframes cp-in {from {opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce) {
+  ::view-transition-group(cp-content),::view-transition-old(cp-content),::view-transition-new(cp-content) {animation:none}
+}

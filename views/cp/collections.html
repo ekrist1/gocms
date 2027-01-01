@@ -27,7 +27,7 @@
 </div>
 {{if $configure}}
 <dialog class="cp-modal" id="create-collection" aria-label="Create collection"{{if .Form.Error}} data-open{{end}}>
-  <form method="POST" action="{{.CPPrefix}}/collections" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}" data-route="{{.Form.Route}}">
+  <form method="POST" action="{{.CPPrefix}}/collections" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}" data-route="{{.Form.Route}}" data-cp-async>
     {{csrfField}}
     <header><cms-icon name="Layers"></cms-icon><h2>Create collection</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
     <div class="modal-body">

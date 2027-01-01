@@ -1,3 +1,4 @@
+import { afterSave } from './navigation.ts'
 import { slug } from './text.ts'
 import { html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -585,6 +586,11 @@ export class BlueprintBuilder extends EditorElement {
       throw Error(
         'Could not save. Check your access, handles and fieldset imports.',
       )
+    if (response.redirected) {
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html')
+      const error = page.querySelector('.cp-page > .notice.failure')
+      if (error) throw Error(error.textContent?.trim())
+    }
   }
   private async deleteShared(item: Definition) {
     const ok = await ask({
@@ -774,7 +780,8 @@ export class BlueprintBuilder extends EditorElement {
 
   private async save(event: Event) {
     event.preventDefault()
-    if (!this.item) return
+    if (!this.item || this.inert) return
+    this.inert = true
     this.error = ''
     try {
       const data: Data =
@@ -806,9 +813,11 @@ export class BlueprintBuilder extends EditorElement {
         )
       await this.store(Kind, ID, Handle, Namespace, data)
       this.dirty = false
-      location.assign(this.action + kinds[Kind].query)
+      if (this.isConnected) afterSave(this.action + kinds[Kind].query, 'Changes saved.')
     } catch (e) {
       this.error = message(e)
+    } finally {
+      this.inert = false
     }
   }
 
@@ -949,7 +958,7 @@ export class BlueprintBuilder extends EditorElement {
               <cms-icon name="Trash2"></cms-icon><span>Delete set</span>
             </button>`
           : nothing}
-        <button class="primary" form="definition" type="submit">
+        <button class="primary" data-cp-save form="definition" type="submit">
           Save changes
         </button>
       </div>

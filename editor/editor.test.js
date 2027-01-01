@@ -1166,3 +1166,75 @@ test('custom sets can be created, ordered and given an icon, and built-in ones t
   const offered = [...page.document.querySelectorAll('.slash-menu [role=option] b')].map((b) => b.textContent)
   assert.deepEqual(offered.slice(offered.indexOf('Video')), ['Video', 'Shown', 'Code snippet', 'Figure', 'Call to action'])
 })
+
+test('shared sets can be chosen, and a set of a field can be shared', async (t) => {
+  const { window } = new JSDOM(
+    `<cms-blueprint-builder kind="Blueprint" action="/cp/blueprints"></cms-blueprint-builder>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const sent = []
+  window.fetch = async (_, { body }) => {
+    sent.push({ kind: body.get('kind'), handle: body.get('handle'), data: JSON.parse(body.get('data_json')) })
+    return { ok: body.get('kind') === 'Set', url: '' }
+  }
+  const text = (handle, display) => ({ handle, field: { type: 'text', display } })
+  const shared = (handle, Title, ...fields) => ({ ID: 5, Kind: 'Set', Namespace: '', Handle: handle, Title, Data: { display: Title, fields } })
+  const el = window.document.querySelector('cms-blueprint-builder')
+  el.setAttribute(
+    'catalog',
+    JSON.stringify([
+      {
+        ID: 1, Kind: 'Blueprint', Namespace: 'collections.a', Handle: 'a', Title: 'A',
+        Data: { fields: [{ handle: 'text', field: { type: 'bard', sets: { own: { display: 'Own', order: 1, fields: [text('x', 'X')] }, gone: { shared: true, order: 2 } } } }] },
+      },
+      shared('film', 'Film', text('address', 'Address')),
+      shared('map', 'Map'),
+    ]),
+  )
+  window.eval(bundle)
+  await tick()
+  const settle = async () => {
+    await tick()
+    await tick()
+  }
+  const press = async (node) => {
+    node.click()
+    await settle()
+  }
+  const submit = async (form) => {
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+  }
+  const card = (handle) => [...el.querySelectorAll('.builder-section')].find((c) => c.querySelector('h2 code').textContent === handle)
+  await press(el.querySelector('.catalog-row'))
+  await press(el.querySelector('.inside-pill'))
+  assert.match(card('gone').textContent, /no longer exists/)
+
+  await press(el.querySelector('.use-shared'))
+  const picker = el.querySelector('.shared-picker')
+  input(window, picker.querySelector('[type=search]'), 'fil')
+  await settle()
+  assert.deepEqual([...picker.querySelectorAll('[type=checkbox]')].map((i) => i.value), ['film'])
+  const box = picker.querySelector('[type=checkbox]')
+  box.checked = true
+  box.dispatchEvent(new window.Event('change'))
+  await settle()
+  await submit(picker.querySelector('form'))
+  assert.match(card('film').textContent, /Film[\s\S]*Shared[\s\S]*Address/)
+  // Its fields are changed in the library, not here.
+  assert.equal(card('film').querySelector('.field-tile'), null)
+  assert.equal(card('film').querySelector('[title="Edit shared set"]').getAttribute('href'), '/cp/blueprints?kind=set&edit=%2Ffilm')
+
+  await press([...card('own').querySelectorAll('.builder-tools button')].at(-1))
+  await submit([...window.document.querySelectorAll('dialog[open] form')].at(-1))
+  assert.deepEqual(sent, [{ kind: 'Set', handle: 'own', data: { display: 'Own', fields: [text('x', 'X')] } }])
+  assert.match(card('own').textContent, /Shared/)
+  await submit(el.querySelector('#definition'))
+  assert.deepEqual(sent[1].data.tabs.main.sections[0].fields[0].field.sets, {
+    own: { shared: true, order: 1 },
+    gone: { shared: true, order: 2 },
+    film: { shared: true, order: 3 },
+  })
+})

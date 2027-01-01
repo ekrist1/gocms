@@ -422,8 +422,11 @@ type BlueprintsPage struct {
 
 func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 	page := BlueprintsPage{LayoutData: c.layout(r, "Blueprints"), Kind: "Blueprint"}
-	if r.URL.Query().Get("kind") == "fieldset" {
+	switch r.URL.Query().Get("kind") {
+	case "fieldset":
 		page.Title, page.Kind = "Fieldsets", "Fieldset"
+	case "set":
+		page.Title, page.Kind = "Sets", "Set"
 	}
 	var err error
 	if page.Collections, err = model.Query[models.Collection]().OrderBy("title").Get(r); err != nil {
@@ -501,6 +504,13 @@ func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 	for _, fs := range sets {
 		items = append(items, definition{fs.ID, "Fieldset", "", fs.Handle, fs.Title(), fs.Data.V})
 	}
+	shared, err := model.Query[models.SharedSet]().OrderBy("handle").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	for _, set := range shared {
+		items = append(items, definition{set.ID, "Set", "", set.Handle, set.Title(), set.Data.V})
+	}
 	catalog, err := json.Marshal(items)
 	if err != nil {
 		return web.Fail(err)
@@ -541,6 +551,9 @@ func setHandles(items []definition) []string {
 		}
 	}
 	for _, item := range items {
+		if item.Kind == "Set" {
+			found[item.Handle] = true
+		}
 		walk(item.Data)
 	}
 	return slices.Sorted(maps.Keys(found))
@@ -569,7 +582,23 @@ func (c *Controller) BlueprintSave(r *web.Request) *web.Response {
 		return web.Abort(422)
 	}
 	var err error
-	if form.Kind == "Fieldset" {
+	if form.Kind == "Set" {
+		set := models.SharedSet{Handle: handle, Data: db.NewJSON(data)}
+		if form.ID > 0 {
+			if set, err = model.Find[models.SharedSet](r, form.ID); err != nil {
+				return web.Fail(err)
+			}
+		}
+		if blueprint.CheckSharedSet(set.Handle, data) != "" {
+			return web.Abort(422)
+		}
+		if form.ID > 0 {
+			err = model.Update(r, &set, db.Values{"data": db.NewJSON(data)})
+		} else if err = model.Create(r, &set); db.IsUniqueViolation(err) {
+			// The editor may be about to use it in place of a set of the same name.
+			return web.Abort(422)
+		}
+	} else if form.Kind == "Fieldset" {
 		if _, ok := data["fields"].([]any); !ok {
 			return web.Abort(422)
 		}
@@ -616,6 +645,27 @@ func (c *Controller) BlueprintSave(r *web.Request) *web.Response {
 	}
 	c.flash(r, "Changes saved.")
 	return web.Redirect(c.CPPrefix + "/blueprints")
+}
+
+// SharedSetDelete removes a shared set that nothing uses.
+func (c *Controller) SharedSetDelete(r *web.Request) *web.Response {
+	set, err := model.Query[models.SharedSet]().WhereEq("handle", r.PathValue("set")).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	uses, err := blueprint.SharedSetUses(r, set.Handle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(uses) > 0 {
+		c.flashError(r, "“"+set.Title()+"” is used in "+strings.Join(uses, ", ")+". Remove it there first.")
+	} else {
+		if err := model.Delete(r, &set); err != nil {
+			return web.Fail(err)
+		}
+		c.flash(r, "Set deleted.")
+	}
+	return web.Redirect(c.CPPrefix + "/blueprints?kind=set")
 }
 
 func (c *Controller) TokenStore(r *web.Request) *web.Response {

@@ -50,6 +50,7 @@ func RegisterNav(p *panel.Panel, site string) {
 	p.Nav(panel.Fields,
 		panel.Item{Title: "Blueprints", Icon: "Columns3", Path: "/blueprints", Permission: "configure blueprints", Order: 10},
 		panel.Item{Title: "Fieldsets", Icon: "ListTree", Path: "/blueprints?kind=fieldset", Permission: "configure blueprints", Order: 20},
+		panel.Item{Title: "Sets", Icon: "Blocks", Path: "/blueprints?kind=set", Permission: "configure blueprints", Order: 30},
 	)
 	p.Nav(panel.Tools,
 		panel.Item{Title: "SEO defaults", Icon: "Search", Path: "/seo", Permission: "manage seo", Order: 10},
@@ -74,7 +75,7 @@ func RegisterNav(p *panel.Panel, site string) {
 		allow("upload assets", "Upload files and create folders"), allow("edit assets", "Edit, move and rename files"),
 		allow("delete assets", "Delete files and folders"), allow("configure asset containers", "Configure containers"))
 	p.Permissions("Site",
-		allow("configure blueprints", "Configure blueprints and fieldsets"),
+		allow("configure blueprints", "Configure blueprints, fieldsets and sets"),
 		allow("manage seo", "Manage SEO defaults"), allow("manage redirects", "Manage redirects"))
 	p.Permissions("Users",
 		allow("view users", "View users"), allow("create users", "Create users"), allow("edit users", "Edit users"),

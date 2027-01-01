@@ -57,6 +57,8 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		r.Get("/blueprints/{blueprint}", bps.ShowBlueprint).Name("blueprints.show")
 		r.Get("/fieldsets", bps.IndexFieldsets).Name("fieldsets.index")
 		r.Get("/fieldsets/{fieldset}", bps.ShowFieldset).Name("fieldsets.show")
+		r.Get("/sets", bps.IndexSets).Name("sets.index")
+		r.Get("/sets/{set}", bps.ShowSet).Name("sets.show")
 
 		r.Get("/assets/containers", ast.IndexContainers).Name("assets.containers.index")
 		r.Get("/assets/containers/{container}", ast.ShowContainer).Name("assets.containers.show")
@@ -114,6 +116,10 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		r.Post("/fieldsets", bps.StoreFieldset).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("fieldsets.store")
 		r.Put("/fieldsets/{fieldset}", bps.UpdateFieldset).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("fieldsets.update")
 		r.Delete("/fieldsets/{fieldset}", bps.DestroyFieldset).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("fieldsets.destroy")
+
+		r.Post("/sets", bps.StoreSet).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("sets.store")
+		r.Put("/sets/{set}", bps.UpdateSet).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("sets.update")
+		r.Delete("/sets/{set}", bps.DestroySet).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("sets.destroy")
 
 		// Assets
 		r.Post("/assets/containers", ast.StoreContainer).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.store")

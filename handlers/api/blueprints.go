@@ -12,7 +12,7 @@ import (
 	"github.com/ekrist1/gocms/models"
 )
 
-// BlueprintsController handles REST API requests for blueprints and fieldsets.
+// BlueprintsController handles REST API requests for blueprints, fieldsets and shared sets.
 type BlueprintsController struct{}
 
 type blueprintPayload struct {
@@ -188,6 +188,82 @@ func (c *BlueprintsController) DestroyFieldset(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if err := model.Delete(r, &fs); err != nil {
+		return web.Fail(err)
+	}
+	return web.NoContent()
+}
+
+// --- Shared sets ---
+
+func sharedSet(r *web.Request) (models.SharedSet, error) {
+	return model.Query[models.SharedSet]().WhereEq("handle", r.PathValue("set")).First(r)
+}
+
+func (c *BlueprintsController) IndexSets(r *web.Request) *web.Response {
+	items, err := model.Query[models.SharedSet]().OrderBy("handle").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(items)
+}
+
+func (c *BlueprintsController) ShowSet(r *web.Request) *web.Response {
+	set, err := sharedSet(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(set)
+}
+
+func (c *BlueprintsController) StoreSet(r *web.Request) *web.Response {
+	in, err := r.Bind[fieldsetPayload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	in.Handle = strings.TrimSpace(in.Handle)
+	if problem := blueprint.CheckSharedSet(in.Handle, in.Data); problem != "" {
+		return ErrorJSON(http.StatusUnprocessableEntity, problem)
+	}
+	set := models.SharedSet{Handle: in.Handle, Data: db.NewJSON(in.Data)}
+	if err := model.Create(r, &set); db.IsUniqueViolation(err) {
+		return ErrorJSON(http.StatusUnprocessableEntity, "A set with the handle “"+in.Handle+"” already exists.")
+	} else if err != nil {
+		return web.Fail(err)
+	}
+	return CreatedEnvelope(set)
+}
+
+func (c *BlueprintsController) UpdateSet(r *web.Request) *web.Response {
+	set, err := sharedSet(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	in, err := r.Bind[fieldsetPayload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if problem := blueprint.CheckSharedSet(set.Handle, in.Data); problem != "" {
+		return ErrorJSON(http.StatusUnprocessableEntity, problem)
+	}
+	if err := model.Update(r, &set, db.Values{"data": db.NewJSON(in.Data)}); err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(set)
+}
+
+func (c *BlueprintsController) DestroySet(r *web.Request) *web.Response {
+	set, err := sharedSet(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	uses, err := blueprint.SharedSetUses(r, set.Handle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(uses) > 0 {
+		return ErrorJSON(http.StatusUnprocessableEntity, "The set is used in "+strings.Join(uses, ", ")+".")
+	}
+	if err := model.Delete(r, &set); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()

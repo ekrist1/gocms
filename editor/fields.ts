@@ -30,6 +30,8 @@ export interface SetConfig {
   icon?: string
   /** Its place in the list. The database doesn't keep the order of an object. */
   order?: number
+  /** In a blueprint: the set is in the library, under the same handle. */
+  shared?: boolean
   fields?: SetField[]
   /** Blueprints list sets directly, or inside groups. */
   sets?: Record<string, SetConfig>

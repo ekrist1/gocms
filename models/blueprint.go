@@ -55,3 +55,25 @@ func (f Fieldset) Title() string {
 	}
 	return f.Handle
 }
+
+// SharedSet is a set for rich text and blocks that any blueprint can use. Its
+// data has the set's display, icon, instructions and fields.
+type SharedSet struct {
+	model.Model
+
+	ID        int64                   `json:"id"`
+	Handle    string                  `json:"handle"`
+	Data      db.JSON[map[string]any] `json:"data"`
+	CreatedAt time.Time               `json:"created_at"`
+	UpdatedAt time.Time               `json:"updated_at"`
+}
+
+func (SharedSet) TableName() string { return "shared_sets" }
+
+// Title returns the name of the set, or its handle.
+func (s SharedSet) Title() string {
+	if name, ok := s.Data.V["display"].(string); ok && name != "" {
+		return name
+	}
+	return s.Handle
+}

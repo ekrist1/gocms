@@ -191,7 +191,7 @@ func TestCustomFieldTypes(t *testing.T) {
 	path := "/api/cms/collections/shop/entries"
 	api.PostJSON(path, map[string]any{"data": map[string]any{"title": "B", "score": 9}}).AssertStatus(422).AssertSee("Choose up to 3")
 	api.PostJSON(path, map[string]any{"data": map[string]any{"title": "B", "score": 0.5}}).AssertStatus(422)
-	api.PostJSON(path, map[string]any{"data": map[string]any{"title": "B", "score": 2.9}}).AssertStatus(201).AssertSee(`"score":2`).AssertDontSee("2.9")
+	api.PostJSON(path, map[string]any{"data": map[string]any{"title": "B", "score": 2.9}}).AssertStatus(201).AssertSee(`"score":2`).AssertDontSee(`"score":2.9`)
 	api.PatchJSON(path+"/b", map[string]any{"data": map[string]any{"score": 7}}).AssertStatus(422)
 }
 

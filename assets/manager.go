@@ -1,14 +1,10 @@
 package assets
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"mime"
 	"path"
@@ -23,6 +19,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
+	"github.com/ekrist1/gocms/images"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -46,6 +43,12 @@ func DiskFor(ctx context.Context, container *models.AssetContainer) *storage.Dis
 	return base
 }
 
+// IsPublic reports whether an asset has an address of its own that anyone can open.
+func IsPublic(ctx context.Context, container *models.AssetContainer, assetPath string) bool {
+	link, err := DiskFor(ctx, container).URL(ctx, ObjectKey(container, assetPath))
+	return err == nil && link != ""
+}
+
 // URLFor returns a public URL for asset when supported by the disk, or a 1-hour
 // signed temporary URL for private S3 / Laravel Cloud Object Storage buckets.
 func URLFor(ctx context.Context, container *models.AssetContainer, assetPath string) string {
@@ -54,7 +57,7 @@ func URLFor(ctx context.Context, container *models.AssetContainer, assetPath str
 	if cleanPath == "" {
 		return ""
 	}
-	cleanPath = objectKey(container, cleanPath)
+	cleanPath = ObjectKey(container, cleanPath)
 	if link, err := disk.URL(ctx, cleanPath); err == nil && link != "" {
 		return link
 	}
@@ -80,7 +83,7 @@ func PresignUpload(ctx context.Context, container *models.AssetContainer, assetP
 	if err := checkReserved(ctx, container, cleanPath); err != nil {
 		return storage.SignedRequest{}, err
 	}
-	cleanPath = objectKey(container, cleanPath)
+	cleanPath = ObjectKey(container, cleanPath)
 	if contentType != "" {
 		return disk.TemporaryUploadURLWithType(ctx, cleanPath, lifetime, contentType)
 	}
@@ -123,7 +126,7 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 	}
 
 	disk := DiskFor(ctx, container)
-	if err := disk.Put(ctx, objectKey(container, assetPath), raw); err != nil {
+	if err := disk.Put(ctx, ObjectKey(container, assetPath), raw); err != nil {
 		return nil, fmt.Errorf("assets: store on disk %q: %w", container.Disk, err)
 	}
 
@@ -139,8 +142,8 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 
 	var width, height *int64
 	if strings.HasPrefix(contentType, "image/") {
-		if cfg, _, err := image.DecodeConfig(bytes.NewReader(raw)); err == nil {
-			w, h := int64(cfg.Width), int64(cfg.Height)
+		if iw, ih, ok := images.Size(raw); ok {
+			w, h := int64(iw), int64(ih)
 			width, height = &w, &h
 		}
 	}
@@ -151,13 +154,14 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 	}
 
 	var record models.AssetMeta
+	replaced := false
 	err = db.Transaction(ctx, func(tx context.Context) error {
 		existing, err := model.Query[models.AssetMeta]().
 			WhereEq("container", container.Handle).
 			WhereEq("path", assetPath).
 			First(tx)
 
-		replaced := err == nil
+		replaced = err == nil
 		if replaced {
 			if existing.Data.V != nil {
 				for k, v := range existing.Data.V {
@@ -207,6 +211,10 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 		return nil, err
 	}
 
+	if replaced {
+		clearImages(ctx, disk, record.ID)
+	}
+
 	return &AssetView{
 		AssetMeta: record,
 		URL:       URLFor(ctx, container, record.Path),
@@ -217,10 +225,11 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 func Delete(ctx context.Context, container *models.AssetContainer, assetPath string) error {
 	cleanPath := sanitizePath(assetPath)
 	disk := DiskFor(ctx, container)
-	if err := disk.Delete(ctx, objectKey(container, cleanPath)); err != nil {
+	if err := disk.Delete(ctx, ObjectKey(container, cleanPath)); err != nil {
 		return err
 	}
-	return db.Transaction(ctx, func(tx context.Context) error {
+	var ids []int64
+	err := db.Transaction(ctx, func(tx context.Context) error {
 		items, err := model.Query[models.AssetMeta]().WhereEq("container", container.Handle).WhereEq("path", cleanPath).Get(tx)
 		if err != nil {
 			return err
@@ -232,9 +241,14 @@ func Delete(ctx context.Context, container *models.AssetContainer, assetPath str
 			if err := event.Dispatch(tx, models.AssetDeleted{Asset: items[i]}); err != nil {
 				return err
 			}
+			ids = append(ids, items[i].ID)
 		}
 		return nil
 	})
+	if err == nil {
+		clearImages(ctx, disk, ids...)
+	}
+	return err
 }
 
 // SyncContainer scans every file on the container's storage disk (S3 / Laravel Cloud / local)
@@ -253,6 +267,9 @@ func SyncContainer(ctx context.Context, container *models.AssetContainer) (int, 
 		}
 		// Containers can share a disk. Leave files that belong to a nested container alone.
 		if slices.ContainsFunc(reserved, func(r string) bool { return within(filePath, r) }) {
+			continue
+		}
+		if within(sanitizePath(filePath), InternalFolder) {
 			continue
 		}
 		stat, err := disk.Stat(ctx, filePath)

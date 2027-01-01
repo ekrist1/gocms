@@ -52,6 +52,75 @@ The stored value depends on both settings:
 
 The last form has no container name. This matches Statamic.
 
+## Image sizes
+
+Name the sizes that your templates need when you install GoCMS:
+
+```go
+import "github.com/ekrist1/gocms/images"
+
+gocms.New(func(cfg *gocms.Config) {
+	cfg.Images = images.Presets{
+		"card": {Width: 600, Height: 400, Fit: images.Crop},
+		"hero": {Width: 1600},
+	}
+})
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `Width`, `Height` | In pixels, up to 5000. With one of them, the other follows the image's shape |
+| `Fit` | `images.Crop` fills both sides and cuts around the focal point. Without it, the whole image fits within them |
+| `Quality` | 1 to 100. The default is 78 |
+
+Then print an image in one of them:
+
+```html
+{{with .Fields.photo}}{{.Picture "card"}}{{end}}
+```
+
+`Picture` gives an `<img>` with the alternative text, its size, lazy loading, and several widths, so that a phone downloads a smaller file than a large screen. Add attributes as names and values. Load an image at the top of the page at once:
+
+```html
+{{with .Fields.photo}}{{.Picture "hero" "class" "rounded" "loading" "eager"}}{{end}}
+```
+
+Use `"sizes"` if the image is much narrower than the screen on phones, and `{{.ImageURL "card"}}` if you only need the address. A preset that doesn't exist is an error.
+
+### In rich text
+
+Name a preset for the images in rich text and in the built-in `image` set. Without it, they show the original files:
+
+```go
+cfg.RichTextImage = "content"
+```
+
+Choose one without cropping that is as wide as your text, such as `"content": {Width: 800}`. In the view of a set of your own, use `.Picture` on its fields: `{{with .Fields.photo}}{{.Picture "card"}}{{end}}`.
+
+### What to expect
+
+- **JPEG, PNG and WebP** become WebP. SVG, GIF and animated WebP files are used as they are. Images are never enlarged.
+- **Photos** are turned the right way up and keep their colours. Hidden details, such as where a photo was taken, are left out. The original file still has them.
+- **Each size is made the first time someone asks for it**, and kept in the `.gocms` folder on the container's disk. Changing the image, the preset, or the focal point of a cropped image gives it a new address.
+- **Addresses can't be guessed.** Only those that your pages or the control panel have shown will work.
+- **Images in private containers** get addresses that stop working after one to two hours. This needs a private local or Laravel Cloud disk. GoCMS can't tell whether an S3 bucket is private, so there the addresses keep working. Don't show images from a private S3 bucket on a public page.
+- **Images over 50 megapixels or 100 MB** aren't resized. The page shows the original, and the error is reported. Two images are resized at a time, and each can take about 300 MB of memory if the photo is very large.
+- **The control panel** uses smaller versions of its own in the asset library, fields and editor, also if you have no presets.
+
+### Make them in advance
+
+To spare the first visitor the wait, for example after an import or when you add a preset, run:
+
+```shell
+go run . cms:make-images
+```
+
+It makes every size that is missing, one at a time, and deletes those that are no longer used, such as from an old preset or focal point. Add `--container=images` for one container. An image that can't be resized gives a warning. With many large photos it can take a while, so run it in the background.
+
+Deleting or replacing an asset deletes its sizes too. Moving or renaming keeps them. You can also empty `.gocms/images` on the disk at any time, and the sizes are made again when they're needed.
+
+To make images in another way, such as with libvips, set `cfg.ImageDriver` to your own `images.Driver`.
+
 ## In templates
 
 ```html

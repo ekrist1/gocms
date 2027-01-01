@@ -1,10 +1,12 @@
 package gocms
 
 import (
-	"github.com/ekrist1/gocms/handlers/frontend"
 	"strings"
 
 	"go.laravel.com/config"
+
+	"github.com/ekrist1/gocms/handlers/frontend"
+	"github.com/ekrist1/gocms/images"
 )
 
 // Site describes a configured CMS site/locale (mirrors Statamic's config/statamic/sites.php).
@@ -92,6 +94,16 @@ type Config struct {
 	// Without it, each template names its own layout.
 	Layout string
 
+	// Images are the sizes that templates can show images in, by name.
+	Images images.Presets
+
+	// RichTextImage names the one for images in rich text and the built-in image
+	// set. Without it, they show the files themselves.
+	RichTextImage string
+
+	// ImageDriver makes them. The default makes WebP and needs nothing installed.
+	ImageDriver images.Driver
+
 	// SiteName is the brand title shown in the Control Panel and SEO defaults.
 	SiteName string
 }
@@ -142,6 +154,7 @@ func configFromEnv(env *config.Env, appCfg *config.Config) Config {
 		TokenPrefix:    env.String("CMS_TOKEN_PREFIX", "cms_"),
 		SiteName:       siteName,
 		Layout:         env.String("CMS_LAYOUT", ""),
+		ImageDriver:    images.WebP{},
 	}
 }
 

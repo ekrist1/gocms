@@ -43,6 +43,33 @@ type RenderOptions struct {
 	DefaultSetRenderer SetRenderer
 	// AssetURL resolves a Statamic asset path (e.g. "assets::hero.jpg") to a URL.
 	AssetURL func(ref string) string
+	// Image returns an img element for an image, with more attributes as names
+	// and values, or "" to show it at its own address.
+	Image func(src string, attributes ...string) template.HTML
+}
+
+// image returns an img element, or "" if the address can't be used.
+func (o RenderOptions) image(src string, attributes ...string) string {
+	if o.Image != nil {
+		if img := o.Image(src, attributes...); img != "" {
+			return string(img)
+		}
+	}
+	if o.AssetURL != nil && strings.Contains(src, "::") {
+		if resolved := o.AssetURL(src); resolved != "" {
+			src = resolved
+		}
+	}
+	if !safeURL(src) {
+		return ""
+	}
+	var sb strings.Builder
+	fmt.Fprintf(&sb, `<img src="%s"`, html.EscapeString(src))
+	for i := 0; i+1 < len(attributes); i += 2 {
+		fmt.Fprintf(&sb, ` %s="%s"`, attributes[i], html.EscapeString(attributes[i+1]))
+	}
+	sb.WriteString(">")
+	return sb.String()
 }
 
 // Parse normalizes any Statamic Bard field value ([]Node, []any, ProseMirror doc map,
@@ -236,20 +263,14 @@ func renderNode(sb *strings.Builder, n Node, opt RenderOptions) {
 	case "hardBreak", "hard_break":
 		sb.WriteString("<br>")
 	case "image":
-		src := attrString(n.Attrs, "src")
-		if opt.AssetURL != nil && strings.Contains(src, "::") {
-			if resolved := opt.AssetURL(src); resolved != "" {
-				src = resolved
-			}
-		}
-		alt := attrString(n.Attrs, "alt")
 		title := attrString(n.Attrs, "title")
-		if safeURL(src) {
-			fmt.Fprintf(sb, `<figure class="my-6"><img src="%s" alt="%s"`, html.EscapeString(src), html.EscapeString(alt))
-			if title != "" {
-				fmt.Fprintf(sb, ` title="%s"`, html.EscapeString(title))
-			}
-			sb.WriteString(` class="rounded-lg max-w-full h-auto">`)
+		attributes := []string{"alt", attrString(n.Attrs, "alt")}
+		if title != "" {
+			attributes = append(attributes, "title", title)
+		}
+		attributes = append(attributes, "class", "rounded-lg max-w-full h-auto")
+		if img := opt.image(attrString(n.Attrs, "src"), attributes...); img != "" {
+			sb.WriteString(`<figure class="my-6">` + img)
 			if title != "" {
 				fmt.Fprintf(sb, `<figcaption class="mt-2 text-sm text-gray-500">%s</figcaption>`, html.EscapeString(title))
 			}
@@ -358,18 +379,13 @@ func DefaultSetHTML(setType string, values map[string]any, opt RenderOptions) te
 		if src == "" {
 			src = str("src")
 		}
-		if opt.AssetURL != nil && strings.Contains(src, "::") {
-			if resolved := opt.AssetURL(src); resolved != "" {
-				src = resolved
-			}
-		}
 		caption := str("caption")
 		alt := str("alt")
 		if alt == "" {
 			alt = caption
 		}
-		if safeURL(src) {
-			fmt.Fprintf(&sb, `<figure class="bard-set bard-set-image my-6"><img src="%s" alt="%s" class="rounded-xl w-full object-cover">`, html.EscapeString(src), html.EscapeString(alt))
+		if img := opt.image(src, "alt", alt, "class", "rounded-xl w-full h-auto object-cover"); img != "" {
+			sb.WriteString(`<figure class="bard-set bard-set-image my-6">` + img)
 			if caption != "" {
 				fmt.Fprintf(&sb, `<figcaption class="mt-2 text-center text-sm text-gray-500">%s</figcaption>`, html.EscapeString(caption))
 			}

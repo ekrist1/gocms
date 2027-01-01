@@ -3,6 +3,7 @@ module github.com/ekrist1/gocms
 go 1.27
 
 require (
+	github.com/deepteams/webp v1.2.9
 	github.com/google/uuid v1.6.0
 	github.com/yuin/goldmark v1.8.8
 	go.laravel.com v0.7.0

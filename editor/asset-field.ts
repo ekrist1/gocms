@@ -189,7 +189,7 @@ export class AssetField extends PanelElement {
       <span class="asset-thumb"
         >${item?.image
           ? html`<img
-              src=${item.url}
+              src=${item.thumb}
               alt=""
               draggable="false"
               style=${styleMap({ objectPosition: position(item.focus) })}

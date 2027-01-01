@@ -16,35 +16,40 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/assets"
+	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
 )
 
 // assetItem is the form of an asset that the browser, pickers and editor use.
 type assetItem struct {
-	ID       int64  `json:"id"`
-	Ref      string `json:"ref"`
-	Path     string `json:"path"`
-	Folder   string `json:"folder"`
-	Name     string `json:"name"`
-	Stem     string `json:"stem"`
-	Ext      string `json:"ext"`
-	Mime     string `json:"mime"`
-	Size     int64  `json:"size"`
-	Width    *int64 `json:"width"`
-	Height   *int64 `json:"height"`
-	Title    string `json:"title"`
-	Alt      string `json:"alt"`
-	Focus    string `json:"focus"`
-	URL      string `json:"url"`
+	ID     int64  `json:"id"`
+	Ref    string `json:"ref"`
+	Path   string `json:"path"`
+	Folder string `json:"folder"`
+	Name   string `json:"name"`
+	Stem   string `json:"stem"`
+	Ext    string `json:"ext"`
+	Mime   string `json:"mime"`
+	Size   int64  `json:"size"`
+	Width  *int64 `json:"width"`
+	Height *int64 `json:"height"`
+	Title  string `json:"title"`
+	Alt    string `json:"alt"`
+	Focus  string `json:"focus"`
+	URL    string `json:"url"`
+	// Thumb and Preview are smaller versions, or the same as URL.
+	Thumb    string `json:"thumb"`
+	Preview  string `json:"preview"`
 	Image    bool   `json:"image"`
 	Modified string `json:"modified"`
 }
 
-func newAssetItem(r *web.Request, c *models.AssetContainer, m models.AssetMeta) assetItem {
+func (c *Controller) assetItem(r *web.Request, container *models.AssetContainer, m models.AssetMeta) assetItem {
 	return assetItem{
-		ID: m.ID, Ref: c.Handle + "::" + m.Path, Path: m.Path, Folder: m.Folder, Name: m.Basename,
+		ID: m.ID, Ref: container.Handle + "::" + m.Path, Path: m.Path, Folder: m.Folder, Name: m.Basename,
 		Stem: m.Filename, Ext: m.Extension, Mime: m.MimeType, Size: m.Size, Width: m.Width, Height: m.Height,
-		Title: m.Title(), Alt: m.Alt(), Focus: m.Focus(), URL: assets.URLFor(r, c, m.Path), Image: m.IsImage(),
+		Title: m.Title(), Alt: m.Alt(), Focus: m.Focus(), URL: assets.URLFor(r, container, m.Path), Image: m.IsImage(),
+		Thumb: c.AssetImage(r, container, &m, frontend.PanelThumb), Preview: c.AssetImage(r, container, &m, frontend.PanelPreview),
 		Modified: m.UpdatedAt.Format("Jan 2, 2006"),
 	}
 }
@@ -155,7 +160,7 @@ func (c *Controller) AssetsBrowse(r *web.Request) *web.Response {
 	}
 	items := make([]assetItem, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, newAssetItem(r, active, row))
+		items = append(items, c.assetItem(r, active, row))
 	}
 	summaries := make([]containerItem, 0, len(all))
 	for _, item := range all {
@@ -215,7 +220,7 @@ func (c *Controller) AssetUpload(r *web.Request) *web.Response {
 	if err != nil {
 		return assetFailure(err)
 	}
-	return web.JSON(newAssetItem(r, container, view.AssetMeta)).WithStatus(http.StatusCreated)
+	return web.JSON(c.assetItem(r, container, view.AssetMeta)).WithStatus(http.StatusCreated)
 }
 
 var focalPoint = regexp.MustCompile(`^(\d{1,3}-\d{1,3}(-\d+(\.\d+)?)?)?$`)
@@ -261,7 +266,7 @@ func (c *Controller) AssetSave(r *web.Request) *web.Response {
 	if err := model.Update(r, &meta, db.Values{"data": db.NewJSON(data)}); err != nil {
 		return web.Fail(err)
 	}
-	return web.JSON(newAssetItem(r, container, meta))
+	return web.JSON(c.assetItem(r, container, meta))
 }
 
 func (c *Controller) AssetUsage(r *web.Request) *web.Response {
@@ -481,7 +486,7 @@ func (c *Controller) AssetContainerSync(r *web.Request) *web.Response {
 
 // assetLibrary describes every asset that a document refers to, keyed by its
 // "container::path" reference, so that forms can show thumbnails.
-func assetLibrary(r *web.Request, data any) (string, error) {
+func (c *Controller) assetLibrary(r *web.Request, data any) (string, error) {
 	paths := map[string]bool{}
 	var collect func(any)
 	collect = func(v any) {
@@ -519,7 +524,7 @@ func assetLibrary(r *web.Request, data any) (string, error) {
 			for _, row := range rows {
 				for i := range containers {
 					if containers[i].Handle == row.Container {
-						library[row.Container+"::"+row.Path] = newAssetItem(r, &containers[i], row)
+						library[row.Container+"::"+row.Path] = c.assetItem(r, &containers[i], row)
 					}
 				}
 			}

@@ -5,11 +5,25 @@ import { lookup, type Asset } from './asset-data.ts'
 import { askForm } from './dialog.ts'
 
 // Show the file behind a container reference, but store only the stable reference.
+// The reference goes along when an image is copied, since the address can change.
 export const AssetImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      src: {
+        default: null,
+        parseHTML: (element: HTMLElement) =>
+          element.dataset.ref || element.getAttribute('src'),
+      },
+    }
+  },
   renderHTML({ HTMLAttributes }) {
     const attrs = { ...HTMLAttributes }
     const asset = lookup(attrs.src)
-    if (asset) attrs.src = asset.url
+    if (asset) {
+      attrs['data-ref'] = attrs.src
+      attrs.src = asset.preview
+    }
     return ['img', attrs]
   },
 })

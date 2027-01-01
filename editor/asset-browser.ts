@@ -869,7 +869,7 @@ export class AssetBrowser extends PanelElement {
                   ?disabled=${locked}
                   @click=${this.setFocus}
                 >
-                  <img src=${item.url} alt=${item.alt} /><i
+                  <img src=${item.preview} alt=${item.alt} /><i
                     style=${styleMap({ left, top })}
                   ></i>
                 </button>
@@ -980,7 +980,7 @@ function thumb(item: Asset, lazy = false) {
     ? html`<img
         loading=${lazy ? 'lazy' : 'eager'}
         draggable="false"
-        src=${item.url}
+        src=${item.thumb}
         alt=""
         style=${styleMap({ objectPosition: position(item.focus) })}
       />`

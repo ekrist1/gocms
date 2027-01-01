@@ -388,7 +388,7 @@ function assetControl(
       )
       const chip = element(box, 'span', null, 'asset-chip')
       const src = asset?.image
-        ? asset.url
+        ? asset.thumb
         : /^(https?:)?\//.test(ref)
           ? ref
           : ''

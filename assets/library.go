@@ -33,6 +33,9 @@ const (
 	ErrUnsafeSVG     Error = "This SVG contains scripts or event handlers. Remove them and try again."
 )
 
+// InternalFolder holds files that GoCMS makes itself, at the top of each disk.
+const InternalFolder = ".gocms"
+
 func containerRoot(c *models.AssetContainer) string {
 	if c == nil {
 		return ""
@@ -40,8 +43,8 @@ func containerRoot(c *models.AssetContainer) string {
 	return sanitizePath(c.Settings.V.Root)
 }
 
-// objectKey turns a container-relative asset path into its path on the disk.
-func objectKey(c *models.AssetContainer, assetPath string) string {
+// ObjectKey turns a container-relative asset path into its path on the disk.
+func ObjectKey(c *models.AssetContainer, assetPath string) string {
 	return join(containerRoot(c), sanitizePath(assetPath))
 }
 
@@ -74,7 +77,10 @@ func checkReserved(ctx context.Context, c *models.AssetContainer, p string) erro
 	if err != nil {
 		return err
 	}
-	key := objectKey(c, p)
+	key := ObjectKey(c, p)
+	if within(key, InternalFolder) {
+		return ErrInvalidName
+	}
 	if slices.ContainsFunc(roots, func(root string) bool { return within(key, root) }) {
 		return ErrReserved
 	}
@@ -198,7 +204,7 @@ func exists(ctx context.Context, c *models.AssetContainer, p string) (bool, erro
 	if err != nil || n > 0 {
 		return n > 0, err
 	}
-	return DiskFor(ctx, c).Exists(ctx, objectKey(c, p))
+	return DiskFor(ctx, c).Exists(ctx, ObjectKey(c, p))
 }
 
 // AvailableName returns filename, or a numbered variation if the folder already
@@ -334,12 +340,12 @@ func relocate(ctx context.Context, c *models.AssetContainer, moves []relocation,
 		}
 		undo := context.WithoutCancel(ctx)
 		for _, m := range moves[:done] {
-			err = errors.Join(err, disk.Move(undo, objectKey(c, m.path()), objectKey(c, m.asset.Path)))
+			err = errors.Join(err, disk.Move(undo, ObjectKey(c, m.path()), ObjectKey(c, m.asset.Path)))
 		}
 	}()
 	renamed := map[string]string{}
 	for _, m := range moves {
-		if err := disk.Move(ctx, objectKey(c, m.asset.Path), objectKey(c, m.path())); err != nil {
+		if err := disk.Move(ctx, ObjectKey(c, m.asset.Path), ObjectKey(c, m.path())); err != nil {
 			return fmt.Errorf("assets: move %q: %w", m.asset.Path, err)
 		}
 		done++
@@ -400,7 +406,11 @@ func DeleteFolder(ctx context.Context, c *models.AssetContainer, folder string) 
 
 // DeleteContainer forgets a container and its metadata. The files stay on the disk.
 func DeleteContainer(ctx context.Context, c *models.AssetContainer) error {
-	return db.Transaction(ctx, func(tx context.Context) error {
+	ids, err := model.Query[models.AssetMeta]().WhereEq("container", c.Handle).Pluck[int64](ctx, "id")
+	if err != nil {
+		return err
+	}
+	err = db.Transaction(ctx, func(tx context.Context) error {
 		if _, err := model.Query[models.AssetMeta]().WhereEq("container", c.Handle).Delete(tx); err != nil {
 			return err
 		}
@@ -409,4 +419,8 @@ func DeleteContainer(ctx context.Context, c *models.AssetContainer) error {
 		}
 		return model.Delete(tx, c)
 	})
+	if err == nil {
+		clearImages(ctx, DiskFor(ctx, c), ids...)
+	}
+	return err
 }

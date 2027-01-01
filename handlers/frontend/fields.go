@@ -85,21 +85,24 @@ func (s *resolver) global(handle string) (map[string]any, error) {
 // Asset is a file chosen in an assets field. It prints as its URL.
 type Asset struct {
 	models.AssetMeta
-	URL string
+	URL    string
+	s      *resolver
+	public bool
 }
 
 func (a *Asset) String() string { return a.URL }
 
 // resolver prepares stored values for templates during one render.
 type resolver struct {
-	ctx     context.Context
-	c       *Controller
-	schemas map[string][]blueprint.ResolvedField
-	assets  map[string]*Asset
+	ctx        context.Context
+	c          *Controller
+	schemas    map[string][]blueprint.ResolvedField
+	assets     map[string]*Asset
+	containers map[string]*models.AssetContainer
 }
 
 func (c *Controller) resolver(ctx context.Context) *resolver {
-	return &resolver{ctx: ctx, c: c, schemas: map[string][]blueprint.ResolvedField{}, assets: map[string]*Asset{}}
+	return &resolver{ctx: ctx, c: c, schemas: map[string][]blueprint.ResolvedField{}, assets: map[string]*Asset{}, containers: map[string]*models.AssetContainer{}}
 }
 
 func (s *resolver) entry(e models.Entry) *Entry { return &Entry{Entry: e, s: s} }
@@ -258,9 +261,14 @@ func (s *resolver) asset(ref string) *Asset {
 		return a
 	}
 	var a *Asset
-	if url := assets.ResolveRef(s.ctx, ref); url != "" {
-		a = &Asset{URL: url}
-		if container, path, ok := assets.SplitRef(ref); ok {
+	container, path, ok := assets.SplitRef(ref)
+	if !ok {
+		if ref != "" {
+			a = &Asset{URL: ref, s: s}
+		}
+	} else if c := s.container(container); c != nil {
+		if url := assets.URLFor(s.ctx, c, path); url != "" {
+			a = &Asset{URL: url, s: s, public: assets.IsPublic(s.ctx, c, path)}
 			if meta, err := model.Query[models.AssetMeta]().WhereEq("container", container).WhereEq("path", path).First(s.ctx); err == nil {
 				a.AssetMeta = meta
 			}
@@ -268,6 +276,17 @@ func (s *resolver) asset(ref string) *Asset {
 	}
 	s.assets[ref] = a
 	return a
+}
+
+func (s *resolver) container(handle string) *models.AssetContainer {
+	c, ok := s.containers[handle]
+	if !ok {
+		if found, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(s.ctx); err == nil {
+			c = &found
+		}
+		s.containers[handle] = c
+	}
+	return c
 }
 
 // entriesByID returns the chosen entries that visitors may see, in their order.

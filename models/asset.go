@@ -109,16 +109,22 @@ func (a AssetMeta) Focus() string {
 	return ""
 }
 
-// FocusCSS returns the focal point as a CSS object-position value, such as "50% 25%".
-func (a AssetMeta) FocusCSS() string {
+// FocusPoint returns how far across and down the focal point is, from 0 to 1.
+func (a AssetMeta) FocusPoint() (x, y float64) {
 	parts := strings.Split(a.Focus(), "-")
 	if len(parts) < 2 {
-		return "50% 50%"
+		return 0.5, 0.5
 	}
 	x, errX := strconv.ParseFloat(parts[0], 64)
 	y, errY := strconv.ParseFloat(parts[1], 64)
 	if errX != nil || errY != nil {
-		return "50% 50%"
+		return 0.5, 0.5
 	}
-	return fmt.Sprintf("%g%% %g%%", min(100, max(0, x)), min(100, max(0, y)))
+	return min(100, max(0, x)) / 100, min(100, max(0, y)) / 100
+}
+
+// FocusCSS returns the focal point as a CSS object-position value, such as "50% 25%".
+func (a AssetMeta) FocusCSS() string {
+	x, y := a.FocusPoint()
+	return fmt.Sprintf("%.4g%% %.4g%%", x*100, y*100)
 }

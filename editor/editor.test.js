@@ -1648,3 +1648,29 @@ test('collection reordering moves branches and enforces depth without menu editi
   assert.deepEqual(levels(), ['0Contact','0Home','0Team'])
   assert.equal(editor.querySelector('[title="Move in"]'),null)
 })
+
+test('the editor shows a smaller image, and keeps the reference when it is copied', async (t) => {
+  const photo = {
+    ref: 'media::a.jpg', name: 'a.jpg', image: true, mime: 'image/jpeg', size: 1,
+    url: '/full.jpg', thumb: '/thumb.webp', preview: '/preview.webp',
+  }
+  const { window } = new JSDOM(
+    `<form data-library='${JSON.stringify({ [photo.ref]: photo })}'>
+      <div class="bard" data-sets="{}" x-ignore><textarea name="content">[{"type":"image","attrs":{"src":"asset::media::a.jpg","alt":"A"}}]</textarea></div>
+      <cms-asset-field name="one" value='"media::a.jpg"'></cms-asset-field>
+    </form>`,
+    { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  window.eval(bundle)
+  await tick()
+  const doc = window.document
+  assert.equal(doc.querySelector('cms-asset-field img').getAttribute('src'), '/thumb.webp')
+  const image = doc.querySelector('.bard-editable img')
+  assert.equal(image.getAttribute('src'), '/preview.webp')
+  const { editor } = doc.querySelector('.bard-editable')
+  editor.commands.setContent(editor.getHTML())
+  const stored = JSON.parse(new window.FormData(doc.querySelector('form')).get('content'))
+  assert.equal(stored.find((n) => n.type === 'image').attrs.src, 'asset::media::a.jpg')
+  assert.equal(JSON.stringify(stored).includes('preview'), false)
+})

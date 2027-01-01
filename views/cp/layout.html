@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="{{vendorAsset "cms" "cp.css"}}">
     <script defer src="{{vendorAsset "cms" "bard.js"}}"></script>
     <link rel="stylesheet" href="{{vendorAsset "cms" "control.css"}}">
+    {{block "head" .}}{{end}}
 </head>
 <body class="cp-shell" data-cp="{{.CPPrefix}}" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
 <header class="cp-bar">

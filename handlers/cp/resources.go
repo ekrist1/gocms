@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -268,6 +269,7 @@ type BlueprintsPage struct {
 	Kind        string
 	Catalog     string
 	Containers  string // JSON, for the builder
+	Types       string // JSON, for the builder
 	Collections []models.Collection
 	Taxonomies  []models.Taxonomy
 }
@@ -297,6 +299,18 @@ func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	page.Containers = string(encoded)
+	types := []map[string]any{}
+	for _, t := range field.From(r).All() {
+		settings := t.Settings
+		if settings == nil {
+			settings = []field.Setting{}
+		}
+		types = append(types, map[string]any{"handle": t.Handle, "label": t.Label, "icon": t.Icon, "settings": settings})
+	}
+	if encoded, err = json.Marshal(types); err != nil {
+		return web.Fail(err)
+	}
+	page.Types = string(encoded)
 	bps, err := model.Query[models.Blueprint]().OrderBy("namespace").OrderBy("handle").Get(r)
 	if err != nil {
 		return web.Fail(err)

@@ -5,6 +5,7 @@ import './asset-field.ts'
 import './asset-manager.ts'
 import { bardEditor } from './bard.ts'
 import './blueprint-builder.ts'
+import './custom-field.ts'
 import globals from './globals.ts'
 import publish from './publish.ts'
 

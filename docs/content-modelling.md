@@ -40,7 +40,7 @@ A collection can have several blueprints, such as *article* and *interview*. Giv
 | --- | --- |
 | `text`, `textarea`, `markdown`, `code`, `link`, `color` | Text |
 | `bard` | Rich text, as a list of nodes |
-| `integer`, `float` | Number |
+| `integer`, `float`, `range` | Number |
 | `toggle` | True or false |
 | `select`, `radio`, `button_group` | The option's key |
 | `checkboxes` | List of keys |
@@ -51,6 +51,8 @@ A collection can have several blueprints, such as *article* and *interview*. Giv
 | `terms` | Term slugs |
 
 Grid, Replicator, Group, Array and Table fields from Statamic are kept, and edited as JSON.
+
+Packages can [add more types](extending.md#add-a-field-type). If a blueprint uses a type that isn't installed, the form says so, and its values are kept when you save.
 
 ### Validation
 

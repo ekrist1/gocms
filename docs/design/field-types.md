@@ -1,6 +1,6 @@
 # Design: custom field types
 
-**Status:** proposal, 1 January 2027. Nothing here is built yet.
+**Status:** built, with the recommended choices below. This page records why it works the way it does. To add a type, see [Extending GoCMS](../extending.md#add-a-field-type).
 
 An extension should be able to add a field type, such as a star rating or a map position, that works like GoCMS's own: it can be chosen in a blueprint, has its own form control, is checked when saved, and gives templates a useful value.
 
@@ -132,7 +132,7 @@ Text is escaped as usual. A type that returns `template.HTML` must escape what p
 
 Its content must survive. The form should show that the type is missing, and keep the value unchanged when the entry is saved.
 
-**This doesn't work today.** A type the form doesn't know is shown as a text input, and saving turns a stored list or object into text. That already affects `users` fields, and turns numbers in `range` fields into text. It needs fixing whatever is decided here.
+Before this was built, saving an entry turned such values into text. That also affected `users` and `range` fields.
 
 ## Order of work
 
@@ -144,9 +144,9 @@ Its content must survive. The form should show that the type is missing, and kee
 
 GoCMS's own types stay as they are until this has been used by a real extension. Then they can move to the same API one at a time, as the sidebar did.
 
-## To decide
+## Decisions
 
-| | Recommended | Instead |
+| | Chosen | Instead |
 | --- | --- | --- |
 | **1. Form input** | GoCMS owns it, and the element sends `cms-change` | The element holds its own input. Simpler for GoCMS, but each extension must handle failures and sets itself |
 | **2. Checking** | One `Check` that checks and tidies | Two functions, as in Statamic's `process` and `rules`. Clearer names, but more to learn |

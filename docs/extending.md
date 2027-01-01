@@ -183,6 +183,86 @@ The address and status follow if you change the slug, date or publish state. The
 
 These listeners run inside the database transaction, so keep them fast. Check `e.Working` if your rule should only apply to what goes public.
 
+## Add a field type
+
+A field type is a Go registration and, if it needs its own form control, an HTML element. `example/rating` is a complete one.
+
+```go
+field.For(app).Add(field.Type{
+	Handle:  "rating",
+	Label:   "Star rating",
+	Icon:    "Star",
+	Element: "rating-field",
+	Script:  field.Asset{Namespace: "rating", File: "rating.js"},
+	Settings: []field.Setting{
+		{Handle: "stars", Label: "Number of stars", Type: "integer", Default: 5},
+	},
+	Check: check,
+	Value: value,
+})
+```
+
+Call it in your package's `Register`, before or after GoCMS. Only `Handle` is required. Without an `Element`, the field is a text input. A mistake, such as a handle that is already taken, stops the application from starting and names the line.
+
+`Script` is a file you have registered with `app.Assets`. It is loaded as a module on entry forms.
+
+### The element
+
+GoCMS creates the element and keeps the form input. Your element shows a value and reports changes, so you can write it in plain JavaScript, Lit, Svelte or anything else.
+
+| | |
+| --- | --- |
+| `value` property | The stored value, or `null`. Set before the element is added to the page, and again if the value changes elsewhere |
+| `config` property | The field's settings, with defaults filled in |
+| `id`, `aria-label` attributes | The field's ID and name |
+| `cms-change` event | Send it with the new value in `detail`, as anything JSON can hold |
+
+```js
+this.dispatchEvent(new CustomEvent('cms-change', { detail: 4 }))
+```
+
+If the script doesn't load, the form says so and keeps the value.
+
+### Settings
+
+Settings are shown in the blueprint editor when the type is chosen. Their types are `text`, `textarea`, `integer`, `toggle` and `select`, which needs `Options`. Read them in Go with `f.Int("stars")`, `f.String`, `f.Bool` or `f.Config`.
+
+### Check
+
+`Check` runs when an entry is saved in the control panel or the API, before the blueprint's rules and `EntrySaving`. It returns the value to store, so it can also tidy it.
+
+```go
+func check(ctx context.Context, f field.Field, v any) (any, error) {
+	n, ok := v.(float64)
+	if !ok || n < 1 || int(n) > f.Int("stars") {
+		return nil, field.Invalid("Choose a number of stars.")
+	}
+	return n, nil
+}
+```
+
+The value is decoded JSON, so numbers are `float64`. `field.Invalid` shows its message at the field and answers `422` in the API. Any other error fails the request. Empty values aren't checked, because `required` covers those. Imports don't call `Check`, so `Value` must cope with values that were never checked.
+
+Store numbers as numbers, so that `cmsEntries` can compare them. Store assets as `container::path`, so that they are updated when a file moves.
+
+### Value
+
+`Value` decides what templates get in `.Fields`. Without it they get the stored value. `.Data` and the API always have the stored value.
+
+```html
+{{with .Fields.rating}}{{.Given}} of {{.Of}} stars{{end}}
+```
+
+It isn't called for an empty value. If it fails, the error is reported and the field is empty.
+
+Text is escaped as usual. If you return `template.HTML`, escape what people typed yourself.
+
+### Limits
+
+- Grid, Replicator and Group fields are edited as JSON, so elements aren't shown inside them. `Value` works there, and `Check` doesn't.
+- Sets in rich text show the element, but `Check` and `Value` don't run. Your [set's renderer](#render-your-own-sets) gets the stored value.
+- The forms for terms and globals don't use blueprints.
+
 ## Render your own sets
 
 Define the set [in the blueprint](content-modelling.md#rich-text-settings), then register a function that turns its values into HTML:

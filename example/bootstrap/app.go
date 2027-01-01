@@ -9,6 +9,7 @@ import (
 	"github.com/ekrist1/gocms"
 
 	"example/forms"
+	"example/rating"
 )
 
 func Options() laravel.Options {
@@ -22,8 +23,9 @@ func Options() laravel.Options {
 			gocms.New(func(cfg *gocms.Config) {
 				cfg.SiteName = "GoCMS Demo"
 			}),
-			// An example of an extension. See docs/extending.md.
+			// Examples of extensions. See docs/extending.md.
 			forms.New(),
+			rating.New(),
 		},
 		Routes: laravel.Routes{
 			Health: "/up",

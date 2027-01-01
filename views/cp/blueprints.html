@@ -2,6 +2,6 @@
 
 {{define "content"}}
 {{csrfField}}
-<cms-blueprint-builder heading="{{.Title}}" kind="{{.Kind}}" catalog="{{.Catalog}}" containers="{{.Containers}}" action="{{.Link "/blueprints"}}"></cms-blueprint-builder>
+<cms-blueprint-builder heading="{{.Title}}" kind="{{.Kind}}" catalog="{{.Catalog}}" containers="{{.Containers}}" types="{{.Types}}" action="{{.Link "/blueprints"}}"></cms-blueprint-builder>
 <datalist id="namespaces">{{range .Collections}}<option value="collections.{{.Handle}}">{{.Title}}</option>{{end}}{{range .Taxonomies}}<option value="taxonomies.{{.Handle}}">{{.Title}}</option>{{end}}<option value="globals"></option></datalist>
 {{end}}

@@ -73,10 +73,6 @@ const config = (row: FieldRow) =>
   typeof row.field === 'object' ? row.field : undefined
 const typed = (e: Event) => (e.target as HTMLInputElement).value
 
-function fieldIcon(row: FieldRow) {
-  if (row.import) return 'Link2'
-  return icons[config(row)?.type ?? ''] ?? 'FileText'
-}
 const rules = (field: FieldConfig) =>
   Array.isArray(field.validate) ? field.validate : splitRules(field.validate)
 const splitRules = (text = '') => text.split('|').filter(Boolean)
@@ -96,6 +92,21 @@ const parseOptions = (text: string) =>
       }),
   )
 
+/** A field type from another package, with its settings. */
+interface CustomType {
+  handle: string
+  label: string
+  icon: string
+  settings: {
+    handle: string
+    label: string
+    type: 'text' | 'textarea' | 'integer' | 'toggle' | 'select'
+    help?: string
+    options?: { value: string; label: string }[]
+    default?: unknown
+  }[]
+}
+
 /** Lists blueprints or fieldsets, and edits their tabs, sections and fields. */
 @customElement('cms-blueprint-builder')
 export class BlueprintBuilder extends PanelElement {
@@ -105,6 +116,8 @@ export class BlueprintBuilder extends PanelElement {
   /** Asset containers that a field can be limited to, as handle and title. */
   @property({ type: Array }) containers: { handle: string; title: string }[] =
     []
+  /** Field types from other packages. */
+  @property({ type: Array }) types: CustomType[] = []
   /** Where definitions are saved. */
   @property() action = ''
 
@@ -149,6 +162,12 @@ export class BlueprintBuilder extends PanelElement {
     this.requestUpdate()
   }
 
+  private fieldIcon(row: FieldRow) {
+    if (row.import) return 'Link2'
+    const type = config(row)?.type ?? ''
+    const custom = this.types.find((t) => t.handle === type)
+    return custom?.icon || icons[type] || 'FileText'
+  }
   private get isSet() {
     return this.item?.Kind === 'Fieldset'
   }
@@ -785,7 +804,7 @@ export class BlueprintBuilder extends PanelElement {
           title=${f.handle || f.import || ''}
           @click=${() => this.editField(s, i)}
         >
-          <cms-icon name=${fieldIcon(f)}></cms-icon>
+          <cms-icon name=${this.fieldIcon(f)}></cms-icon>
           <span>${f.import || config(f)?.display || f.handle}</span>
           ${f.import ? html`<small>Fieldset</small>` : nothing}
         </button>
@@ -851,7 +870,7 @@ export class BlueprintBuilder extends PanelElement {
     const field = config(draft)
     return html`<form @submit=${this.applyField}>
       <header>
-        <cms-icon name=${fieldIcon(draft)}></cms-icon>
+        <cms-icon name=${this.fieldIcon(draft)}></cms-icon>
         <h2>
           ${draft.import
             ? 'Link fieldset'
@@ -912,6 +931,72 @@ export class BlueprintBuilder extends PanelElement {
     </div>`
   }
 
+  // A setting of a field type from another package. A value that is left empty
+  // isn't stored, so the default applies.
+  private settingInput(
+    setting: CustomType['settings'][number],
+    stored: unknown,
+    set: (key: string, value: unknown) => void,
+  ) {
+    const { handle, label, type } = setting
+    const value = stored ?? setting.default
+    const help = setting.help ? html`<small>${setting.help}</small>` : nothing
+    if (type === 'toggle')
+      return html`<label class="toggle-label"
+        ><input
+          type="checkbox"
+          class="switch"
+          role="switch"
+          .checked=${value === true}
+          @change=${(e: Event) =>
+            set(handle, (e.target as HTMLInputElement).checked)}
+        />${label}${help}</label
+      >`
+    if (type === 'select')
+      return html`<label
+        >${label}<select
+          class="control"
+          @change=${(e: Event) => set(handle, typed(e) || undefined)}
+        >
+          ${setting.default === undefined
+            ? html`<option value="">Choose…</option>`
+            : nothing}
+          ${(setting.options || []).map(
+            (o) =>
+              html`<option value=${o.value} .selected=${o.value === value}>
+                ${o.label}
+              </option>`,
+          )}</select
+        >${help}</label
+      >`
+    const placeholder = String(setting.default ?? '')
+    if (type === 'textarea')
+      return html`<label class="full"
+        >${label}<textarea
+          class="control"
+          placeholder=${placeholder}
+          .value=${String(stored ?? '')}
+          @change=${(e: Event) => set(handle, typed(e) || undefined)}
+        ></textarea
+        >${help}</label
+      >`
+    return html`<label
+      >${label}<input
+        class="control"
+        type=${type === 'integer' ? 'number' : 'text'}
+        placeholder=${placeholder}
+        .value=${String(stored ?? '')}
+        @change=${(e: Event) => {
+          const text = typed(e)
+          set(
+            handle,
+            text === '' ? undefined : type === 'integer' ? Number(text) : text,
+          )
+        }}
+      />${help}</label
+    >`
+  }
+
   private fieldInputs(draft: FieldRow, field: FieldConfig) {
     const type = field.type ?? 'text'
     // Settings without a value are left out of the blueprint.
@@ -921,7 +1006,12 @@ export class BlueprintBuilder extends PanelElement {
       this.requestUpdate()
     }
     const number = (e: Event) => Number(typed(e)) || undefined
-    const known = types.includes(type) ? types : [type, ...types]
+    const custom = this.types.find((t) => t.handle === type)
+    const known: [string, string][] = [
+      ...types.map((t): [string, string] => [t, t]),
+      ...this.types.map((t): [string, string] => [t.handle, t.label]),
+    ]
+    if (!known.some(([handle]) => handle === type)) known.unshift([type, type])
     return html`<div class="form-grid">
       <label
         >Display name<input
@@ -943,8 +1033,10 @@ export class BlueprintBuilder extends PanelElement {
           @change=${(e: Event) => set('type', typed(e))}
         >
           ${known.map(
-            (t) =>
-              html`<option value=${t} .selected=${t === type}>${t}</option>`,
+            ([handle, label]) =>
+              html`<option value=${handle} .selected=${handle === type}>
+                ${label}
+              </option>`,
           )}
         </select></label
       >
@@ -1005,6 +1097,7 @@ export class BlueprintBuilder extends PanelElement {
             </select></label
           >`
         : nothing}
+      ${custom?.settings.map((s) => this.settingInput(s, field[s.handle], set))}
       <label
         >Placeholder<input
           class="control"

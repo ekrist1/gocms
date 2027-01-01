@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
@@ -338,6 +339,12 @@ type EntryFormField struct {
 	Multiple  bool
 	Container string
 	MaxItems  int
+	// Control overrides the control for the type: "element", "json" or "kept".
+	Control string
+	// Missing is set when no package provides the type.
+	Missing bool
+	Element string
+	Config  string // JSON, for the element
 }
 
 type revisionSummary struct {
@@ -355,6 +362,8 @@ type EntryFormPage struct {
 	Entry      models.Entry
 	IsNew      bool
 	Library    string
+	FieldTypes string // JSON, for fields inside rich text sets
+	Scripts    []field.Asset
 	Fields     map[string]EntryFormField
 	Tabs       []blueprint.ResolvedTab
 	Active     int
@@ -442,6 +451,11 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 	if isNew {
 		entry.Blueprint = schema.Handle
 	}
+	types := field.From(r)
+	typesJSON, err := elementTypes(types)
+	if err != nil {
+		return web.Fail(err)
+	}
 	formFields := map[string]EntryFormField{}
 	library, err := assetLibrary(r, entry.Data.V)
 	if err != nil {
@@ -470,16 +484,15 @@ tabs:
 			ResolvedField: f,
 			Value:         val,
 		}
+		ff.TextValue = inputText(val)
 		switch v := val.(type) {
 		case string:
-			ff.TextValue = v
 		case bool:
 			ff.BoolValue = v
 		case nil:
 		default:
 			if b, err := json.Marshal(v); err == nil {
 				ff.JSONValue = string(b)
-				ff.TextValue = string(b)
 			}
 		}
 		if f.Type == "bard" && ff.JSONValue == "" {
@@ -579,6 +592,9 @@ tabs:
 				ff.JSONValue = raw
 			}
 		}
+		if err := ff.chooseControl(types, slices.Contains(errs[f.Handle], invalidJSON)); err != nil {
+			return web.Fail(err)
+		}
 		formFields[f.Handle] = ff
 	}
 
@@ -608,6 +624,8 @@ tabs:
 		Fields:     formFields,
 		DateString: dateStr,
 		Library:    library,
+		FieldTypes: typesJSON,
+		Scripts:    types.Scripts(),
 		Tabs:       schema.Tabs,
 		Active:     active,
 		Errors:     errs,
@@ -691,6 +709,11 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 
 	errs := blueprint.ValidationErrors{}
 	for k, v := range form.FieldValues.strings() {
+		// A text input can show a value that isn't text, such as a number. Keep the
+		// value itself unless the text was changed.
+		if stored, ok := data[k]; ok && inputText(stored) == v {
+			continue
+		}
 		data[k] = v
 	}
 	for k, rawJSON := range form.JSONFields.strings() {
@@ -703,7 +726,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		if err := json.Unmarshal([]byte(rawJSON), &parsed); err == nil {
 			data[k] = parsed
 		} else {
-			errs[k] = []string{"Invalid JSON. Correct it before saving."}
+			errs[k] = []string{invalidJSON}
 			data[k] = rawJSON
 		}
 	}
@@ -800,7 +823,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 			continue
 		}
 		switch f.Type {
-		case "integer", "float":
+		case "integer", "float", "range":
 			if v == "" {
 				data[f.Handle] = nil
 				continue
@@ -828,6 +851,10 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 			data[key] = name
 		}
 	}
+	badInput := errs.HasErrors()
+	if err := blueprint.Check(r, schema, data, errs); err != nil {
+		return web.Fail(err)
+	}
 	entry := existing
 	if !isUpdate {
 		entry.ID = uuid.NewString()
@@ -842,8 +869,12 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	entry.Status = entry.ComputeStatus(&col, time.Now().UTC())
 	entry.URI = entry.ComputeURI(&col)
 	if preview {
-		if errs.HasErrors() {
+		if badInput {
 			return web.Abort(422)
+		}
+		// Leave refused values out, so that templates only get checked ones.
+		for handle := range errs {
+			delete(data, handle)
 		}
 		return c.RenderEntry(r, entry, col).WithHeader("Cache-Control", "private, no-store").WithHeader("X-Robots-Tag", "noindex")
 	}
@@ -851,7 +882,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	validationData["slug"] = slug
 	validationData["published"] = form.Published
 	validationData["date"] = form.Date
-	maps.Copy(errs, blueprint.ValidateData(schema, validationData))
+	errs.Add(blueprint.ValidateData(schema, validationData))
 	if errs.HasErrors() {
 		entry.Slug = form.Slug
 		return c.renderEntryForm(r, col, entry, !isUpdate, errs)

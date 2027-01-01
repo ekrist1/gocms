@@ -57,3 +57,9 @@ The asset browser, asset field and blueprint builder are now custom elements. If
 ### Scheduled entries in the API
 
 Without a token, the API no longer returns entries that their collection hides as scheduled or expired, and a collection's tree leaves out those entries and drafts. An integration that needs them must send a token.
+
+### Field types
+
+- **Damaged values:** saving an entry in the control panel used to turn some values into text, even if nothing was changed. This affected lists and objects in `users` fields and in types GoCMS doesn't know, and numbers in `range` fields. Values that are already damaged aren't repaired. Check entries that use such fields.
+- Lists and objects in these fields are now edited as JSON, or kept unchanged if the type isn't installed.
+- If you have overridden `layout.html`, `entry_form.html` or `blueprints.html`, start again from the new versions. Otherwise custom field types won't work.

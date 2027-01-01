@@ -11,6 +11,7 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+	laravel "go.laravel.com"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/str"
@@ -18,6 +19,7 @@ import (
 	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -164,6 +166,17 @@ func (s *resolver) value(f blueprint.ResolvedField, v any) any {
 			name, _ := row["type"].(string)
 			return s.nested(findSet(f.Sets, name))
 		})
+	}
+	if t, ok := field.From(s.ctx).Get(f.Type); ok {
+		if blueprint.IsEmpty(v) {
+			return nil
+		}
+		prepared, err := t.Prepare(s.ctx, t.Field(f.Handle, f.Display, f.Raw), v)
+		if err != nil {
+			laravel.Report(s.ctx, err)
+			return nil
+		}
+		return prepared
 	}
 	return v
 }

@@ -339,3 +339,145 @@ test('editing keeps alignment, tables, asset images and unknown set values', asy
   assert.equal(out.length, 5)
   assert.notEqual(out[4].attrs.id, 'x')
 })
+
+const ratingScript = `customElements.define('rating-field', class extends HTMLElement {
+  connectedCallback() { this.shown = JSON.stringify([this.value, this.config.stars, this.getAttribute('aria-label')]) }
+  choose(detail) { this.dispatchEvent(new CustomEvent('cms-change', { detail, bubbles: true })) }
+})`
+
+test('elements of other packages edit entry fields and fields in sets', async (t) => {
+  const sets = {
+    review: {
+      display: 'Review',
+      fields: [{ handle: 'score', field: { type: 'rating', display: 'Score' } }],
+    },
+  }
+  const content = [
+    { type: 'set', attrs: { id: 's', enabled: true, values: { type: 'review', score: 2 } } },
+  ]
+  const { window } = new JSDOM('<form></form>', {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    url: 'https://test.local',
+  })
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const doc = window.document
+  const form = doc.querySelector('form')
+  form.dataset.fieldTypes = JSON.stringify({
+    rating: { element: 'rating-field', config: { stars: 5 } },
+  })
+  form.innerHTML = `<cms-field element="rating-field" label="Rating" input-id="f"><input type="hidden" name="rating" value='{"n":1}'></cms-field>
+    <div class="bard" x-ignore><textarea name="content"></textarea></div>`
+  form.querySelector('cms-field').setAttribute('config', '{"stars":3}')
+  form.querySelector('.bard').dataset.sets = JSON.stringify(sets)
+  form.querySelector('textarea').value = JSON.stringify(content)
+  let inputs = 0
+  form.addEventListener('input', () => inputs++)
+  const data = (name) => JSON.parse(new window.FormData(form).get(name))
+
+  window.eval(bundle)
+  await tick()
+  assert.deepEqual(data('rating'), { n: 1 }, 'the value is kept without the script')
+  assert.equal(doc.querySelector('rating-field'), null)
+
+  window.eval(ratingScript)
+  await tick()
+  const own = doc.querySelector('cms-field rating-field')
+  assert.equal(own.id, 'f')
+  assert.equal(own.shown, '[{"n":1},3,"Rating"]')
+  own.value.n = 9
+  assert.deepEqual(data('rating'), { n: 1 }, 'only reported values are stored')
+  const before = inputs
+  own.choose({ n: 2 })
+  assert.deepEqual(data('rating'), { n: 2 })
+  assert.equal(inputs, before + 1)
+  const inner = doc.createElement('rating-field')
+  inner.config = {}
+  own.append(inner)
+  inner.choose(7)
+  assert.deepEqual(data('rating'), { n: 2 }, 'fields inside a field are ignored')
+  own.choose(undefined)
+  assert.equal(data('rating'), null)
+
+  const inSet = doc.querySelector('.set-card rating-field')
+  assert.equal(inSet.shown, '[2,5,"Score"]')
+  inSet.choose(4)
+  assert.equal(data('content')[0].attrs.values.score, 4)
+  assert.equal(doc.querySelector('.set-card rating-field'), inSet, 'it is not drawn again')
+})
+
+test('the blueprint editor offers types of other packages with their settings', async (t) => {
+  const types = [
+    {
+      handle: 'rating',
+      label: 'Star rating',
+      icon: 'Star',
+      settings: [
+        { handle: 'stars', label: 'Number of stars', type: 'integer', default: 5 },
+        { handle: 'half', label: 'Allow halves', type: 'toggle', default: true },
+        {
+          handle: 'look',
+          label: 'Look',
+          type: 'select',
+          options: [
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ],
+        },
+      ],
+    },
+  ]
+  const { window } = new JSDOM(
+    '<cms-blueprint-builder kind="Blueprint"></cms-blueprint-builder>',
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const el = window.document.querySelector('cms-blueprint-builder')
+  el.setAttribute('types', JSON.stringify(types))
+  el.setAttribute(
+    'catalog',
+    JSON.stringify([
+      {
+        ID: 1,
+        Kind: 'Blueprint',
+        Namespace: 'collections.a',
+        Handle: 'a',
+        Title: 'A',
+        Data: { fields: [{ handle: 'score', field: { type: 'rating' } }] },
+      },
+    ]),
+  )
+  window.eval(bundle)
+  await tick()
+  el.querySelector('.catalog-row').click()
+  await tick()
+  assert.ok(el.querySelector('.field-title cms-icon[name=Star], cms-icon[name=Star]'))
+  el.querySelector('.field-title').click()
+  await tick()
+  const control = (label) =>
+    [...el.querySelectorAll('.field-editor label')]
+      .find((l) => l.textContent.trim().startsWith(label))
+      .querySelector('input,select')
+  const change = async (label, set) => {
+    set(control(label))
+    control(label).dispatchEvent(new window.Event('change', { bubbles: true }))
+    await tick()
+  }
+  assert.equal(control('Type').selectedOptions[0].textContent.trim(), 'Star rating')
+  assert.equal(control('Number of stars').placeholder, '5')
+  assert.equal(control('Allow halves').checked, true)
+  await change('Number of stars', (c) => (c.value = '0'))
+  await change('Allow halves', (c) => (c.checked = false))
+  await change('Look', (c) => (c.value = 'b'))
+  el.querySelector('.field-editor form').dispatchEvent(
+    new window.Event('submit', { bubbles: true, cancelable: true }),
+  )
+  await tick()
+  el.querySelector('.field-title').click()
+  await tick()
+  assert.equal(control('Number of stars').value, '0')
+  assert.equal(control('Allow halves').checked, false)
+  assert.equal(control('Look').value, 'b')
+})

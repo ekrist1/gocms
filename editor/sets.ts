@@ -2,6 +2,7 @@ import { Node } from '@tiptap/core'
 import type { Node as DocNode } from '@tiptap/pm/model'
 import { pickAssets } from './asset-browser.ts'
 import { fileIcon, lookup, position } from './asset-data.ts'
+import { fieldType, mountField } from './custom-field.ts'
 import { choices, type FieldConfig } from './fields.ts'
 
 interface SetField {
@@ -182,6 +183,18 @@ function control(
 ): Show | null {
   const type = field.type || 'text'
   if (type === 'assets') return assetControl(parent, field, value, change)
+  const custom = fieldType(type)
+  if (custom)
+    return mountField(
+      element(parent, 'div', null, 'custom-field'),
+      {
+        element: custom.element,
+        config: { ...custom.config, ...field },
+        value,
+        label: field.display || handle,
+      },
+      change,
+    )
   if (value !== null && typeof value === 'object') return null
   let input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
   if (['select', 'radio', 'button_group'].includes(type)) {
@@ -418,10 +431,11 @@ export function setNode(sets: Record<string, SetDefinition>) {
           const field: FieldConfig =
             typeof f.field === 'object' ? f.field : { display: f.display }
           const name = field.display || f.display || f.handle
-          const isAsset = field.type === 'assets'
+          // A label would send clicks on the name to the first button inside.
+          const several = field.type === 'assets' || !!fieldType(field.type)
           const label = element(
             fields,
-            isAsset ? 'div' : 'label',
+            several ? 'div' : 'label',
             null,
             'set-field',
           )
@@ -455,7 +469,9 @@ export function setNode(sets: Record<string, SetDefinition>) {
         return {
           dom,
           stopEvent: (e) =>
-            !!(e.target as Element).closest('input,textarea,button,select') &&
+            !!(e.target as Element).closest(
+              'input,textarea,button,select,.custom-field',
+            ) &&
             !e.type.startsWith('drag'),
           ignoreMutation: () => true,
           update(next: DocNode) {

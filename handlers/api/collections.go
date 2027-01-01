@@ -207,7 +207,11 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 
 	// Validate data against Blueprint if one exists for this collection.
 	if schema, err := blueprint.FindAndResolve(r, "collections."+handle, bpHandle); err == nil {
-		if verrs := blueprint.ValidateData(schema, in.Data); verrs.HasErrors() {
+		verrs, err := blueprint.Validate(r, schema, in.Data)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if verrs.HasErrors() {
 			return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", verrs)
 		}
 	}
@@ -302,7 +306,11 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 		bpHandle = in.Blueprint
 	}
 	if schema, err := blueprint.FindAndResolve(r, "collections."+handle, bpHandle); err == nil {
-		if verrs := blueprint.ValidateData(schema, mergedData); verrs.HasErrors() {
+		verrs, err := blueprint.Validate(r, schema, mergedData)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if verrs.HasErrors() {
 			return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", verrs)
 		}
 	}

@@ -1,7 +1,10 @@
 {{template "cms::cp.layout" .}}
 
+{{define "head"}}{{range .Scripts}}
+    <script type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
+
 {{define "content"}}
-<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
+<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
     {{csrfField}}
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
@@ -41,7 +44,13 @@
             <div class="publish-field" style="width:{{.Width}}%">
               <label for="f-{{.Handle}}" class="block mb-1 text-sm font-medium">{{.Display}}{{if .Required}} <span class="text-rose-600">*</span>{{end}}</label>
               {{if .Instructions}}<p class="hint mb-2">{{.Instructions}}</p>{{end}}
-              {{if eq .Type "bard"}}
+              {{if eq .Control "element"}}
+              <cms-field element="{{.Element}}" config="{{.Config}}" label="{{.Display}}" input-id="f-{{.Handle}}"><input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}"></cms-field>
+              {{else if eq .Control "json"}}
+              <textarea class="control font-mono" id="f-{{.Handle}}" rows="4" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
+              {{else if eq .Control "kept"}}
+              <p class="hint">The field type “{{.Type}}” isn’t installed. The stored value is kept when you save.</p>
+              {{else if eq .Type "bard"}}
               <div class="bard" data-sets="{{.SetsJSON}}" data-config="{{.EditorJSON}}" data-label="{{.Display}}" x-ignore>
                 <textarea class="control" rows="10" id="f-{{.Handle}}" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
               </div>
@@ -66,8 +75,9 @@
               <textarea class="control font-mono" id="f-{{.Handle}}" rows="6" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
               {{else}}
               <input class="control" id="f-{{.Handle}}" name="field[{{.Handle}}]" value="{{.TextValue}}" placeholder="{{.Placeholder}}"
-                {{if or (eq .Type "integer") (eq .Type "float")}}type="number" step="{{if eq .Type "float"}}any{{else}}1{{end}}"
+                {{if or (eq .Type "integer") (eq .Type "float") (eq .Type "range")}}type="number" step="{{if eq .Type "integer"}}1{{else}}any{{end}}"
                 {{else if or (eq .Type "date") (eq .Type "time") (eq .Type "color")}}type="{{.Type}}"{{end}}>
+              {{if .Missing}}<p class="hint mt-1">The field type “{{.Type}}” isn’t installed, so this is edited as text.</p>{{end}}
               {{end}}
               {{range index $.Errors .Handle}}<p class="text-sm mt-1 text-rose-700">{{.}}</p>{{end}}
             </div>

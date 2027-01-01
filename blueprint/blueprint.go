@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/model"
 
+	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -54,13 +55,7 @@ type ResolvedSchema struct {
 }
 
 // CoreFieldtypes lists the Statamic-compatible fieldtypes supported by gocms.
-var CoreFieldtypes = []string{
-	"text", "textarea", "markdown", "bard", "slug", "toggle",
-	"integer", "float", "select", "checkboxes", "radio", "button_group",
-	"date", "time", "assets", "entries", "terms", "users", "link",
-	"grid", "replicator", "group", "code", "color", "range",
-	"hidden", "section", "html", "yaml", "array", "list", "table", "video", "seo",
-}
+var CoreFieldtypes = field.Core
 
 // FindAndResolve loads a blueprint from the database by namespace & handle and resolves
 // all tabs, sections, fields, and fieldset imports.

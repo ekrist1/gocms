@@ -32,7 +32,7 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 	}
 	for _, field := range schema.Fields {
 		val, exists := data[field.Handle]
-		empty := isEmpty(val)
+		empty := IsEmpty(val)
 
 		for _, ruleStr := range field.Validate {
 			name, param, _ := strings.Cut(ruleStr, ":")
@@ -76,7 +76,7 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 				if !empty {
 					limit, err := strconv.ParseFloat(param, 64)
 					if err == nil {
-						if n, ok := toFloat(val); ok && (field.Type == "integer" || field.Type == "float" || field.Type == "range") {
+						if n, ok := toFloat(val); ok && comparesNumber(field.Type, val) {
 							if n < limit {
 								errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be at least %s.", field.Display, param))
 							}
@@ -91,7 +91,7 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 				if !empty {
 					limit, err := strconv.ParseFloat(param, 64)
 					if err == nil {
-						if n, ok := toFloat(val); ok && (field.Type == "integer" || field.Type == "float" || field.Type == "range") {
+						if n, ok := toFloat(val); ok && comparesNumber(field.Type, val) {
 							if n > limit {
 								errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must not be greater than %s.", field.Display, param))
 							}
@@ -115,7 +115,18 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 	return errs
 }
 
-func isEmpty(v any) bool {
+// comparesNumber reports whether min and max apply to the value itself and not to
+// the length of its text. Types from other packages decide by what they store.
+func comparesNumber(kind string, val any) bool {
+	if kind == "integer" || kind == "float" || kind == "range" {
+		return true
+	}
+	_, isText := val.(string)
+	return !isText && !slices.Contains(CoreFieldtypes, kind)
+}
+
+// IsEmpty reports whether a field has nothing in it. Zero and false are values.
+func IsEmpty(v any) bool {
 	if v == nil {
 		return true
 	}

@@ -485,3 +485,6 @@ body:has(.bard-full) .cp-frame {isolation:auto}
 .cp-page .panel .form-grid label {font-size:13px;font-weight:500}
 /* These elements render into the page, and their content sets the layout. */
 cms-asset-manager,cms-asset-browser,cms-asset-field,cms-blueprint-builder {display:contents}
+cms-field {display:block}
+.custom-field {margin-top:5px}
+.form-grid label small {display:block;font-weight:400}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/commands"
+	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/handlers/api"
 	"github.com/ekrist1/gocms/handlers/cp"
 	"github.com/ekrist1/gocms/handlers/frontend"
@@ -108,6 +109,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
+	field.For(app) // available even when no package adds a type
 	cpPanel := panel.For(app)
 	cpPanel.Configure(panel.Settings{
 		SiteName:       cfg.SiteName,

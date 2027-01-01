@@ -212,6 +212,8 @@ body.cp-shell :is(.control,input.rounded-lg):focus-visible {outline-offset:-1px;
 .redirect-from,.redirect-to {font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
 .redirect-from {font-weight:650}
 .redirect-to {display:block;color:var(--subtle)}
+.entry-table .pill+.pill {margin-left:4px}
+.cp-shell .list-shell+.setting-group {margin-top:44px}
 .cp-shell .entry-table small.hint {display:block;white-space:normal;color:var(--subtle)}
 
 /* Dashboard */
@@ -325,6 +327,13 @@ body.cp-shell :is(.type-picker header,.finder,.search-box) input:focus-visible {
 .seo-card.small {display:grid;grid-template-columns:96px 1fr;align-items:center}
 .seo-card.small .seo-picture {aspect-ratio:1}
 
+.cp-modal .check-list {margin-top:16px}
+.cp-modal .check-list legend {font-size:14px;font-weight:600}
+.cp-modal .check-list label:not([hidden]) {display:flex;font-weight:400;margin:0}
+.cp-modal .modal-body>template+label {margin-top:16px}
+.cp-modal .check-list+label {margin-top:16px}
+.cp-modal .control:disabled {background:var(--canvas);color:var(--subtle)}
+
 /* Dialogs */
 .cp-shell dialog {margin:auto;color:var(--ink);background:var(--surface);max-height:90dvh;max-width:calc(100vw - 32px);border-radius:var(--radius)}
 .cp-shell dialog::backdrop {background:#06181c99}
@@ -349,7 +358,7 @@ body.cp-shell :is(.type-picker header,.finder,.search-box) input:focus-visible {
 @media(max-width:1000px) {
   .cp-page {padding:26px 22px 60px}
   .cp-shell {--rail:210px}
-  .entry-table :is(td,th):nth-child(4) {display:none}
+  .entry-table :is(td,th):nth-child(4):not(.keep) {display:none}
 }
 @media(max-width:800px) {
   .cp-bar {display:flex}
@@ -375,7 +384,7 @@ body.cp-shell :is(.type-picker header,.finder,.search-box) input:focus-visible {
 @media(max-width:580px){
   .cp-page {padding:20px 16px 48px}
   .cp-shell .page-heading h1 {flex-basis:77%;font-size:26px}
-  .cp-shell .entry-table :is(td,th):nth-child(2) {display:none}
+  .cp-shell .entry-table :is(td,th):is(:nth-child(2),.wide):not(.keep) {display:none}
   .entry-table :is(td,th) {padding:10px 6px}
   .entry-table td:first-child {width:60%}
   .cp-shell .entry-name {min-width:0;overflow-wrap:anywhere}

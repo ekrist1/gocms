@@ -11,7 +11,7 @@ import './custom-field.ts'
 import './navigation-editor.ts'
 import './nested-field.ts'
 import './relation-field.ts'
-import { naming, redirects, seo } from './forms.ts'
+import { naming, redirects, seo, terms, users } from './forms.ts'
 import globals from './globals.ts'
 import publish from './publish.ts'
 // Last, because it builds the fields on the page with everything above.
@@ -28,6 +28,8 @@ Alpine.data('globals', globals)
 Alpine.data('publish', publish)
 Alpine.data('naming', naming)
 Alpine.data('redirects', redirects)
+Alpine.data('terms', terms)
+Alpine.data('users', users)
 Alpine.data('seo', () => seo(lookup))
 // A text input for an image address, with a button to pick an asset instead.
 Alpine.data('assetInput', () => ({

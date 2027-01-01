@@ -28,9 +28,16 @@ type TaxonomiesPage struct {
 	LayoutData
 	Taxonomies []models.Taxonomy
 	TermCounts map[string]int
+	// Updated has the time of the latest change to a term, by taxonomy.
+	Updated map[string]time.Time
+	Form    CreateForm
 }
 
 func (c *Controller) TaxonomiesIndex(r *web.Request) *web.Response {
+	return c.taxonomiesPage(r, CreateForm{})
+}
+
+func (c *Controller) taxonomiesPage(r *web.Request, form CreateForm) *web.Response {
 	taxonomies, err := model.Query[models.Taxonomy]().OrderBy("title").Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -39,60 +46,117 @@ func (c *Controller) TaxonomiesIndex(r *web.Request) *web.Response {
 		LayoutData: c.layout(r, "Taxonomies"),
 		Taxonomies: taxonomies,
 		TermCounts: map[string]int{},
+		Updated:    map[string]time.Time{},
+		Form:       form,
 	}
 	for _, t := range page.Taxonomies {
-		n, _ := model.Query[models.Term]().WhereEq("taxonomy", t.Handle).Count(r)
+		n, err := model.Query[models.Term]().WhereEq("taxonomy", t.Handle).Count(r)
+		if err != nil {
+			return web.Fail(err)
+		}
 		page.TermCounts[t.Handle] = n
+		if n > 0 {
+			latest, err := model.Query[models.Term]().WhereEq("taxonomy", t.Handle).OrderByDesc("updated_at").First(r)
+			if err != nil {
+				return web.Fail(err)
+			}
+			page.Updated[t.Handle] = latest.UpdatedAt
+		}
 	}
-	return web.View("cms::cp.taxonomies", page)
+	return formPage("cms::cp.taxonomies", page, form.Error)
+}
+
+// formPage shows a page again when its form was refused.
+func formPage(view string, page any, problem string) *web.Response {
+	res := web.View(view, page)
+	if problem != "" {
+		res = res.WithStatus(http.StatusUnprocessableEntity)
+	}
+	return res
 }
 
 func (c *Controller) TaxonomyStore(r *web.Request) *web.Response {
-	var form struct {
-		Title  string `json:"title"`
-		Handle string `json:"handle"`
-	}
+	var form CreateForm
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	title := strings.TrimSpace(form.Title)
-	handle := strings.ToLower(strings.TrimSpace(form.Handle))
-	if handle == "" {
-		handle = slugify(title)
+	if form.Error = form.prepare(); form.Error != "" {
+		return c.taxonomiesPage(r, form)
 	}
-	if title == "" || handle == "" {
-		c.flashError(r, "Taxonomy title is required.")
-		return web.Redirect(c.CPPrefix + "/taxonomies")
-	}
-	tax := models.Taxonomy{Handle: handle, Title: title, Settings: db.NewJSON(models.TaxonomySettings{})}
+	tax := models.Taxonomy{Handle: form.Handle, Title: form.Title, Settings: db.NewJSON(models.TaxonomySettings{})}
 	if err := model.Create(r, &tax); err != nil {
-		return c.saveFailed(r, err, "/taxonomies", "A taxonomy with the handle “"+handle+"” already exists.")
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
+		}
+		form.Error = "A taxonomy with the handle “" + form.Handle + "” already exists."
+		return c.taxonomiesPage(r, form)
 	}
-	c.flash(r, "Taxonomy \""+title+"\" created.")
-	return web.Redirect(c.CPPrefix + "/taxonomies/" + handle)
+	c.flash(r, "Taxonomy \""+form.Title+"\" created.")
+	return web.Redirect(c.CPPrefix + "/taxonomies/" + form.Handle)
+}
+
+// TermForm is what the term dialog holds.
+type TermForm struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Slug        string `json:"slug"`
+	Description string `json:"description"`
+}
+
+// JSON returns the form for the dialog's script.
+func (f TermForm) JSON() (string, error) { return formJSON(f) }
+
+func formJSON(form any) (string, error) {
+	b, err := json.Marshal(form)
+	return string(b), err
+}
+
+// TermRow is a term in the list.
+type TermRow struct {
+	models.Term
+	Address string
+	Form    TermForm
 }
 
 type TermsPage struct {
 	LayoutData
-	Taxonomy models.Taxonomy
-	Terms    []models.Term
+	Taxonomy  models.Taxonomy
+	Terms     []TermRow
+	Form      TermForm
+	FormError string
 }
 
 func (c *Controller) TermsIndex(r *web.Request) *web.Response {
-	handle := r.PathValue("taxonomy")
-	tax, err := model.Query[models.Taxonomy]().WhereEq("handle", handle).First(r)
+	tax, err := model.Query[models.Taxonomy]().WhereEq("handle", r.PathValue("taxonomy")).First(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	terms, err := model.Query[models.Term]().WhereEq("taxonomy", handle).OrderBy("slug").Get(r)
+	return c.termsPage(r, tax, TermForm{}, "")
+}
+
+func (c *Controller) termsPage(r *web.Request, tax models.Taxonomy, form TermForm, problem string) *web.Response {
+	terms, err := model.Query[models.Term]().WhereEq("taxonomy", tax.Handle).OrderBy("slug").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.View("cms::cp.terms", TermsPage{
+	rows := make([]TermRow, 0, len(terms))
+	for _, term := range terms {
+		description, _ := term.Data.V["description"].(string)
+		uri := term.URI
+		if uri == nil {
+			uri = term.ComputeURI(&tax)
+		}
+		rows = append(rows, TermRow{Term: term, Address: *uri, Form: TermForm{
+			ID: term.ID, Title: term.Title(), Slug: term.Slug, Description: description,
+		}})
+	}
+	return formPage("cms::cp.terms", TermsPage{
 		LayoutData: c.layout(r, tax.Title),
 		Taxonomy:   tax,
-		Terms:      terms,
-	})
+		Terms:      rows,
+		Form:       form,
+		FormError:  problem,
+	}, problem)
 }
 
 func (c *Controller) TermStore(r *web.Request) *web.Response {
@@ -101,56 +165,57 @@ func (c *Controller) TermStore(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	var form struct {
-		Title       string `json:"title"`
-		Slug        string `json:"slug"`
-		Description string `json:"description"`
-	}
+	var form TermForm
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	title := strings.TrimSpace(form.Title)
-	slug := strings.TrimSpace(form.Slug)
-	if slug == "" {
-		slug = slugify(title)
-	}
-	if slug == "" {
-		c.flashError(r, "Term title or slug is required.")
-		return web.Redirect(c.CPPrefix + "/taxonomies/" + handle)
-	}
-	if id := r.PathValue("term"); id != "" {
-		term, err := model.Find[models.Term](r, id)
-		if err != nil {
+	form.ID = r.PathValue("term")
+	form.Title, form.Slug = strings.TrimSpace(form.Title), strings.TrimSpace(form.Slug)
+	form.Description = strings.TrimSpace(form.Description)
+	var term models.Term
+	if form.ID != "" {
+		if term, err = model.Find[models.Term](r, form.ID); err != nil {
 			return web.Fail(err)
 		}
 		if term.Taxonomy != handle {
 			return web.Abort(404)
 		}
+	}
+	if form.Slug == "" {
+		form.Slug = slugify(form.Title)
+	}
+	if form.Slug == "" {
+		return c.termsPage(r, tax, form, "Enter a title, and a slug if the title has no letters or digits for one.")
+	}
+	message := "Term saved."
+	if form.ID != "" {
 		data := map[string]any{}
 		maps.Copy(data, term.Data.V)
-		data["title"] = title
-		data["description"] = strings.TrimSpace(form.Description)
+		data["title"] = form.Title
+		data["description"] = form.Description
 		// Update writes what differs from the model it gets, so leave term as it is stored.
 		next := term
-		next.Slug = slug
-		if err := model.Update(r, &term, db.Values{"data": db.NewJSON(data), "slug": slug, "uri": next.ComputeURI(&tax)}); err != nil {
-			return c.saveFailed(r, err, "/taxonomies/"+handle, "A term with the slug “"+slug+"” already exists.")
+		next.Slug = form.Slug
+		err = model.Update(r, &term, db.Values{"data": db.NewJSON(data), "slug": form.Slug, "uri": next.ComputeURI(&tax)})
+	} else {
+		term = models.Term{
+			Site:      c.DefaultSite,
+			Slug:      form.Slug,
+			Taxonomy:  handle,
+			Blueprint: handle,
+			Data:      db.NewJSON(map[string]any{"title": form.Title, "description": form.Description}),
 		}
-		c.flash(r, "Term saved.")
-		return web.Redirect(c.CPPrefix + "/taxonomies/" + handle)
+		term.URI = term.ComputeURI(&tax)
+		err = model.Create(r, &term)
+		message = "Term \"" + term.Title() + "\" created."
 	}
-	term := models.Term{
-		Site:      c.DefaultSite,
-		Slug:      slug,
-		Taxonomy:  handle,
-		Blueprint: handle,
-		Data:      db.NewJSON(map[string]any{"title": title, "description": strings.TrimSpace(form.Description)}),
+	if err != nil {
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
+		}
+		return c.termsPage(r, tax, form, "A term with the slug “"+form.Slug+"” already exists.")
 	}
-	term.URI = term.ComputeURI(&tax)
-	if err := model.Create(r, &term); err != nil {
-		return c.saveFailed(r, err, "/taxonomies/"+handle, "A term with the slug “"+slug+"” already exists.")
-	}
-	c.flash(r, "Term \""+title+"\" created.")
+	c.flash(r, message)
 	return web.Redirect(c.CPPrefix + "/taxonomies/" + handle)
 }
 
@@ -208,11 +273,7 @@ func (c *Controller) globalsPage(r *web.Request, form CreateForm) *web.Response 
 		}
 		items = append(items, item)
 	}
-	res := web.View("cms::cp.globals", GlobalsPage{LayoutData: c.layout(r, "Globals"), Items: items, Form: form})
-	if form.Error != "" {
-		res = res.WithStatus(422)
-	}
-	return res
+	return formPage("cms::cp.globals", GlobalsPage{LayoutData: c.layout(r, "Globals"), Items: items, Form: form}, form.Error)
 }
 
 func (c *Controller) GlobalStore(r *web.Request) *web.Response {
@@ -582,10 +643,7 @@ type RedirectForm struct {
 }
 
 // JSON returns the form for the dialog's script.
-func (f RedirectForm) JSON() (string, error) {
-	b, err := json.Marshal(f)
-	return string(b), err
-}
+func (f RedirectForm) JSON() (string, error) { return formJSON(f) }
 
 // prepare tidies the form and returns what is wrong with it.
 func (f *RedirectForm) prepare() string {
@@ -669,16 +727,12 @@ func (c *Controller) redirectsPage(r *web.Request, form RedirectForm, problem st
 		}
 		rows = append(rows, RedirectRow{Redirect: item, Kind: redirectTypes[item.Type], Form: f})
 	}
-	res := web.View("cms::cp.redirects", RedirectsPage{
+	return formPage("cms::cp.redirects", RedirectsPage{
 		LayoutData: c.layout(r, "Redirects"),
 		Redirects:  rows,
 		Form:       form,
 		FormError:  problem,
-	})
-	if problem != "" {
-		res = res.WithStatus(422)
-	}
-	return res
+	}, problem)
 }
 
 func (c *Controller) RedirectStore(r *web.Request) *web.Response {

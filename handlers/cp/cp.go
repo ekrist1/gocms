@@ -206,11 +206,7 @@ func (c *Controller) collectionsPage(r *web.Request, form CreateForm) *web.Respo
 			}
 		}
 	}
-	res := web.View("cms::cp.collections", page)
-	if form.Error != "" {
-		res = res.WithStatus(422)
-	}
-	return res
+	return formPage("cms::cp.collections", page, form.Error)
 }
 
 func (c *Controller) CollectionStore(r *web.Request) *web.Response {

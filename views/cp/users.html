@@ -5,48 +5,59 @@
 {{with .NewPlainToken}}
 <div class="notice success"><cms-icon name="KeyRound"></cms-icon><div><strong>Your new token is shown once. Copy it now.</strong><code class="block mt-2 font-mono text-xs select-all">{{.}}</code></div></div>
 {{end}}
-<div x-data="{editing:null}" class="grid lg:grid-cols-3 gap-6">
-  <div class="lg:col-span-2 space-y-6">
-    <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-      <h2 class="px-6 py-4 border-b border-slate-200 font-semibold">Users</h2>
-      {{range .Users}}
-      <div class="row-item">
-        <div><div class="font-medium">{{.Name}}</div><div class="hint">{{.Email}}</div></div>
-        {{if .Super}}<span class="pill">Administrator</span>{{end}}
-        {{range .Roles.V}}<span class="pill">{{index $.RoleTitles . | default .}}</span>{{end}}
-        {{if .Editable}}<button type="button" class="icon-action" title="Edit user" aria-label="Edit {{.Name}}" data-id="{{.ID}}" data-name="{{.Name}}" data-super="{{.Super}}" data-roles="{{.RolesJSON}}" @click="editing={id:$el.dataset.id,name:$el.dataset.name,super:$el.dataset.super==='true',roles:JSON.parse($el.dataset.roles)}"><cms-icon name="Pencil"></cms-icon></button>{{end}}
-      </div>
-      {{end}}
-    </div>
-    <div class="panel">
-      <h2 class="font-semibold mb-2">API token</h2>
-      <p class="hint mb-4">A token for <code>/api{{.APIPrefix}}</code> with the same access as you.</p>
-      <form method="POST" action="{{.CPPrefix}}/tokens" class="input-action">
-        {{csrfField}}
-        <input name="name" class="control" placeholder="What is it for?" aria-label="Token name">
-        <button type="submit" class="secondary">Create token</button>
-      </form>
-    </div>
-  </div>
+<div x-data="users" data-base="{{.CPPrefix}}/users" data-form="{{.Form.JSON}}">
+<div class="page-heading">
+  <h1>Users &amp; tokens</h1>
+  {{if $createUsers}}<button type="button" class="primary" @click="open()"><cms-icon name="Plus"></cms-icon>Create user</button>{{end}}
+</div>
+<div class="filter-bar">
+  <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search names, email addresses and roles" aria-label="Search users" x-model="q"></label>
+</div>
+<div class="list-shell">
+  <table class="entry-table">
+    <thead><tr><th>User</th><th class="keep">Access</th><th class="wide">Last sign-in</th><th class="keep" aria-label="Actions"></th></tr></thead>
+    <tbody>
+    {{range .Users}}
+      <tr data-search="{{.Name}} {{.Email}}{{if .Super}} administrator{{end}}{{range .Roles.V}} {{index $.RoleTitles . | default .}}{{end}}" x-show="matches($el)">
+        <td>{{if .Editable}}<button type="button" class="entry-name" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)">{{.Name}}</button>{{else}}<span class="entry-name">{{.Name}}</span>{{end}}<small class="hint">{{.Email}}</small></td>
+        <td class="keep">{{if .Super}}<span class="pill">Administrator</span>{{end}}{{range .Roles.V}}<span class="pill">{{index $.RoleTitles . | default .}}</span>{{else}}{{if not .Super}}<span class="hint">No roles</span>{{end}}{{end}}</td>
+        <td class="hint wide">{{with .LastLogin}}{{.Format "Jan 2, 2006 · 15:04"}}{{else}}Never{{end}}</td>
+        <td class="keep"><div class="row-actions">{{if .Editable}}<button type="button" class="icon-action" title="Edit user" aria-label="Edit {{.Name}}" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)"><cms-icon name="Pencil"></cms-icon></button>{{end}}</div></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="empty-list" x-cloak x-show="nothing()">No users match your search.</p>
+</div>
 
-  {{if or $createUsers $editUsers}}
-  <div class="panel h-fit" {{if not $createUsers}}x-show="editing" x-cloak{{end}}>
-    <h2 class="font-semibold mb-4" x-text="editing?'Edit user':'Create user'">Create user</h2>
-    <form method="POST" data-base="{{.CPPrefix}}/users" :action="$el.dataset.base+(editing?'/'+editing.id:'')" class="space-y-4">
-      {{csrfField}}
-      <label class="block text-sm font-medium">Name<input name="name" required class="control" :value="editing?.name ?? ''"></label>
-      <template x-if="!editing"><div class="space-y-4">
-        <label class="block text-sm font-medium">Email<input type="email" name="email" required class="control"></label>
-        <label class="block text-sm font-medium">Password<input type="password" name="password" required minlength="8" autocomplete="new-password" class="control"><small class="hint">At least 8 characters</small></label>
-      </div></template>
+<section class="setting-group">
+  <h2>API token</h2>
+  <form method="POST" action="{{.CPPrefix}}/tokens" class="setting">
+    {{csrfField}}
+    <span>Create a token<small>For <code>/api{{.APIPrefix}}</code>, with the same access as you. It is shown once.</small></span>
+    <div class="input-action"><input name="name" class="control" placeholder="What is it for?" aria-label="Token name" autocomplete="off"><button type="submit" class="secondary">Create token</button></div>
+  </form>
+</section>
+
+{{if or $createUsers $editUsers}}
+<dialog class="cp-modal" x-ref="dialog" aria-label="User"{{if .FormError}} data-open{{end}}>
+  <form method="POST" action="{{.CPPrefix}}/users" :action="$root.dataset.base+(form.id&&'/'+form.id)">
+    {{csrfField}}
+    <header><cms-icon name="Users"></cms-icon><h2 x-text="form.id?'Edit user':'Create user'">Create user</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body">
+      {{with .FormError}}<div class="notice failure" role="alert" x-show="problem">{{.}}</div>{{end}}
+      <label>Name<input class="control" name="name" required autofocus autocomplete="off" x-model="form.name"></label>
+      <label>Email<input class="control" type="email" name="email" autocomplete="off" x-model="form.email" :required="!form.id" :disabled="!!form.id"></label>
+      <template x-if="!form.id"><label>Password<input class="control" type="password" name="password" required minlength="8" autocomplete="new-password"><small class="hint">At least 8 characters</small></label></template>
       <fieldset class="check-list"><legend>Roles</legend>
-        {{range .Roles}}<label><input type="checkbox" name="roles[]" value="{{.Handle}}" :checked="!!editing?.roles.includes($el.value)">{{.Title}}</label>
+        {{range .Roles}}<label><input type="checkbox" name="roles[]" value="{{.Handle}}" x-model="form.roles">{{.Title}}</label>
         {{else}}<p class="hint">No roles yet.</p>{{end}}
       </fieldset>
-      {{if .User.Super}}<label class="check-row"><input type="checkbox" name="super" value="true" :checked="!!editing?.super"><span>Administrator<small class="hint">Can do everything, whatever the roles say</small></span></label>{{end}}
-      <div class="row-actions"><button type="button" class="secondary" x-show="editing" x-cloak @click="editing=null">Cancel</button><button type="submit" class="primary" x-text="editing?'Save user':'Create user'">Create user</button></div>
-    </form>
-  </div>
-  {{end}}
+      {{if .User.Super}}<label class="toggle-label"><input class="switch" type="checkbox" role="switch" name="super" value="true" x-model="form.super"><span>Administrator<small class="hint block">Can do everything, whatever the roles say</small></span></label>{{end}}
+    </div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Save user</button></footer>
+  </form>
+</dialog>
+{{end}}
 </div>
 {{end}}

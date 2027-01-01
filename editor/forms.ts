@@ -29,6 +29,41 @@ export function naming(): AlpineComponent<{
   }
 }
 
+/** A searchable list with a dialog that adds to it or edits one of its rows.
+ * `read` completes what the server sent, which is nothing for a new one. */
+function editableList<T extends object>(read: (data: Partial<T>) => T) {
+  return {
+    q: '',
+    // The message from the server is about the form as it was sent.
+    problem: true,
+    form: read({}),
+    read: (text = '{}') => read(JSON.parse(text)),
+    open(
+      this: { form: T; problem: boolean; $refs: Record<string, HTMLElement> },
+      text = '{}',
+    ) {
+      this.form = read(JSON.parse(text))
+      this.problem = false
+      ;(this.$refs.dialog as HTMLDialogElement).showModal()
+    },
+    matches(this: { q: string }, row: HTMLElement) {
+      return (row.dataset.search || '')
+        .toLowerCase()
+        .includes(this.q.trim().toLowerCase())
+    },
+    /** Whether the search leaves nothing to show. */
+    nothing(this: {
+      $root: HTMLElement
+      matches(row: HTMLElement): boolean
+    }) {
+      return ![
+        ...this.$root.querySelectorAll<HTMLElement>('tr[data-search]'),
+      ].some((row) => this.matches(row))
+    },
+  }
+}
+type EditableList<T extends object> = ReturnType<typeof editableList<T>>
+
 interface Redirect {
   id: string
   source: string
@@ -51,22 +86,20 @@ const advice: Record<string, string> = {
   410: 'Tells search engines to forget the page.',
 }
 
-/** The list of redirects and the dialog that edits one. */
-export function redirects(): AlpineComponent<{
-  q: string
-  problem: boolean
-  form: Redirect
-  example: [string, string]
-  advice: string
-  read(text?: string): Redirect
-  open(text?: string): void
-  matches(row: HTMLElement): boolean
-}> {
+/** The list of redirects. */
+export function redirects(): AlpineComponent<
+  EditableList<Redirect> & { example: [string, string]; advice: string }
+> {
   return {
-    q: '',
-    // The message from the server is about the form as it was sent.
-    problem: true,
-    form: {} as Redirect,
+    ...editableList<Redirect>((data) => ({
+      id: data.id || '',
+      source: data.source || '',
+      destination: data.destination || '',
+      type: String(data.type || 301),
+      match_type: data.match_type || 'exact',
+      description: data.description || '',
+      enabled: data.enabled !== false,
+    })),
     init() {
       this.form = this.read(this.$el.dataset.form)
     },
@@ -76,27 +109,53 @@ export function redirects(): AlpineComponent<{
     get advice() {
       return advice[this.form.type] ?? ''
     },
-    read(text = '{}') {
-      const data = JSON.parse(text)
-      return {
-        id: data.id || '',
-        source: data.source || '',
-        destination: data.destination || '',
-        type: String(data.type || 301),
-        match_type: data.match_type || 'exact',
-        description: data.description || '',
-        enabled: data.enabled !== false,
-      }
+  }
+}
+
+interface Term {
+  id: string
+  title: string
+  slug: string
+  description: string
+}
+/** The terms of a taxonomy. The slug of a new one follows its title. */
+export function terms(): AlpineComponent<EditableList<Term>> {
+  return {
+    ...editableList<Term>((data) => ({
+      id: data.id || '',
+      title: data.title || '',
+      slug: data.slug || '',
+      description: data.description || '',
+    })),
+    init() {
+      this.form = this.read(this.$el.dataset.form)
+      this.$watch('form.title', (now: string, before: string) => {
+        const { form } = this
+        if (!form.id && (!form.slug || form.slug === slug(before, '-')))
+          form.slug = slug(now, '-')
+      })
     },
-    open(text) {
-      this.form = this.read(text)
-      this.problem = false
-      ;(this.$refs.dialog as HTMLDialogElement).showModal()
-    },
-    matches(row) {
-      return (row.dataset.search || '')
-        .toLowerCase()
-        .includes(this.q.trim().toLowerCase())
+  }
+}
+
+interface User {
+  id: string
+  name: string
+  email: string
+  super: boolean
+  roles: string[]
+}
+export function users(): AlpineComponent<EditableList<User>> {
+  return {
+    ...editableList<User>((data) => ({
+      id: data.id || '',
+      name: data.name || '',
+      email: data.email || '',
+      super: !!data.super,
+      roles: data.roles || [],
+    })),
+    init() {
+      this.form = this.read(this.$el.dataset.form)
     },
   }
 }

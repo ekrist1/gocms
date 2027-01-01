@@ -16,7 +16,22 @@ import (
 
 type NavigationPage struct {
 	LayoutData
-	Menus []models.Tree
+	Menus []MenuRow
+	Form  CreateForm
+}
+
+// MenuRow is a menu in the list.
+type MenuRow struct {
+	models.Tree
+	Items int // at every level
+}
+
+func countItems(nodes []models.TreeNode) int {
+	n := len(nodes)
+	for _, node := range nodes {
+		n += countItems(node.Children)
+	}
+	return n
 }
 
 type NavigationEditPage struct {
@@ -27,35 +42,45 @@ type NavigationEditPage struct {
 }
 
 func (c *Controller) NavigationIndex(r *web.Request) *web.Response {
+	return c.navigationPage(r, CreateForm{})
+}
+
+func (c *Controller) navigationPage(r *web.Request, form CreateForm) *web.Response {
 	menus, err := model.Query[models.Tree]().WhereEq("type", models.Navigation).WhereEq("site", c.DefaultSite).OrderBy("handle").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.View("cms::cp.navigation", NavigationPage{LayoutData: c.layout(r, "Navigation"), Menus: menus})
+	page := NavigationPage{LayoutData: c.layout(r, "Navigation"), Form: form}
+	for _, menu := range menus {
+		page.Menus = append(page.Menus, MenuRow{Tree: menu, Items: countItems(menu.Tree.V)})
+	}
+	return formPage("cms::cp.navigation", page, form.Error)
 }
 
 func (c *Controller) NavigationStore(r *web.Request) *web.Response {
-	var form struct {
-		Title  string `json:"title"`
-		Handle string `json:"handle"`
-	}
+	var form CreateForm
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	title, handle := strings.TrimSpace(form.Title), strings.TrimSpace(form.Handle)
-	if handle == "" {
-		handle = slugify(title)
+	typed := strings.TrimSpace(form.Handle)
+	form.Error = form.prepare()
+	if typed != "" {
+		form.Handle = typed // menus keep capital letters
 	}
-	if title == "" || !definitionHandle.MatchString(handle) {
-		c.flashError(r, "Enter a title, and a handle of letters, digits, underscores or hyphens.")
-		return web.Redirect(c.CPPrefix + "/navigation")
+	if form.Error != "" {
+		return c.navigationPage(r, form)
 	}
+	title, handle := form.Title, form.Handle
 	menu := models.Tree{
 		Handle: handle, Type: models.Navigation, Site: c.DefaultSite,
 		Tree: db.NewJSON([]models.TreeNode{}), Settings: db.NewJSON(map[string]any{"title": title}),
 	}
 	if err := model.Create(r, &menu); err != nil {
-		return c.saveFailed(r, err, "/navigation", "A menu with the handle “"+handle+"” already exists.")
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
+		}
+		form.Error = "A menu with the handle “" + handle + "” already exists."
+		return c.navigationPage(r, form)
 	}
 	return web.Redirect(c.CPPrefix + "/navigation/" + handle)
 }

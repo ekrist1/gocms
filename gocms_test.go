@@ -612,7 +612,7 @@ func TestDuplicateHandlesShowAMessage(t *testing.T) {
 	} {
 		cp.Post(path, form).AssertStatus(302)
 		again := cp.Post(path, form)
-		if path == "/cp/collections" || path == "/cp/globals" {
+		if path != "/cp/blueprints" {
 			// The dialog opens again with what was typed.
 			again.AssertStatus(422).AssertSee("already exists").AssertSee(form.Get("title"))
 			continue

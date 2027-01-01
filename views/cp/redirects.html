@@ -35,7 +35,7 @@
     {{else}}<tr><td class="empty-list" colspan="5">No redirects yet. Add one when a page moves, so that old links keep working.</td></tr>{{end}}
     </tbody>
   </table>
-  {{if .Redirects}}<p class="empty-list" x-cloak x-show="!Array.from($root.querySelectorAll('tr[data-search]')).some(el=>matches(el))">No redirects match your search.</p>{{end}}
+  {{if .Redirects}}<p class="empty-list" x-cloak x-show="nothing()">No redirects match your search.</p>{{end}}
 </div>
 {{if .Redirects}}<div class="list-caption"><span>{{len .Redirects}} {{if eq (len .Redirects) 1}}redirect{{else}}redirects{{end}}. If several match, the oldest is used.</span></div>{{end}}
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { JSDOM } from 'jsdom'
 import globals from './globals.ts'
-import { redirects } from './forms.ts'
+import { redirects, terms, users } from './forms.ts'
 import { slug } from './text.ts'
 
 const bundle = fs.readFileSync(
@@ -219,6 +219,17 @@ test('global values are checked before they are saved', () => {
   assert.deepEqual(JSON.parse(form.serialize()), { name: 'Site' })
   form.rows[0].value = '{'
   assert.throws(() => form.serialize(), /JSON/)
+})
+
+test('dialogs start empty and keep what a row holds', () => {
+  const blank = { id: '', title: '', slug: '', description: '' }
+  assert.deepEqual(terms().read(), blank)
+  assert.deepEqual(terms().read('{"id":"1","title":"Go"}'), { ...blank, id: '1', title: 'Go' })
+  assert.deepEqual(users().read('{"id":"2","roles":null}').roles, [])
+  const list = terms()
+  list.q = ' GO '
+  assert.equal(list.matches({ dataset: { search: 'golang' } }), true)
+  assert.equal(list.matches({ dataset: { search: 'rust' } }), false)
 })
 
 test('a redirect keeps its settings in the dialog', () => {

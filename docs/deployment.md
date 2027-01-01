@@ -83,8 +83,8 @@ Without a token, the API no longer returns entries that their collection hides a
 - Group, Grid and Replicator fields now have forms instead of JSON, and `checkboxes` fields have real checkboxes. If you copied `entry_form.html`, start again from the new version.
 - Validation rules and the checks of custom field types now apply inside these fields and in rich text sets, also through the API. An entry that was accepted before can be refused until its nested values are corrected, including one with a required field in an empty group.
 
-### Collections, Globals, Redirects and SEO screens
+### Full-width lists in the control panel
 
-- If you copied `collections.html`, `globals.html`, `redirects.html` or `seo.html`, start again from the new versions. Each global set now has its own page, `global_edit.html`.
+- If you copied `collections.html`, `globals.html`, `redirects.html`, `seo.html`, `taxonomies.html`, `terms.html`, `navigation.html` or `users.html`, start again from the new versions. Each global set now has its own page, `global_edit.html`.
 - Saving a global set returns to that set's page instead of the list.
 - The redirect form now refuses rules that can't work, such as an invalid pattern or a missing destination. Existing rules keep working as they did, and the API accepts what it did before.

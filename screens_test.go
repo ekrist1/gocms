@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"github.com/ekrist1/gocms/commands"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -69,4 +70,54 @@ func TestGlobalSetPage(t *testing.T) {
 	cp.Get("/cp/globals").AssertOK().AssertSee("phone")
 	cp.Get("/cp/globals/missing").AssertStatus(404)
 	cp.Post("/cp/globals/missing", url.Values{"data_json": {`{}`}}).AssertStatus(404)
+}
+
+func TestTermFormIsChecked(t *testing.T) {
+	client := newTestApp(t, nil)
+	admin, _ := seedAdminAndToken(t, client)
+	cp := client.ActingAs(&admin).WithoutRedirects()
+	cp.Post("/cp/taxonomies", url.Values{"title": {"Topics"}}).AssertStatus(302)
+	cp.Post("/cp/taxonomies/topics/terms", url.Values{"title": {"Go"}}).AssertStatus(302)
+	cp.Post("/cp/taxonomies/topics/terms", url.Values{"title": {"Golang"}, "slug": {"go"}, "description": {"Typed text"}}).
+		AssertStatus(422).AssertSee("already exists").AssertSee("Typed text")
+	cp.Post("/cp/taxonomies/topics/terms", url.Values{"title": {"!"}}).AssertStatus(422)
+	if n, _ := model.Query[models.Term]().Count(client.Context()); n != 1 {
+		t.Fatalf("%d terms were stored", n)
+	}
+}
+
+func TestUserFormNeverShowsThePassword(t *testing.T) {
+	client := newTestApp(t, nil)
+	admin, _ := seedAdminAndToken(t, client)
+	cp := client.ActingAs(&admin).WithoutRedirects()
+	cp.Post("/cp/users", url.Values{"name": {"Typed Name"}, "email": {admin.Email}, "password": {"secret-password"}}).
+		AssertStatus(422).AssertSee("already exists").AssertSee("Typed Name").AssertDontSee("secret-password")
+	cp.Post("/cp/users", url.Values{"name": {"Short"}, "email": {"short@example.com"}, "password": {"short-1"}}).
+		AssertStatus(422).AssertSee("at least 8 characters").AssertDontSee("short-1")
+	// Nobody can lock themselves out.
+	cp.Post("/cp/users/"+admin.ID, url.Values{"name": {"Admin"}}).AssertStatus(422).AssertSee("your own administrator access")
+}
+
+func TestButtonsFollowPermissions(t *testing.T) {
+	client := newTestApp(t, nil)
+	admin, _ := seedAdminAndToken(t, client)
+	viewer := userWith(t, client, "viewer", "access cp", "view users")
+	ctx := client.Context()
+	if err := commands.SeedDemoData(ctx, "default", "public"); err != nil {
+		t.Fatal(err)
+	}
+	for path, buttons := range map[string][]string{
+		"/cp/collections":     {"Create collection", "Configure Blog", "Create an entry in Blog"},
+		"/cp/globals":         {"Create global set"},
+		"/cp/globals/site":    {"Save changes", "Add value"},
+		"/cp/taxonomies":      {"Create taxonomy"},
+		"/cp/taxonomies/tags": {"Create term", "Edit term", "Delete term"},
+		"/cp/navigation":      {"Create menu"},
+		"/cp/users":           {"Create user", "Edit user"},
+	} {
+		for _, button := range buttons {
+			client.ActingAs(&admin).Get(path).AssertOK().AssertSee(button)
+			client.ActingAs(&viewer).Get(path).AssertOK().AssertDontSee(button)
+		}
+	}
 }

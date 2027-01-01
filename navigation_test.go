@@ -76,8 +76,8 @@ func TestNavigationInControlPanel(t *testing.T) {
 	admin, _ := seedAdminAndToken(t, client)
 	cp := client.ActingAs(&admin).WithoutRedirects()
 	cp.Post("/cp/navigation", map[string][]string{"title": {"Main menu"}, "handle": {"main"}}).AssertStatus(302)
-	cp.Post("/cp/navigation", map[string][]string{"title": {"Again"}, "handle": {"main"}}).AssertStatus(302)
-	cp.Get("/cp/navigation").AssertOK().AssertSee("already exists").AssertSee("Main menu")
+	cp.Post("/cp/navigation", map[string][]string{"title": {"Again"}, "handle": {"main"}}).AssertStatus(422).AssertSee("already exists").AssertSee("Again")
+	cp.Get("/cp/navigation").AssertOK().AssertSee("Main menu")
 	save := func(items []models.TreeNode) *webtest.Response {
 		return cp.PostJSON("/cp/navigation/main", map[string]any{"items": items})
 	}

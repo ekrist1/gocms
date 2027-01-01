@@ -22,8 +22,8 @@ const notYourAccess = "You can't give or change access that you don't have yours
 
 type UserRow struct {
 	models.User
-	RolesJSON string
-	Editable  bool
+	Editable bool
+	Form     UserForm
 }
 
 type UsersPage struct {
@@ -32,14 +32,32 @@ type UsersPage struct {
 	Roles         []models.Role
 	RoleTitles    map[string]string
 	NewPlainToken string
+	Form          UserForm
+	FormError     string
 }
 
+// UserForm is what the user dialog holds. The password is never sent back.
+type UserForm struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Email string   `json:"email"`
+	Super bool     `json:"super"`
+	Roles []string `json:"roles"`
+}
+
+// JSON returns the form for the dialog's script.
+func (f UserForm) JSON() (string, error) { return formJSON(f) }
+
 func (c *Controller) UsersIndex(r *web.Request) *web.Response {
+	return c.usersPage(r, UserForm{}, "")
+}
+
+func (c *Controller) usersPage(r *web.Request, form UserForm, problem string) *web.Response {
 	users, err := model.Query[models.User]().OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	page := UsersPage{LayoutData: c.layout(r, "Users & tokens"), RoleTitles: map[string]string{}}
+	page := UsersPage{LayoutData: c.layout(r, "Users & tokens"), RoleTitles: map[string]string{}, Form: form, FormError: problem}
 	if page.Roles, err = model.Query[models.Role]().OrderBy("title").Get(r); err != nil {
 		return web.Fail(err)
 	}
@@ -47,11 +65,7 @@ func (c *Controller) UsersIndex(r *web.Request) *web.Response {
 		page.RoleTitles[role.Handle] = role.Title
 	}
 	for _, user := range users {
-		roles, err := json.Marshal(slices.Concat([]string{}, user.Roles.V))
-		if err != nil {
-			return web.Fail(err)
-		}
-		row := UserRow{User: user, RolesJSON: string(roles)}
+		row := UserRow{User: user, Form: UserForm{ID: user.ID, Name: user.Name, Email: user.Email, Super: user.Super, Roles: user.Roles.V}}
 		if page.Can("edit users") {
 			if row.Editable, err = page.User.MayManage(r, user); err != nil {
 				return web.Fail(err)
@@ -60,25 +74,26 @@ func (c *Controller) UsersIndex(r *web.Request) *web.Response {
 		page.Users = append(page.Users, row)
 	}
 	page.NewPlainToken, _ = r.Session().Value[string]("cms_new_token")
-	return web.View("cms::cp.users", page)
+	return formPage("cms::cp.users", page, problem)
 }
 
-type userForm struct {
-	Name     string   `json:"name"`
-	Email    string   `json:"email"`
-	Password string   `json:"password"`
-	Super    bool     `json:"super"`
-	Roles    []string `json:"roles"`
+type userInput struct {
+	UserForm
+	Password string `json:"password"`
 }
 
 func (c *Controller) UserStore(r *web.Request) *web.Response {
-	var form userForm
+	var form userInput
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	if strings.TrimSpace(form.Email) == "" || len(form.Password) < 8 {
-		c.flashError(r, "Email and password (min 8 chars) are required.")
-		return web.Redirect(c.CPPrefix + "/users")
+	form.ID = ""
+	refused := func(problem string) *web.Response { return c.usersPage(r, form.UserForm, problem) }
+	if strings.TrimSpace(form.Email) == "" {
+		return refused("Enter an email address.")
+	}
+	if len(form.Password) < 8 {
+		return refused("Enter a password of at least 8 characters.")
 	}
 	u := models.User{
 		Name:        strings.TrimSpace(form.Name),
@@ -92,15 +107,17 @@ func (c *Controller) UserStore(r *web.Request) *web.Response {
 	if ok, err := auth.User[models.User](r).MayManage(r, u); err != nil {
 		return web.Fail(err)
 	} else if !ok {
-		c.flashError(r, notYourAccess)
-		return web.Redirect(c.CPPrefix + "/users")
+		return refused(notYourAccess)
 	}
 	var err error
 	if u.Password, err = hash.Make(r, form.Password); err != nil {
 		return web.Fail(err)
 	}
 	if err := model.Create(r, &u); err != nil {
-		return c.saveFailed(r, err, "/users", "A user with that email address already exists.")
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
+		}
+		return refused("A user with that email address already exists.")
 	}
 	c.flash(r, "User \""+u.Name+"\" created.")
 	return web.Redirect(c.CPPrefix + "/users")
@@ -112,7 +129,7 @@ func (c *Controller) UserUpdate(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	var form userForm
+	var form userInput
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
@@ -128,17 +145,21 @@ func (c *Controller) UserUpdate(r *web.Request) *web.Response {
 	})
 	after.Roles = db.NewJSON(slices.Concat([]string{}, kept, form.Roles))
 	editor := auth.User[models.User](r)
-	for _, state := range []models.User{user, after} {
-		if ok, err := editor.MayManage(r, state); err != nil {
-			return web.Fail(err)
-		} else if !ok {
-			c.flashError(r, notYourAccess)
-			return web.Redirect(c.CPPrefix + "/users")
-		}
+	if ok, err := editor.MayManage(r, user); err != nil {
+		return web.Fail(err)
+	} else if !ok {
+		c.flashError(r, notYourAccess)
+		return web.Redirect(c.CPPrefix + "/users")
+	}
+	form.ID, form.Email = user.ID, user.Email
+	if ok, err := editor.MayManage(r, after); err != nil {
+		return web.Fail(err)
+	} else if !ok {
+		return c.usersPage(r, form.UserForm, notYourAccess)
 	}
 	if editor.ID == user.ID && user.Super && !after.Super {
-		c.flashError(r, "You can't remove your own administrator access. Ask another administrator.")
-		return web.Redirect(c.CPPrefix + "/users")
+		form.Super = true
+		return c.usersPage(r, form.UserForm, "You can't remove your own administrator access. Ask another administrator.")
 	}
 	values := db.Values{"super": after.Super, "roles": after.Roles}
 	if name := strings.TrimSpace(form.Name); name != "" {

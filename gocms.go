@@ -199,6 +199,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		&commands.MakeUser{},
 		&commands.ImportStatamic{DefaultSite: cfg.DefaultSite},
 		&commands.SyncAssets{},
+		&commands.MakeImages{Frontend: frontCtrl},
 		&commands.SeedDemo{DefaultSite: cfg.DefaultSite, DefaultDisk: cfg.AssetDisk},
 	)
 

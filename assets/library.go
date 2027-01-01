@@ -406,7 +406,11 @@ func DeleteFolder(ctx context.Context, c *models.AssetContainer, folder string) 
 
 // DeleteContainer forgets a container and its metadata. The files stay on the disk.
 func DeleteContainer(ctx context.Context, c *models.AssetContainer) error {
-	return db.Transaction(ctx, func(tx context.Context) error {
+	ids, err := model.Query[models.AssetMeta]().WhereEq("container", c.Handle).Pluck[int64](ctx, "id")
+	if err != nil {
+		return err
+	}
+	err = db.Transaction(ctx, func(tx context.Context) error {
 		if _, err := model.Query[models.AssetMeta]().WhereEq("container", c.Handle).Delete(tx); err != nil {
 			return err
 		}
@@ -415,4 +419,8 @@ func DeleteContainer(ctx context.Context, c *models.AssetContainer) error {
 		}
 		return model.Delete(tx, c)
 	})
+	if err == nil {
+		clearImages(ctx, DiskFor(ctx, c), ids...)
+	}
+	return err
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 
 	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/importer"
 	"github.com/ekrist1/gocms/models"
 )
@@ -126,6 +128,47 @@ func (cmd *SyncAssets) Run(ctx context.Context, c *console.Console) error {
 		c.Infof("Synced %d assets in container %q (%s)", n, containers[i].Handle, containers[i].Disk)
 	}
 	c.Successf("Asset sync complete (%d total assets).", total)
+	return nil
+}
+
+// MakeImages makes the smaller versions of images before visitors ask for them.
+type MakeImages struct {
+	Frontend  *frontend.Controller
+	container string
+}
+
+func (*MakeImages) Name() string { return "cms:make-images" }
+func (*MakeImages) Description() string {
+	return "Make images in every size that is missing, and delete those no longer used"
+}
+
+func (cmd *MakeImages) Flags(flags *flag.FlagSet) {
+	flags.StringVar(&cmd.container, "container", "", "Asset container handle (all containers if empty)")
+}
+
+func (cmd *MakeImages) Run(ctx context.Context, c *console.Console) error {
+	q := model.Query[models.AssetContainer]()
+	if cmd.container != "" {
+		q = q.WhereEq("handle", cmd.container)
+	}
+	containers, err := q.Get(ctx)
+	if err != nil {
+		return err
+	}
+	if cmd.container != "" && len(containers) == 0 {
+		return fmt.Errorf("there is no asset container %q", cmd.container)
+	}
+	done, err := cmd.Frontend.MakeImages(ctx, containers, func(ref string, err error) {
+		c.Warnf("%s: %v", ref, err)
+	})
+	if err != nil {
+		return err
+	}
+	c.Successf("Made %d images and deleted %d that were no longer used. %d were there already.", done.Made, done.Removed, done.Kept)
+	if done.Failed > 0 {
+		// Not an error, so that it can run as part of a deployment.
+		c.Warnf("%d couldn't be resized. Pages show the originals.", done.Failed)
+	}
 	return nil
 }
 

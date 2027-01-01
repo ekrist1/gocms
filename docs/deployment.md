@@ -109,6 +109,6 @@ Run the migrations: shared sets have a table of their own, `shared_sets`.
 ### Image sizes
 
 - Templates and rich text can now show images in [smaller sizes](assets.md#image-sizes). Your pages don't change until you add presets and use them.
-- The control panel makes smaller versions of images itself. The first visit to a folder with many large photos takes longer, while they are made.
+- The control panel makes smaller versions of images itself. The first visit to a folder with many large photos takes longer, while they are made. Run `go run . cms:make-images` after upgrading to [make them in advance](assets.md#make-them-in-advance).
 - GoCMS keeps the images it makes in a folder named `.gocms` at the top of each disk. Files of your own in a folder with that name are no longer synced.
 - The stored width and height of a photo are now those it's shown with. Photos that were uploaded before are corrected the first time they're resized.

@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -65,6 +65,7 @@ func TestImages(t *testing.T) {
 		"svg":     `{{with cmsAssetMeta "assets::logo.svg"}}{{.Picture "card"}} {{.ImageURL "card"}}{{end}}`,
 		"text":    `[{{(cmsAssetMeta "assets::notes.txt").Picture "card"}}]`,
 		"private": `{{(cmsAssetMeta "secret::a.jpg").ImageURL "card"}}`,
+		"broken":  `{{(cmsAssetMeta "assets::broken.jpg").ImageURL "card"}}`,
 		"typo":    `{{(cmsAssetMeta "assets::a b.jpg").Picture "crad"}}`,
 		"odd":     `{{(cmsAssetMeta "assets::a b.jpg").Picture "card" "class"}}`,
 	}
@@ -154,8 +155,12 @@ func TestImages(t *testing.T) {
 	client.Get("/t/typo").AssertStatus(500)
 	client.Get("/t/odd").AssertStatus(500)
 
-	// Only what the presets offer can be made.
-	for _, bad := range []string{strings.Replace(link, "/card/0/", "/card/401/", 1), strings.Replace(link, "/card/", "/other/", 1), "/cms-images/x/999/card/0/a.webp", "/cms-images/x/y/card/0/a.webp"} {
+	// Only what the presets offer can be made, and only at addresses that were shown.
+	guess := regexp.MustCompile(`[0-9a-f]{64}`).ReplaceAllString(link, strings.Repeat("0", 64))
+	if guess == link {
+		t.Fatal("no signature in " + link)
+	}
+	for _, bad := range []string{strings.Replace(link, "/card/0/", "/card/401/", 1), strings.Replace(link, "/card/", "/other/", 1), "/cms-images/x/999/card/0/a.webp", guess, "/cms-images/x/y/card/0/a.webp"} {
 		client.Get(bad).AssertStatus(404)
 	}
 
@@ -194,9 +199,7 @@ func TestImages(t *testing.T) {
 	// Without a smaller version, the page still has an image.
 	fail = errors.New("broken")
 	upload(&public, "broken.jpg", photo(10, 10))
-	row, _ = model.Query[models.AssetMeta]().WhereEq("path", "broken.jpg").First(ctx)
-	res = client.Get(strings.Replace(link, regexp.MustCompile(`/\d+/card`).FindString(link), "/"+strconv.FormatInt(row.ID, 10)+"/card", 1)).AssertStatus(302)
-	res = client.Get(res.Header.Get("Location")).AssertStatus(302)
+	res = client.Get(address("broken")).AssertStatus(302)
 	if to := res.Header.Get("Location"); !strings.Contains(to, "broken.jpg") || strings.Contains(to, "cms-images") {
 		t.Errorf("leads to %s", to)
 	}
@@ -215,9 +218,6 @@ func TestImages(t *testing.T) {
 	}
 	if _, err := assets.Upload(ctx, &public, ".gocms/images", "x.jpg", bytes.NewReader(nil), "", nil); err == nil {
 		t.Error("uploaded to the internal folder")
-	}
-	if err := model.Delete(ctx, &row); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -301,5 +301,129 @@ func TestRichTextAndPanelShowSmallerImages(t *testing.T) {
 				t.Errorf("%s is %dx%d, %v", address, m.Width, m.Height, err)
 			}
 		}
+	}
+}
+
+func TestMadeImagesAreCleanedUp(t *testing.T) {
+	client := richTextApp(t, func(cfg *gocms.Config) {
+		cfg.Images = images.Presets{"card": {Width: 100, Height: 100, Fit: images.Crop}, "wide": {Width: 400}}
+	})
+	ctx := client.Context()
+	public, err := model.Query[models.AssetContainer]().First(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk := storage.From(ctx).Disk("public")
+	made := func(id int64) map[string]bool {
+		t.Helper()
+		files := map[string]bool{}
+		for file, err := range disk.AllFiles(ctx, assets.MadeFrom(id)) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[file] = true
+		}
+		return files
+	}
+	find := func(path string) models.AssetMeta {
+		t.Helper()
+		row, err := model.Query[models.AssetMeta]().WhereEq("path", path).First(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row
+	}
+	upload := func(c *models.AssetContainer, name string, data []byte) models.AssetMeta {
+		t.Helper()
+		if _, err := assets.Upload(ctx, c, "", name, bytes.NewReader(data), "", nil); err != nil {
+			t.Fatal(err)
+		}
+		return find(name)
+	}
+	run := func(want string) {
+		t.Helper()
+		client.Command("cms:make-images").AssertSuccessful().AssertErrorOutputContains(want)
+	}
+
+	// Two for the panel, and each preset in its own size and other widths.
+	photoRow := find("a.jpg")
+	presets := images.Presets{"card": {Width: 100, Height: 100, Fit: images.Crop}, "wide": {Width: 400}}
+	each := 2
+	for _, p := range presets {
+		each += 1 + len(p.Widths(1000, 500))
+	}
+	// A size that an import didn't store is found on the way.
+	if err := model.Update(ctx, &photoRow, db.Values{"width": nil, "height": nil}); err != nil {
+		t.Fatal(err)
+	}
+	run(fmt.Sprintf("Made %d images and deleted 0", each))
+	if n := len(made(photoRow.ID)); n != each {
+		t.Errorf("%d files, want %d", n, each)
+	}
+	run(fmt.Sprintf("Made 0 images and deleted 0 that were no longer used. %d were there", each))
+
+	// Moving keeps them, and a new focal point replaces only those that are cropped.
+	before := made(photoRow.ID)
+	photoRow = find("a.jpg")
+	if err := assets.Rename(ctx, &public, &photoRow, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	run("Made 0 images and deleted 0")
+	photoRow = find("renamed.jpg")
+	if err := model.Update(ctx, &photoRow, db.Values{"data": db.NewJSON(map[string]any{"focus": "10-10"})}); err != nil {
+		t.Fatal(err)
+	}
+	cropped := 2 + len(presets["card"].Widths(1000, 500))
+	run(fmt.Sprintf("Made %d images and deleted %d", cropped, cropped))
+
+	// Images of another container, and of assets that are gone.
+	other := models.AssetContainer{Handle: "other", Title: "Other", Disk: "public", Settings: db.NewJSON(models.AssetContainerSettings{Root: "other"})}
+	if err := model.Create(ctx, &other); err != nil {
+		t.Fatal(err)
+	}
+	otherRow := upload(&other, "b.jpg", photo(50, 50))
+	client.Command("cms:make-images --container=other").AssertSuccessful().AssertErrorOutputContains("Made 4 images and deleted 0")
+	if err := disk.Put(ctx, assets.MadeFrom(99999)+"/x", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	client.Command("cms:make-images --container=other").AssertSuccessful().AssertErrorOutputContains("deleted 1")
+	if len(made(photoRow.ID)) != len(before) {
+		t.Error("another container's images were deleted")
+	}
+	client.Command("cms:make-images --container=nope").AssertFailed()
+
+	// A broken file is a warning, and the rest are made.
+	broken := photo(300, 300)
+	brokenRow := upload(&public, "0-broken.jpg", broken[:len(broken)/3])
+	run("couldn't be resized")
+	if len(made(brokenRow.ID)) != 0 {
+		t.Error("something was made from a broken file")
+	}
+
+	// Replacing and deleting take them away.
+	upload(&public, "renamed.jpg", photo(600, 600))
+	if n := len(made(photoRow.ID)); n != 0 {
+		t.Errorf("%d images of a replaced file are left", n)
+	}
+	run("Made")
+	if len(made(photoRow.ID)) == 0 {
+		t.Error("none were made of the new file")
+	}
+	if err := assets.Delete(ctx, &public, "renamed.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	if len(made(photoRow.ID)) != 0 {
+		t.Error("images of a deleted file are left")
+	}
+	second := upload(&other, "c.jpg", photo(50, 50))
+	run("Made 4 images")
+	if err := assets.DeleteContainer(ctx, &other); err != nil {
+		t.Fatal(err)
+	}
+	if len(made(otherRow.ID))+len(made(second.ID)) != 0 {
+		t.Error("images of a removed container are left")
+	}
+	if ok, err := disk.Exists(ctx, "other/b.jpg"); err != nil || !ok {
+		t.Errorf("the container's own files are gone, %v", err)
 	}
 }

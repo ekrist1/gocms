@@ -101,12 +101,23 @@ Choose one without cropping that is as wide as your text, such as `"content": {W
 
 - **JPEG, PNG and WebP** become WebP. SVG, GIF and animated WebP files are used as they are. Images are never enlarged.
 - **Photos** are turned the right way up and keep their colours. Hidden details, such as where a photo was taken, are left out. The original file still has them.
-- **Each size is made the first time someone asks for it**, and kept in the `.gocms` folder on the container's disk. Changing the image, its focal point or the preset gives it a new address.
-- **Images in private containers** get addresses that stop working after one to two hours.
+- **Each size is made the first time someone asks for it**, and kept in the `.gocms` folder on the container's disk. Changing the image, the preset, or the focal point of a cropped image gives it a new address.
+- **Addresses can't be guessed.** Only those that your pages or the control panel have shown will work.
+- **Images in private containers** get addresses that stop working after one to two hours. This needs a private local or Laravel Cloud disk. GoCMS can't tell whether an S3 bucket is private, so there the addresses keep working. Don't show images from a private S3 bucket on a public page.
 - **Images over 50 megapixels or 100 MB** aren't resized. The page shows the original, and the error is reported. Two images are resized at a time, and each can take about 300 MB of memory if the photo is very large.
 - **The control panel** uses smaller versions of its own in the asset library, fields and editor, also if you have no presets.
 
-Deleting an asset doesn't yet delete the sizes made from it. They stay in `.gocms/images` on the disk, which you can empty at any time.
+### Make them in advance
+
+To spare the first visitor the wait, for example after an import or when you add a preset, run:
+
+```shell
+go run . cms:make-images
+```
+
+It makes every size that is missing, one at a time, and deletes those that are no longer used, such as from an old preset or focal point. Add `--container=images` for one container. An image that can't be resized gives a warning. With many large photos it can take a while, so run it in the background.
+
+Deleting or replacing an asset deletes its sizes too. Moving or renaming keeps them. You can also empty `.gocms/images` on the disk at any time, and the sizes are made again when they're needed.
 
 To make images in another way, such as with libvips, set `cfg.ImageDriver` to your own `images.Driver`.
 

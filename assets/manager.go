@@ -154,13 +154,14 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 	}
 
 	var record models.AssetMeta
+	replaced := false
 	err = db.Transaction(ctx, func(tx context.Context) error {
 		existing, err := model.Query[models.AssetMeta]().
 			WhereEq("container", container.Handle).
 			WhereEq("path", assetPath).
 			First(tx)
 
-		replaced := err == nil
+		replaced = err == nil
 		if replaced {
 			if existing.Data.V != nil {
 				for k, v := range existing.Data.V {
@@ -210,6 +211,10 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 		return nil, err
 	}
 
+	if replaced {
+		clearImages(ctx, disk, record.ID)
+	}
+
 	return &AssetView{
 		AssetMeta: record,
 		URL:       URLFor(ctx, container, record.Path),
@@ -223,7 +228,8 @@ func Delete(ctx context.Context, container *models.AssetContainer, assetPath str
 	if err := disk.Delete(ctx, ObjectKey(container, cleanPath)); err != nil {
 		return err
 	}
-	return db.Transaction(ctx, func(tx context.Context) error {
+	var ids []int64
+	err := db.Transaction(ctx, func(tx context.Context) error {
 		items, err := model.Query[models.AssetMeta]().WhereEq("container", container.Handle).WhereEq("path", cleanPath).Get(tx)
 		if err != nil {
 			return err
@@ -235,9 +241,14 @@ func Delete(ctx context.Context, container *models.AssetContainer, assetPath str
 			if err := event.Dispatch(tx, models.AssetDeleted{Asset: items[i]}); err != nil {
 				return err
 			}
+			ids = append(ids, items[i].ID)
 		}
 		return nil
 	})
+	if err == nil {
+		clearImages(ctx, disk, ids...)
+	}
+	return err
 }
 
 // SyncContainer scans every file on the container's storage disk (S3 / Laravel Cloud / local)

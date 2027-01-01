@@ -81,6 +81,9 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 			fn(&cfg)
 		}
 	}
+	if err := cfg.Images.Check(); err != nil {
+		return err
+	}
 	c.cfg = cfg
 
 	app.Services(c)
@@ -106,6 +109,8 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		UISDKStyleURL:  cfg.UISDKStyleURL,
 		SetRenderers:   c.setRenderers,
 		Layout:         cfg.Layout,
+		Images:         cfg.Images,
+		ImageDriver:    cfg.ImageDriver,
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
@@ -152,6 +157,11 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 			}
 			m.Web.Append(middleware.Redirects{SkipPrefixes: skip})
 		}
+	})
+
+	// Without sessions and cookies, so that a CDN can keep the images.
+	app.Bare(func(route *routing.Router, _ *config.Config) {
+		route.Get(frontend.ImagePath+"/{signature}/{asset}/{preset}/{width}/{name}", frontCtrl.Image).Name("cms.image")
 	})
 
 	app.Web(func(route *routing.Router, _ *config.Config) {

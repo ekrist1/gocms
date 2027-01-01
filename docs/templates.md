@@ -97,7 +97,7 @@ Term pages have `.Term`, `.Taxonomy`, `.Entries`, `.Fields`, `.Title` and `.Site
 | Field type | In `.Fields` |
 | --- | --- |
 | `bard`, `markdown` | HTML. HTML written inside Markdown is left out |
-| `assets` | Assets with `.URL`, `.Alt`, `.Title`, `.Width`, `.Height` and `.FocusCSS` |
+| `assets` | Assets with `.URL`, `.Alt`, `.Title`, `.Width`, `.Height` and `.FocusCSS`, and [`.Picture` and `.ImageURL`](assets.md#image-sizes) |
 | `entries` | Entries, with their own `.Fields`. Those that visitors can't see are left out |
 | `terms` | Terms, with `.Title`, `.URI` and `.Fields` |
 | `date` | A date, for `{{date "2 January 2006" .Fields.day}}` |
@@ -204,7 +204,7 @@ These work in every view of your application.
 | `cmsExcerpt 30 .Data.content` | The first 30 words as plain text, from text, HTML or rich text |
 | `cmsReadingTime .Data.content` | Minutes to read, at 200 words a minute |
 | `cmsAsset .Data.photo` | The URL of an asset, or of the first in a list |
-| `cmsAssetMeta .Data.photo` | The asset, with `.Alt`, `.Title`, `.Width`, `.Height` and `.FocusCSS`, or nothing |
+| `cmsAssetMeta .Data.photo` | The asset, as in `.Fields`, or nothing |
 | `cmsAssetURL "images" "team/anna.jpg"` | The URL of a file in a container |
 | `cmsField .Data "intro"` | One value, by a handle held in a variable |
 

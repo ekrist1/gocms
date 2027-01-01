@@ -1,0 +1,275 @@
+package frontend
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"html"
+	"html/template"
+	"io/fs"
+	"maps"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/storage"
+	"go.laravel.com/web"
+
+	"github.com/ekrist1/gocms/assets"
+	"github.com/ekrist1/gocms/images"
+	"github.com/ekrist1/gocms/models"
+)
+
+// ImagePath is where resized images are served.
+const ImagePath = "/cms-images"
+
+// Larger files are served as they are.
+const maxImageFile = 100 << 20
+
+// Resizing takes memory and processor time, so visitors take turns.
+var resizing = make(chan struct{}, 2)
+
+// canResize leaves out SVG, which has no size, and GIF, which may be animated.
+func canResize(a *models.AssetMeta) bool {
+	return a.ID > 0 && (a.MimeType == "image/jpeg" || a.MimeType == "image/png" || a.MimeType == "image/webp")
+}
+
+func sign(ctx context.Context, parts ...any) string {
+	mac := hmac.New(sha256.New, []byte(config.From(ctx).App.Key))
+	fmt.Fprintf(mac, "%q", parts)
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// imageKey names one version of an image. It changes with everything that the
+// result depends on, so browsers can keep what they have.
+func (c *Controller) imageKey(ctx context.Context, a *models.AssetMeta, p images.Preset, width int) string {
+	var modified int64
+	if a.LastModified != nil {
+		modified = a.LastModified.Unix()
+	}
+	return sign(ctx, "image", a.ID, a.Path, a.Size, modified, a.FocusCSS(), p.Width, p.Height, p.Fit, p.Quality, width, c.ImageDriver.Type())
+}
+
+// imageURL is the address of an image. Those in private containers work for one
+// to two hours, like the addresses of the files themselves.
+func (c *Controller) imageURL(ctx context.Context, a *models.AssetMeta, public bool, preset string, width int) string {
+	signature, query := c.imageKey(ctx, a, c.Images[preset], width), ""
+	if !public {
+		// On the hour, so that pages give the same address for a while.
+		expires := strconv.FormatInt(time.Now().Truncate(time.Hour).Add(2*time.Hour).Unix(), 10)
+		signature, query = sign(ctx, "private", signature, expires), "?expires="+expires
+	}
+	_, kind, _ := strings.Cut(c.ImageDriver.Type(), "/")
+	return fmt.Sprintf("%s/%s/%d/%s/%d/%s.%s%s", ImagePath, signature, a.ID, preset, width, url.PathEscape(a.Filename), kind, query)
+}
+
+// Image serves an image in one of the presets, and makes it the first time.
+func (c *Controller) Image(r *web.Request) *web.Response {
+	notFound := web.Abort(http.StatusNotFound)
+	id, err := strconv.ParseInt(r.PathValue("asset"), 10, 64)
+	width, widthErr := strconv.Atoi(r.PathValue("width"))
+	name := r.PathValue("preset")
+	preset, ok := c.Images[name]
+	if err != nil || widthErr != nil || !ok || !preset.Allows(width) {
+		return notFound
+	}
+	asset, err := model.Find[models.AssetMeta](r, id)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !canResize(&asset) {
+		return notFound
+	}
+	container, err := model.Query[models.AssetContainer]().WhereEq("handle", asset.Container).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	key, signature := c.imageKey(r, &asset, preset, width), r.PathValue("signature")
+	caching := "public, max-age=31536000, immutable"
+	if assets.IsPublic(r, &container, asset.Path) {
+		if signature != key {
+			// The image has changed since the page was made.
+			return web.Redirect(c.imageURL(r, &asset, true, name, width)).WithHeader("Cache-Control", "no-store")
+		}
+	} else {
+		expires := r.URL.Query().Get("expires")
+		until, _ := strconv.ParseInt(expires, 10, 64)
+		left := until - time.Now().Unix()
+		if left <= 0 || !hmac.Equal([]byte(signature), []byte(sign(r, "private", key, expires))) {
+			return notFound
+		}
+		caching = fmt.Sprintf("private, max-age=%d", left)
+	}
+
+	disk := assets.DiskFor(r, &container)
+	stored := fmt.Sprintf("%s/images/%d/%s", assets.InternalFolder, asset.ID, key)
+	data, err := disk.Get(r, stored)
+	if errors.Is(err, fs.ErrNotExist) {
+		data, err = c.makeImage(r, disk, stored, &container, &asset, images.Job{Preset: preset, Width: width})
+		if errors.Is(err, fs.ErrNotExist) {
+			return notFound
+		}
+		if r.Context().Err() != nil {
+			return web.Fail(err)
+		}
+		if err != nil {
+			if !errors.Is(err, images.ErrUnsupported) {
+				laravel.Report(r, fmt.Errorf("resize %s::%s: %w", asset.Container, asset.Path, err))
+			}
+			// The page is better off with the original than without an image.
+			return web.Redirect(assets.URLFor(r, &container, asset.Path)).WithHeader("Cache-Control", "private, max-age=300")
+		}
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.Text(string(data)).
+		WithHeader("Content-Type", c.ImageDriver.Type()).
+		WithHeader("X-Content-Type-Options", "nosniff").
+		WithHeader("Cache-Control", caching)
+}
+
+func (c *Controller) makeImage(r *web.Request, disk *storage.Disk, stored string, container *models.AssetContainer, asset *models.AssetMeta, job images.Job) ([]byte, error) {
+	select {
+	case resizing <- struct{}{}:
+		defer func() { <-resizing }()
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	}
+	// Someone else may have made it while this request waited.
+	if data, err := disk.Get(r, stored); err == nil {
+		return data, nil
+	}
+	source, err := disk.GetWithLimit(r, assets.ObjectKey(container, asset.Path), maxImageFile)
+	if err != nil {
+		return nil, err
+	}
+	job.FocusX, job.FocusY = asset.FocusPoint()
+	result, err := c.ImageDriver.Resize(source, job)
+	if err != nil {
+		return nil, err
+	}
+	if err := disk.Put(r, stored, result.Data); err != nil {
+		laravel.Report(r, err) // the visitor can still have it
+	}
+	// Files that were synced have no size yet, and older photos may have it sideways.
+	w, h := int64(result.SourceWidth), int64(result.SourceHeight)
+	if asset.Width == nil || asset.Height == nil || *asset.Width != w || *asset.Height != h {
+		if err := model.Update(r, asset, db.Values{"width": &w, "height": &h}); err != nil {
+			laravel.Report(r, err)
+		}
+	}
+	return result.Data, nil
+}
+
+func (a *Asset) preset(name string) (images.Preset, error) {
+	preset, ok := a.s.c.Images[name]
+	if !ok {
+		return preset, fmt.Errorf("there is no image preset %q; add it to Images in the GoCMS configuration", name)
+	}
+	return preset, nil
+}
+
+// ImageURL returns the address of the image in a preset. Files that can't be
+// resized, such as SVG and GIF, keep their own address.
+func (a *Asset) ImageURL(preset string) (string, error) {
+	if _, err := a.preset(preset); err != nil {
+		return "", err
+	}
+	if !canResize(&a.AssetMeta) {
+		return a.URL, nil
+	}
+	return a.s.c.imageURL(a.s.ctx, &a.AssetMeta, a.public, preset, 0), nil
+}
+
+var attributeName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// Picture returns an img element for the image in a preset, with other widths
+// for browsers to choose from. Attributes follow as names and values, and
+// replace its own. It is empty for files that aren't images.
+func (a *Asset) Picture(preset string, attributes ...string) (template.HTML, error) {
+	p, err := a.preset(preset)
+	if err != nil {
+		return "", err
+	}
+	if len(attributes)%2 != 0 {
+		return "", errors.New("Picture: each attribute needs a name and a value")
+	}
+	if !a.IsImage() {
+		return "", nil
+	}
+	own := map[string]string{"src": a.URL, "alt": a.Alt(), "loading": "lazy", "decoding": "async"}
+	for i := 0; i < len(attributes); i += 2 {
+		if !attributeName.MatchString(attributes[i]) {
+			return "", fmt.Errorf("Picture: %q is not an attribute name", attributes[i])
+		}
+		own[attributes[i]] = attributes[i+1]
+	}
+	set := func(name, value string) {
+		if _, ok := own[name]; !ok {
+			own[name] = value
+		}
+	}
+	known := a.Width != nil && a.Height != nil && *a.Width > 0 && *a.Height > 0
+	if canResize(&a.AssetMeta) {
+		address := func(width int) string { return a.s.c.imageURL(a.s.ctx, &a.AssetMeta, a.public, preset, width) }
+		if own["src"] == a.URL {
+			own["src"] = address(0)
+		}
+		if known {
+			w, h := p.Size(int(*a.Width), int(*a.Height), 0)
+			set("width", strconv.Itoa(w))
+			set("height", strconv.Itoa(h))
+			if widths := p.Widths(int(*a.Width), int(*a.Height)); len(widths) > 0 {
+				srcset := fmt.Sprintf("%s %dw", address(0), w)
+				for _, width := range widths {
+					srcset += fmt.Sprintf(", %s %dw", address(width), width)
+				}
+				set("srcset", srcset)
+				sizes := fmt.Sprintf("(max-width: %dpx) 100vw, %dpx", w, w)
+				if own["loading"] == "lazy" {
+					// Newer browsers then use the width that the image has on the page.
+					sizes = "auto, " + sizes
+				}
+				set("sizes", sizes)
+			}
+		}
+	} else if known {
+		set("width", strconv.FormatInt(*a.Width, 10))
+		set("height", strconv.FormatInt(*a.Height, 10))
+	}
+	return element("img", own), nil
+}
+
+func element(tag string, attributes map[string]string) template.HTML {
+	var out strings.Builder
+	out.WriteString("<" + tag)
+	// sizes and srcset come first, since browsers may start loading at src.
+	first := []string{"loading", "sizes", "srcset", "src", "alt", "width", "height"}
+	write := func(name string) {
+		if value, ok := attributes[name]; ok {
+			fmt.Fprintf(&out, ` %s="%s"`, name, html.EscapeString(value))
+			delete(attributes, name)
+		}
+	}
+	for _, name := range first {
+		write(name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(attributes)) {
+		write(name)
+	}
+	out.WriteString(">")
+	return template.HTML(out.String())
+}

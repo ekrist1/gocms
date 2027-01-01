@@ -52,6 +52,53 @@ The stored value depends on both settings:
 
 The last form has no container name. This matches Statamic.
 
+## Image sizes
+
+Name the sizes that your templates need when you install GoCMS:
+
+```go
+import "github.com/ekrist1/gocms/images"
+
+gocms.New(func(cfg *gocms.Config) {
+	cfg.Images = images.Presets{
+		"card": {Width: 600, Height: 400, Fit: images.Crop},
+		"hero": {Width: 1600},
+	}
+})
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `Width`, `Height` | In pixels, up to 5000. With one of them, the other follows the image's shape |
+| `Fit` | `images.Crop` fills both sides and cuts around the focal point. Without it, the whole image fits within them |
+| `Quality` | 1 to 100. The default is 78 |
+
+Then print an image in one of them:
+
+```html
+{{with .Fields.photo}}{{.Picture "card"}}{{end}}
+```
+
+`Picture` gives an `<img>` with the alternative text, its size, lazy loading, and several widths, so that a phone downloads a smaller file than a large screen. Add attributes as names and values. Load an image at the top of the page at once:
+
+```html
+{{with .Fields.photo}}{{.Picture "hero" "class" "rounded" "loading" "eager"}}{{end}}
+```
+
+Use `"sizes"` if the image is much narrower than the screen on phones, and `{{.ImageURL "card"}}` if you only need the address. A preset that doesn't exist is an error.
+
+What to expect:
+
+- **JPEG, PNG and WebP** become WebP. SVG, GIF and animated WebP files are used as they are. Images are never enlarged.
+- **Photos** are turned the right way up and keep their colours. Hidden details, such as where a photo was taken, are left out. The original file still has them.
+- **Each size is made the first time someone asks for it**, and kept in the `.gocms` folder on the container's disk. Changing the image, its focal point or the preset gives it a new address.
+- **Images in private containers** get addresses that stop working after one to two hours.
+- **Images over 50 megapixels or 100 MB** aren't resized. The page shows the original, and the error is reported. Two images are resized at a time, and each can take about 300 MB of memory if the photo is very large.
+
+Deleting an asset doesn't yet delete the sizes made from it. They stay in `.gocms/images`, which you can empty at any time.
+
+To make images in another way, such as with libvips, set `cfg.ImageDriver` to your own `images.Driver`.
+
 ## In templates
 
 ```html

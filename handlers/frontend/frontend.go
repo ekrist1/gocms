@@ -15,6 +15,7 @@ import (
 
 	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
+	"github.com/ekrist1/gocms/images"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/seo"
 )
@@ -29,6 +30,9 @@ type Controller struct {
 	SetRenderers   map[string]bard.SetRenderer
 	// Layout is used where neither the entry or term nor its collection or taxonomy chooses one.
 	Layout string
+	// Images are the sizes that templates can show images in, made by ImageDriver.
+	Images      images.Presets
+	ImageDriver images.Driver
 }
 
 // EntryPageData is passed to entry frontend views (`cms::frontend.entry` or app overrides).
@@ -273,16 +277,11 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 		"cmsAsset": func(ref any) string {
 			return assets.ResolveRef(ctx, firstRef(ref))
 		},
-		"cmsAssetMeta": func(ref any) *models.AssetMeta {
-			container, path, ok := assets.SplitRef(firstRef(ref))
-			if !ok {
-				return nil
+		"cmsAssetMeta": func(ref any) *Asset {
+			if a := s.asset(firstRef(ref)); a != nil && a.ID > 0 {
+				return a
 			}
-			meta, err := model.Query[models.AssetMeta]().WhereEq("container", container).WhereEq("path", path).First(ctx)
-			if err != nil {
-				return nil
-			}
-			return &meta
+			return nil
 		},
 		"cmsBard": func(val any) template.HTML {
 			return s.bard(val, nil)

@@ -105,3 +105,9 @@ Without a token, the API no longer returns entries that their collection hides a
 ### Shared sets
 
 Run the migrations: shared sets have a table of their own, `shared_sets`.
+
+### Image sizes
+
+- Templates can now show images in [smaller sizes](assets.md#image-sizes). Nothing changes until you add presets and use them.
+- GoCMS keeps the images it makes in a folder named `.gocms` at the top of each disk. Files of your own in a folder with that name are no longer synced.
+- The stored width and height of a photo are now those it's shown with. Photos that were uploaded before are corrected the first time they're resized.

@@ -1,1 +1,3 @@
 /storage/framework/sessions/
+/storage/database.sqlite*
+/storage/app/

@@ -84,12 +84,14 @@ Term pages have `.Term`, `.Taxonomy`, `.Entries`, `.Fields`, `.Title` and `.Site
 
 ## Field values
 
-`.Fields` prepares each value by its type in the blueprint. It works on the page's entry, on terms, and on every entry in a list:
+`.Fields` prepares each value by its type in the blueprint. It works on the page's entry, on terms, and on every entry in a list. For a global set with a blueprint, use `cmsGlobalFields`:
 
 ```html
 {{with .Fields.photo}}<img src="{{.URL}}" alt="{{.Alt}}" style="object-position: {{.FocusCSS}}">{{end}}
 
 {{range .Fields.related}}<a href="{{.URI}}">{{.Title}}</a>{{end}}
+
+{{with (cmsGlobalFields "site").logo}}<img src="{{.URL}}" alt="{{.Alt}}">{{end}}
 ```
 
 | Field type | In `.Fields` |
@@ -191,8 +193,9 @@ These work in every view of your application.
 | `cmsCollection "blog"` | All published entries, newest first |
 | `cmsEntry "pages" "about"` | One published entry, by slug, or nothing |
 | `cmsNav "main"` | The items of a menu. See [Menus](#menus) |
-| `cmsTaxonomy "tags"` | All terms |
-| `cmsGlobal "site"` | The values of a global set |
+| `cmsTaxonomy "tags"` | All terms, with their own `.Fields` |
+| `cmsGlobal "site"` | The values of a global set, as they are stored |
+| `cmsGlobalFields "site"` | The values of a global set, [prepared by field type](#field-values) |
 | `cmsBard .Data.intro` | A rich text field as HTML |
 | `cmsMarkdown .Data.notes` | Markdown as HTML |
 | `cmsExcerpt 30 .Data.content` | The first 30 words as plain text, from text, HTML or rich text |

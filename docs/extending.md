@@ -230,7 +230,7 @@ Settings are shown in the blueprint editor when the type is chosen. Their types 
 
 ### Check
 
-`Check` runs when an entry is saved in the control panel or the API, before the blueprint's rules and `EntrySaving`. It returns the value to store, so it can also tidy it.
+`Check` runs when an entry, or a term or global set with a blueprint, is saved in the control panel or the API, before the blueprint's rules and `EntrySaving`. It returns the value to store, so it can also tidy it.
 
 ```go
 func check(ctx context.Context, f field.Field, v any) (any, error) {
@@ -261,7 +261,6 @@ Text is escaped as usual. If you return `template.HTML`, escape what people type
 ### Limits
 
 - Elements, `Check` and `Value` all work inside Group, Grid and Replicator fields. In rich text sets, elements and `Check` work, but `Value` doesn't run. Your [set's renderer](#render-your-own-sets) gets the stored value.
-- The forms for terms and globals don't use blueprints.
 
 ## Render your own sets
 

@@ -3,6 +3,8 @@ package frontend
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"html"
 	"html/template"
 	"maps"
@@ -57,6 +59,27 @@ func (t *Term) Fields() map[string]any {
 		t.fields = t.s.values(t.s.schema("taxonomies."+t.Taxonomy, t.Blueprint), t.Data.V)
 	}
 	return t.fields
+}
+
+// global returns the values of a global set, prepared by field type. They are as
+// stored if the set has no blueprint.
+func (s *resolver) global(handle string) (map[string]any, error) {
+	row, err := model.Query[models.GlobalVariables]().WhereEq("handle", handle).WhereEq("site", s.c.DefaultSite).First(s.ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	schema, err := blueprint.ForGlobal(s.ctx, handle)
+	if err != nil {
+		return nil, err
+	}
+	var fields []blueprint.ResolvedField
+	if schema != nil {
+		fields = schema.Fields
+	}
+	return s.values(fields, row.Data.V), nil
 }
 
 // Asset is a file chosen in an assets field. It prints as its URL.

@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -156,6 +157,17 @@ func (c *TaxonomiesController) StoreTerm(r *web.Request) *web.Response {
 	if bp == "" {
 		bp = handle
 	}
+	if schema, err := blueprint.ForTerm(r, handle, bp); err != nil {
+		return web.Fail(err)
+	} else if schema != nil {
+		verrs, err := blueprint.ValidateWith(r, schema, in.Data, map[string]any{"slug": slug})
+		if err != nil {
+			return web.Fail(err)
+		}
+		if verrs.HasErrors() {
+			return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", verrs)
+		}
+	}
 	term := models.Term{
 		Site:      site,
 		Slug:      slug,
@@ -204,6 +216,17 @@ func (c *TaxonomiesController) UpdateTerm(r *web.Request) *web.Response {
 	stored := term
 	if in.Slug != "" {
 		term.Slug = strings.TrimSpace(in.Slug)
+	}
+	if schema, err := blueprint.ForTerm(r, handle, term.Blueprint); err != nil {
+		return web.Fail(err)
+	} else if schema != nil {
+		verrs, err := blueprint.ValidateWith(r, schema, merged, map[string]any{"slug": term.Slug})
+		if err != nil {
+			return web.Fail(err)
+		}
+		if verrs.HasErrors() {
+			return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", verrs)
+		}
 	}
 	term.Data = db.NewJSON(merged)
 	if in.URI != nil {

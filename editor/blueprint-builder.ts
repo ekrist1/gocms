@@ -197,6 +197,16 @@ export class BlueprintBuilder extends EditorElement {
     if (field.type === 'bard') return n ? plural(n, 'set') : 'Sets'
     return plural(n, 'block')
   }
+  override connectedCallback() {
+    super.connectedCallback()
+    // Other pages link to one blueprint, as namespace/handle.
+    const wanted = new URLSearchParams(location.search).get('edit')
+    const item = this.catalog.find(
+      (i) => i.Kind === this.kind && i.Namespace + '/' + i.Handle === wanted,
+    )
+    if (item && !this.item) this.open(item)
+  }
+
   private enter(field: FieldConfig) {
     this.inside = [...this.inside, field]
   }
@@ -582,7 +592,11 @@ export class BlueprintBuilder extends EditorElement {
     const owner = (group: string) =>
       set
         ? 'Handle'
-        : ({ collections: 'Collection', taxonomies: 'Taxonomy' }[group] ??
+        : ({
+            collections: 'Collection',
+            taxonomies: 'Taxonomy',
+            globals: 'Global set',
+          }[group] ??
           'Owner')
     return html`<div class="page-heading">
         <h1>

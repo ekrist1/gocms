@@ -85,6 +85,13 @@ Without a token, the API no longer returns entries that their collection hides a
 
 ### Full-width lists in the control panel
 
-- If you copied `collections.html`, `globals.html`, `redirects.html`, `seo.html`, `taxonomies.html`, `terms.html`, `navigation.html` or `users.html`, start again from the new versions. Each global set now has its own page, `global_edit.html`.
+- If you copied `collections.html`, `globals.html`, `redirects.html`, `seo.html`, `taxonomies.html`, `terms.html`, `navigation.html`, `users.html` or `roles.html`, start again from the new versions. Each global set and role now has its own page, `global_edit.html` and `role_edit.html`.
 - Saving a global set returns to that set's page instead of the list.
 - The redirect form now refuses rules that can't work, such as an invalid pattern or a missing destination. Existing rules keep working as they did, and the API accepts what it did before.
+
+### Blueprints for terms and globals
+
+- If a taxonomy or global set already has a blueprint, for example from a Statamic import, its form is now used in the control panel. The blueprint's rules also apply through the API, so a term or set that was accepted before can be refused until it's corrected.
+- If you copied `entry_form.html` or `terms.html`, start again from the new versions. The fields themselves are now in `fields.html`, which entries, terms and globals share.
+- `cmsTaxonomy` now returns terms with `.Fields`. Everything else on them works as before.
+- Slugs and handles made from a title now convert letters such as æ, ø and é instead of leaving them out. Existing ones don't change.

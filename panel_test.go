@@ -138,8 +138,8 @@ func TestRolesAndUsersCannotEscalate(t *testing.T) {
 		return found
 	}
 	as := client.ActingAs(&admin).WithoutRedirects()
-	as.Get("/cp/roles").AssertOK().AssertSee("View submissions").AssertSee("Upload files and create folders")
 	as.Post("/cp/roles", url.Values{"title": {"Writer"}, "permissions[]": {"access cp", "view forms"}}).AssertStatus(302)
+	as.Get("/cp/roles/writer").AssertOK().AssertSee("View submissions").AssertSee("Upload files and create folders")
 	if got := strings.Join(role("writer").Permissions.V, ","); got != "access cp,view forms" {
 		t.Errorf("writer has %q", got)
 	}

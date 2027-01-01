@@ -147,6 +147,10 @@ Open the field to add its sets. The other settings go in its JSON:
 
 Create a taxonomy, add terms, and add a `terms` field to the blueprint. Name the field after the taxonomy: a term's page lists entries whose field with that name contains the term.
 
+Terms have a title and a description. To give them more fields, open the taxonomy and choose **Edit fields**, or find it under **Blueprints**, and save the form. Each term then has its own page with every [field type](#blueprints). The slug has its own input, so the blueprint doesn't need one.
+
 ## Globals
 
 Each global set has its own page under **Globals**. It holds named values: text, long text, numbers, switches and data, which is JSON. Read them in a template with [`cmsGlobal`](templates.md#template-functions).
+
+To edit a set in a form instead, with images, rich text and other [field types](#blueprints), choose **Make a form** on its page. GoCMS suggests a field for each value the set has. Change them as you like and save. Values that aren't on the form are kept, and listed beside it. Read them with [`cmsGlobalFields`](templates.md#field-values), which prepares each value for templates.

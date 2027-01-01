@@ -4,7 +4,7 @@
     <script type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
 
 {{define "content"}}
-<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Entry.Site}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
+<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Site}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
     {{csrfField}}
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
@@ -32,65 +32,7 @@
           {{end}}
           <button type="button" role="tab" @click="tab=-1" :aria-selected="tab===-1" :class="tab===-1 && 'active'">SEO</button>
         </div>
-        {{range $i,$tab:=.Tabs}}
-        <div x-show="tab==={{$i}}" class="space-y-5">
-          {{range .Sections}}
-          <section class="panel">
-            {{if .Display}}<h2 class="font-semibold mb-2">{{.Display}}</h2>{{end}}
-            {{if .Instructions}}<p class="hint">{{.Instructions}}</p>{{end}}
-            <div class="flex flex-wrap -mx-2">
-            {{range .Fields}}
-            {{with index $.Fields .Handle}}
-            <div class="publish-field" style="width:{{.Width}}%">
-              <label for="f-{{.Handle}}" class="block mb-1 text-sm font-medium">{{.Display}}{{if .Required}} <span class="text-rose-600">*</span>{{end}}</label>
-              {{if .Instructions}}<p class="hint mb-2">{{.Instructions}}</p>{{end}}
-              {{if eq .Control "element"}}
-              <cms-field element="{{.Element}}" config="{{.Config}}" label="{{.Display}}" input-id="f-{{.Handle}}"><input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}"></cms-field>
-              {{else if eq .Control "form"}}
-              <cms-form-control handle="{{.Handle}}" config="{{.Config}}" problems="{{.Problems}}" label="{{.Display}}" input-id="f-{{.Handle}}"><input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}"></cms-form-control>
-              {{else if eq .Control "json"}}
-              <textarea class="control font-mono" id="f-{{.Handle}}" rows="4" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
-              {{else if eq .Control "kept"}}
-              <p class="hint">The field type “{{.Type}}” isn’t installed. The stored value is kept when you save.</p>
-              {{else if eq .Type "bard"}}
-              <div class="bard" data-handle="{{.Handle}}" data-sets="{{.SetsJSON}}" data-config="{{.EditorJSON}}" data-problems="{{.Problems}}" data-label="{{.Display}}" x-ignore>
-                <textarea class="control" rows="10" id="f-{{.Handle}}" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
-              </div>
-              {{else if eq .Type "assets"}}
-              <cms-asset-field name="json_field[{{.Handle}}]" value="{{.JSONValue}}" container="{{.Container}}" max="{{.MaxItems}}" {{if .Multiple}}multiple{{end}} input-id="f-{{.Handle}}"></cms-asset-field>
-              {{else if .Related}}
-              <cms-relation-field name="json_field[{{.Handle}}]" value="{{.JSONValue}}" source="{{.Type}}" from="{{.From}}" site="{{$.Entry.Site}}" items="{{.Related}}" max="{{.MaxItems}}" {{if .Multiple}}multiple{{end}} input-id="f-{{.Handle}}" label="{{.Display}}"></cms-relation-field>
-              {{else if .Choices}}
-              <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}">
-                <input type="hidden" name="json_field[{{.Handle}}]" :value="JSON.stringify(value)">
-                <select class="control" id="f-{{.Handle}}" x-model="value">
-                  <option value="">Choose…</option>
-                  <template x-for="(label,key) in options"><option :value="key" x-text="label"></option></template>
-                </select>
-              </div>
-              {{else if eq .Type "toggle"}}
-              <div x-data="{on:{{.BoolValue}}}"><input type="hidden" name="bool_field[{{.Handle}}]" :value="on"><input type="checkbox" class="switch" role="switch" id="f-{{.Handle}}" x-model="on"></div>
-              {{else if or (eq .Type "textarea") (eq .Type "markdown") (eq .Type "code")}}
-              <textarea class="control" id="f-{{.Handle}}" rows="{{if eq .Type "textarea"}}3{{else}}8{{end}}" name="field[{{.Handle}}]" placeholder="{{.Placeholder}}">{{.TextValue}}</textarea>
-              {{else if eq .Type "list"}}
-              <input class="control" id="f-{{.Handle}}" name="list_field[{{.Handle}}]" value="{{.TextValue}}" placeholder="Comma-separated values">
-              {{else if or (eq .Type "array") (eq .Type "table")}}
-              <textarea class="control font-mono" id="f-{{.Handle}}" rows="6" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
-              {{else}}
-              <input class="control" id="f-{{.Handle}}" name="field[{{.Handle}}]" value="{{.TextValue}}" placeholder="{{.Placeholder}}"
-                {{if or (eq .Type "integer") (eq .Type "float") (eq .Type "range")}}type="number" step="{{if eq .Type "integer"}}1{{else}}any{{end}}"
-                {{else if or (eq .Type "date") (eq .Type "time") (eq .Type "color")}}type="{{.Type}}"{{end}}>
-              {{if .Missing}}<p class="hint mt-1">The field type “{{.Type}}” isn’t installed, so this is edited as text.</p>{{end}}
-              {{end}}
-              {{range index $.Errors .Handle}}<p class="text-sm mt-1 text-rose-700">{{.}}</p>{{end}}
-            </div>
-            {{end}}
-            {{end}}
-            </div>
-          </section>
-          {{end}}
-        </div>
-        {{end}}
+        {{template "cms::cp.fields" .}}
             <!-- SEO Panel -->
             <div x-show="tab===-1" x-cloak class="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
                 <h2 class="font-semibold text-slate-900">Entry SEO Overrides</h2>

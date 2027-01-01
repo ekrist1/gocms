@@ -217,7 +217,10 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 		"cmsReadingTime": func(value any) int {
 			return readingTime(value)
 		},
-		"cmsTaxonomy": func(handle string) []models.Term {
+		"cmsGlobalFields": func(handle string) (map[string]any, error) {
+			return s.global(handle)
+		},
+		"cmsTaxonomy": func(handle string) []*Term {
 			terms, err := model.Query[models.Term]().
 				WhereEq("taxonomy", handle).
 				OrderBy("slug").
@@ -225,7 +228,11 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			if err != nil {
 				return nil
 			}
-			return terms
+			out := make([]*Term, len(terms))
+			for i, term := range terms {
+				out[i] = &Term{Term: term, s: s}
+			}
+			return out
 		},
 		"cmsGlobal": func(handle string) map[string]any {
 			gv, err := model.Query[models.GlobalVariables]().

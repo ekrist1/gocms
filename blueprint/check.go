@@ -3,6 +3,7 @@ package blueprint
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/ekrist1/gocms/field"
 )
@@ -49,11 +50,22 @@ func check(ctx context.Context, types *field.Types, fields []ResolvedField, data
 
 // Validate runs the checks of custom field types and then the blueprint's rules.
 func Validate(ctx context.Context, schema *ResolvedSchema, data map[string]any) (ValidationErrors, error) {
+	return ValidateWith(ctx, schema, data, nil)
+}
+
+// ValidateWith is Validate for a record that stores some fields outside data,
+// such as the slug of a term.
+func ValidateWith(ctx context.Context, schema *ResolvedSchema, data, columns map[string]any) (ValidationErrors, error) {
 	errs := ValidationErrors{}
 	if err := Check(ctx, schema, data, errs); err != nil {
 		return nil, err
 	}
-	errs.Add(ValidateData(schema, data))
+	all := maps.Clone(data)
+	if all == nil {
+		all = map[string]any{}
+	}
+	maps.Copy(all, columns)
+	errs.Add(ValidateData(schema, all))
 	return errs, nil
 }
 

@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -100,6 +101,9 @@ func (c *GlobalsController) StoreGlobal(r *web.Request) *web.Response {
 	if site == "" {
 		site = c.DefaultSite
 	}
+	if refused := checkGlobal(r, in.Handle, in.Data); refused != nil {
+		return refused
+	}
 	set := models.GlobalSet{Handle: in.Handle, Title: in.Title, Settings: db.NewJSON(in.Settings)}
 	if err := model.Create(r, &set); err != nil {
 		return web.Fail(err)
@@ -126,9 +130,6 @@ func (c *GlobalsController) UpdateGlobal(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if strings.TrimSpace(in.Title) != "" {
-		_ = model.Update(r, &set, db.Values{"title": strings.TrimSpace(in.Title)})
-	}
 	site := in.Site
 	if site == "" {
 		site = querySite(r, c.DefaultSite)
@@ -137,27 +138,33 @@ func (c *GlobalsController) UpdateGlobal(r *web.Request) *web.Response {
 		WhereEq("handle", handle).
 		WhereEq("site", site).
 		First(r)
-	if err == nil {
-		merged := map[string]any{}
+	if err != nil && !isNotFound(err) {
+		return web.Fail(err)
+	}
+	exists := err == nil
+	merged := map[string]any{}
+	if r.Method != http.MethodPut || in.Data == nil {
 		maps.Copy(merged, vars.Data.V)
-		if in.Data != nil {
-			if r.Method == http.MethodPut {
-				merged = in.Data
-			} else {
-				maps.Copy(merged, in.Data)
-			}
+	}
+	maps.Copy(merged, in.Data)
+	if in.Data != nil {
+		if refused := checkGlobal(r, handle, merged); refused != nil {
+			return refused
 		}
-		if err := model.Update(r, &vars, db.Values{"data": db.NewJSON(merged)}); err != nil {
+	}
+	if title := strings.TrimSpace(in.Title); title != "" {
+		if err := model.Update(r, &set, db.Values{"title": title}); err != nil {
 			return web.Fail(err)
 		}
+	}
+	if exists {
+		err = model.Update(r, &vars, db.Values{"data": db.NewJSON(merged)})
 	} else {
-		if in.Data == nil {
-			in.Data = map[string]any{}
-		}
-		vars = models.GlobalVariables{Handle: handle, Site: site, Data: db.NewJSON(in.Data)}
-		if err := model.Create(r, &vars); err != nil {
-			return web.Fail(err)
-		}
+		vars = models.GlobalVariables{Handle: handle, Site: site, Data: db.NewJSON(merged)}
+		err = model.Create(r, &vars)
+	}
+	if err != nil {
+		return web.Fail(err)
 	}
 	return Envelope(map[string]any{
 		"handle": set.Handle,
@@ -178,4 +185,24 @@ func (c *GlobalsController) DestroyGlobal(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.NoContent()
+}
+
+// checkGlobal checks the values of a global set against its blueprint. It
+// returns nothing if they are fine or the set has none.
+func checkGlobal(r *web.Request, handle string, data map[string]any) *web.Response {
+	schema, err := blueprint.ForGlobal(r, handle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if schema == nil {
+		return nil
+	}
+	problems, err := blueprint.Validate(r, schema, data)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if problems.HasErrors() {
+		return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", problems)
+	}
+	return nil
 }

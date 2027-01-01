@@ -1,0 +1,33 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="page-heading">
+  <a href="{{.Link "/roles"}}" class="icon-action" aria-label="Back to roles"><cms-icon name="ArrowLeft"></cms-icon></a>
+  <h1>{{.Role.Title}}</h1>
+  {{if .Editable}}
+  <form method="POST" action="{{.Link "/roles"}}/{{.Role.Handle}}/delete" data-confirm="Delete “{{.Role.Title}}”? Everyone with this role loses it.">{{csrfField}}<button class="secondary"><cms-icon name="Trash2"></cms-icon>Delete role</button></form>
+  <button type="submit" form="role" class="primary">Save changes</button>
+  {{end}}
+</div>
+{{with .Error}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon>{{.}}</div>{{end}}
+{{if not .Editable}}<p class="hint values-note">You can look at this role but not change it, because it has access that you don’t have.</p>{{end}}
+<form id="role" method="POST" action="{{.Link "/roles"}}/{{.Role.Handle}}" x-data="{dirty:false}" :data-dirty="dirty" @input="dirty=true" @discard="dirty=false">
+  {{csrfField}}
+  <fieldset class="record-fields" {{if not .Editable}}disabled{{end}}>
+    <section class="setting-group">
+      <h2>Role</h2>
+      <label class="setting"><span>Title</span><input class="control" name="title" required value="{{.Role.Title}}" autocomplete="off"></label>
+      <div class="setting"><span>Handle<small>Used by the API and when you import users.</small></span><code>{{.Role.Handle}}</code></div>
+      <div class="setting"><span>Users with this role</span><div>{{range $i, $user := .Users}}{{if $i}}, {{end}}{{$user.Name}}{{else}}<span class="hint">Nobody yet</span>{{end}}</div></div>
+    </section>
+    <section class="setting-group">
+      <h2>Permissions</h2>
+      <div class="permission-grid">
+        {{range .Groups}}<fieldset class="check-list"><legend>{{.Title}}</legend>
+          {{range .Permissions}}<label><input type="checkbox" name="permissions[]" value="{{.Handle}}"{{if $.Has .Handle}} checked{{end}}{{if not ($.Can .Handle)}} disabled title="You don’t have this permission yourself"{{end}}>{{.Label}}</label>{{end}}
+        </fieldset>{{end}}
+      </div>
+    </section>
+  </fieldset>
+</form>
+{{end}}

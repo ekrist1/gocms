@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/str"
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
@@ -229,7 +230,7 @@ func isSafeFieldKey(k string) bool {
 }
 
 func slugify(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.ToLower(str.ASCII(strings.TrimSpace(s)))
 	var sb strings.Builder
 	prevDash := false
 	for _, r := range s {

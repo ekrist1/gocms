@@ -612,7 +612,11 @@ body:has(.bard-full) .cp-frame {isolation:auto}
 .check-list input,.check-row input {margin-top:3px;flex:none}
 .check-list label:has(:disabled) {color:var(--subtle)}
 .check-row small {display:block}
-.permission-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:22px}
+.record-fields {border:0;margin:0;padding:0;min-width:0}
+.setting-group .permission-grid {padding-top:20px}
+.permission-grid .check-list legend {font-size:14px;font-weight:650}
+.permission-grid .check-list label {font-size:14.5px}
+.permission-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:28px 22px}
 .cp-shell .check-row {display:flex;gap:9px}
 .cp-page .panel .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .cp-page .panel .form-grid label {font-size:13px;font-weight:500}

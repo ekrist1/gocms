@@ -8,6 +8,7 @@
   <div class="page-heading">
     <a href="{{.CPPrefix}}/globals" class="icon-action" aria-label="Back to globals"><cms-icon name="ArrowLeft"></cms-icon></a>
     <h1>{{.Set.Title}}</h1>
+    {{with .Blueprint}}<a class="secondary" href="{{.}}"><cms-icon name="Columns3"></cms-icon>Make a form</a>{{end}}
     {{if $edit}}
     <button type="button" class="secondary" @click="toggle()" :aria-pressed="raw!==null"><cms-icon name="Braces"></cms-icon><span x-text="raw===null?'JSON':'Form'">JSON</span></button>
     <button type="submit" class="primary">Save changes</button>

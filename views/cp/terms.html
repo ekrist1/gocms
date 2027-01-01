@@ -6,7 +6,8 @@
 <div class="page-heading">
   <a href="{{.CPPrefix}}/taxonomies" class="icon-action" aria-label="Back to taxonomies"><cms-icon name="ArrowLeft"></cms-icon></a>
   <h1>{{.Taxonomy.Title}}</h1>
-  {{if $edit}}<button type="button" class="primary" @click="open()"><cms-icon name="Plus"></cms-icon>Create term</button>{{end}}
+  {{with .Blueprint}}<a class="secondary" href="{{.}}"><cms-icon name="Columns3"></cms-icon>Edit fields</a>{{end}}
+  {{if $edit}}{{if .HasBlueprint}}<a class="primary" href="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/create"><cms-icon name="Plus"></cms-icon>Create term</a>{{else}}<button type="button" class="primary" @click="open()"><cms-icon name="Plus"></cms-icon>Create term</button>{{end}}{{end}}
 </div>
 {{if .Terms}}
 <div class="filter-bar">
@@ -19,10 +20,10 @@
     <tbody>
     {{range .Terms}}
       <tr data-search="{{.Title}} {{.Slug}} {{.Form.Description}}" x-show="matches($el)">
-        <td>{{if $edit}}<button type="button" class="entry-name" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)">{{.Title}}</button>{{else}}<span class="entry-name">{{.Title}}</span>{{end}}{{with .Form.Description}}<small class="hint">{{.}}</small>{{end}}</td>
+        <td>{{if and $edit $.HasBlueprint}}<a class="entry-name" href="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/terms/{{.ID}}">{{.Title}}</a>{{else if $edit}}<button type="button" class="entry-name" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)">{{.Title}}</button>{{else}}<span class="entry-name">{{.Title}}</span>{{end}}{{with .Form.Description}}<small class="hint">{{.}}</small>{{end}}</td>
         <td><a class="entry-url" href="{{.Address}}" target="_blank" rel="noopener">{{.Address}} <cms-icon name="ExternalLink"></cms-icon></a></td>
         <td><div class="row-actions">
-          {{if $edit}}<button type="button" class="icon-action" title="Edit term" aria-label="Edit {{.Title}}" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)"><cms-icon name="Pencil"></cms-icon></button>{{end}}
+          {{if and $edit $.HasBlueprint}}<a class="icon-action" href="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/terms/{{.ID}}" title="Edit term" aria-label="Edit {{.Title}}"><cms-icon name="Pencil"></cms-icon></a>{{else if $edit}}<button type="button" class="icon-action" title="Edit term" aria-label="Edit {{.Title}}" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)"><cms-icon name="Pencil"></cms-icon></button>{{end}}
           {{if $delete}}<form method="POST" action="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/terms/{{.ID}}/delete" data-confirm="Delete “{{.Title}}”?">
             {{csrfField}}<button type="submit" class="icon-action destructive" title="Delete term" aria-label="Delete {{.Title}}"><cms-icon name="Trash2"></cms-icon></button>
           </form>{{end}}
@@ -34,7 +35,7 @@
   {{if .Terms}}<p class="empty-list" x-cloak x-show="nothing()">No terms match your search.</p>{{end}}
 </div>
 {{if .Terms}}<div class="list-caption"><span>{{len .Terms}} {{if eq (len .Terms) 1}}term{{else}}terms{{end}}</span></div>{{end}}
-{{if $edit}}
+{{if and $edit (not .HasBlueprint)}}
 <dialog class="cp-modal" x-ref="dialog" aria-label="Term"{{if .FormError}} data-open{{end}}>
   <form method="POST" action="{{.CPPrefix}}/taxonomies/{{.Taxonomy.Handle}}/terms" :action="$root.dataset.base+(form.id&&'/'+form.id)">
     {{csrfField}}

@@ -120,10 +120,13 @@ type TermRow struct {
 
 type TermsPage struct {
 	LayoutData
-	Taxonomy  models.Taxonomy
-	Terms     []TermRow
-	Form      TermForm
-	FormError string
+	// HasBlueprint is set when terms have a page of their own instead of a dialog.
+	HasBlueprint bool
+	Blueprint    string // address of its form, for those who may change it
+	Taxonomy     models.Taxonomy
+	Terms        []TermRow
+	Form         TermForm
+	FormError    string
 }
 
 func (c *Controller) TermsIndex(r *web.Request) *web.Response {
@@ -150,13 +153,26 @@ func (c *Controller) termsPage(r *web.Request, tax models.Taxonomy, form TermFor
 			ID: term.ID, Title: term.Title(), Slug: term.Slug, Description: description,
 		}})
 	}
-	return formPage("cms::cp.terms", TermsPage{
-		LayoutData: c.layout(r, tax.Title),
-		Taxonomy:   tax,
-		Terms:      rows,
-		Form:       form,
-		FormError:  problem,
-	}, problem)
+	schema, err := blueprint.ForTerm(r, tax.Handle, tax.Handle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	page := TermsPage{
+		LayoutData:   c.layout(r, tax.Title),
+		HasBlueprint: schema != nil,
+		Taxonomy:     tax,
+		Terms:        rows,
+		Form:         form,
+		FormError:    problem,
+	}
+	if page.Can("configure blueprints") {
+		handle := tax.Handle
+		if schema != nil {
+			handle = schema.Handle
+		}
+		page.Blueprint = c.blueprintURL("taxonomies."+tax.Handle, handle)
+	}
+	return formPage("cms::cp.terms", page, problem)
 }
 
 func (c *Controller) TermStore(r *web.Request) *web.Response {
@@ -165,22 +181,30 @@ func (c *Controller) TermStore(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	var form TermForm
-	if err := r.BindInto(&form); err != nil {
-		return web.Fail(err)
-	}
-	form.ID = r.PathValue("term")
-	form.Title, form.Slug = strings.TrimSpace(form.Title), strings.TrimSpace(form.Slug)
-	form.Description = strings.TrimSpace(form.Description)
-	var term models.Term
-	if form.ID != "" {
-		if term, err = model.Find[models.Term](r, form.ID); err != nil {
+	term := models.Term{Blueprint: handle}
+	id := r.PathValue("term")
+	if id != "" {
+		if term, err = model.Find[models.Term](r, id); err != nil {
 			return web.Fail(err)
 		}
 		if term.Taxonomy != handle {
 			return web.Abort(404)
 		}
 	}
+	schema, err := blueprint.ForTerm(r, handle, term.Blueprint)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if schema != nil {
+		return c.saveTerm(r, tax, schema, term)
+	}
+	var form TermForm
+	if err := r.BindInto(&form); err != nil {
+		return web.Fail(err)
+	}
+	form.ID = id
+	form.Title, form.Slug = strings.TrimSpace(form.Title), strings.TrimSpace(form.Slug)
+	form.Description = strings.TrimSpace(form.Description)
 	if form.Slug == "" {
 		form.Slug = slugify(form.Title)
 	}
@@ -300,8 +324,9 @@ func (c *Controller) GlobalStore(r *web.Request) *web.Response {
 
 type GlobalEditPage struct {
 	LayoutData
-	Set      models.GlobalSet
-	DataJSON string
+	Set       models.GlobalSet
+	DataJSON  string
+	Blueprint string // address of its form, for those who may change it
 }
 
 func (c *Controller) GlobalEdit(r *web.Request) *web.Response {
@@ -309,57 +334,71 @@ func (c *Controller) GlobalEdit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	data := map[string]any{}
-	row, err := model.Query[models.GlobalVariables]().WhereEq("handle", set.Handle).WhereEq("site", c.DefaultSite).First(r)
-	if err == nil && row.Data.V != nil {
-		data = row.Data.V
-	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return web.Fail(err)
-	}
-	b, err := json.MarshalIndent(data, "", "  ")
+	row, err := c.globalRow(r, set.Handle)
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.View("cms::cp.global_edit", GlobalEditPage{LayoutData: c.layout(r, set.Title), Set: set, DataJSON: string(b)})
+	schema, err := blueprint.ForGlobal(r, set.Handle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if schema != nil {
+		return c.globalPage(r, set, schema, row.Data.V, nil)
+	}
+	b, err := json.MarshalIndent(row.Data.V, "", "  ")
+	if err != nil {
+		return web.Fail(err)
+	}
+	page := GlobalEditPage{LayoutData: c.layout(r, set.Title), Set: set, DataJSON: string(b)}
+	if page.Can("configure blueprints") {
+		page.Blueprint = c.blueprintURL("globals", set.Handle)
+	}
+	return web.View("cms::cp.global_edit", page)
 }
 
 func (c *Controller) GlobalSave(r *web.Request) *web.Response {
-	handle := r.PathValue("global")
-	set, err := model.Query[models.GlobalSet]().WhereEq("handle", handle).First(r)
+	set, err := model.Query[models.GlobalSet]().WhereEq("handle", r.PathValue("global")).First(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	page := c.CPPrefix + "/globals/" + handle
+	row, err := c.globalRow(r, set.Handle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	schema, err := blueprint.ForGlobal(r, set.Handle)
+	if err != nil {
+		return web.Fail(err)
+	}
 	var form struct {
+		FieldInput
 		DataJSON string `json:"data_json"`
 	}
 	if err := r.BindInto(&form); err != nil {
-		return web.Fail(err)
+		return web.Text("Invalid form. Check the field values and try again.").WithStatus(422)
 	}
-	var parsed map[string]any
-	if err := json.Unmarshal([]byte(form.DataJSON), &parsed); err != nil {
-		c.flashError(r, "Invalid JSON: "+err.Error())
+	data := map[string]any{}
+	page := c.CPPrefix + "/globals/" + set.Handle
+	if schema != nil {
+		maps.Copy(data, row.Data.V)
+		errs, err := readRecord(r, form.FieldInput, schema, data, nil)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if errs.HasErrors() {
+			return c.globalPage(r, set, schema, data, errs)
+		}
+	} else if err := json.Unmarshal([]byte(form.DataJSON), &data); err != nil || data == nil {
+		c.flashError(r, "The values must be a JSON object.")
 		return web.Redirect(page)
 	}
-	if parsed == nil {
-		parsed = map[string]any{}
-	}
-	gv, err := model.Query[models.GlobalVariables]().
-		WhereEq("handle", handle).
-		WhereEq("site", c.DefaultSite).
-		First(r)
-	if err == nil {
-		err = model.Update(r, &gv, db.Values{"data": db.NewJSON(parsed)})
-	} else {
-		gv = models.GlobalVariables{Handle: handle, Site: c.DefaultSite, Data: db.NewJSON(parsed)}
-		err = model.Create(r, &gv)
-	}
-	if err != nil {
+	if err := c.storeGlobal(r, row, data); err != nil {
 		return web.Fail(err)
 	}
 	c.flash(r, set.Title+" saved.")
 	return web.Redirect(page)
 }
+
+func isNotFound(err error) bool { return errors.Is(err, sql.ErrNoRows) }
 
 // --- Blueprints & Fieldsets ---
 
@@ -436,6 +475,26 @@ func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 		if !namespaces[ns] {
 			items = append(items, definition{0, "Blueprint", ns, col.Handle, col.Title, blueprint.DefaultEntryData(col.Title, col.Settings.V.Taxonomies...)})
 		}
+	}
+	for _, tax := range page.Taxonomies {
+		ns := "taxonomies." + tax.Handle
+		if !namespaces[ns] {
+			items = append(items, definition{0, "Blueprint", ns, tax.Handle, tax.Title, blueprint.DefaultTermData(tax.Title)})
+		}
+	}
+	globals, err := model.Query[models.GlobalSet]().OrderBy("title").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	for _, set := range globals {
+		if slices.ContainsFunc(bps, func(bp models.Blueprint) bool { return bp.Namespace == "globals" && bp.Handle == set.Handle }) {
+			continue
+		}
+		row, err := c.globalRow(r, set.Handle)
+		if err != nil {
+			return web.Fail(err)
+		}
+		items = append(items, definition{0, "Blueprint", "globals", set.Handle, set.Title, blueprint.DefaultGlobalData(set.Title, row.Data.V)})
 	}
 	for _, fs := range sets {
 		items = append(items, definition{fs.ID, "Fieldset", "", fs.Handle, fs.Title(), fs.Data.V})

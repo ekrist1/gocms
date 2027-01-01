@@ -61,7 +61,7 @@ curl -X POST https://example.com/api/cms/collections/blog/entries \
   -d '{"slug":"hello","published":true,"data":{"title":"Hello","excerpt":"A first post"}}'
 ```
 
-Entries are checked against their blueprint and by any [extension that checks them](extending.md#check-or-change-an-entry-before-it-is-saved). Problems are returned with status 422.
+Entries are checked against their blueprint and by any [extension that checks them](extending.md#check-or-change-an-entry-before-it-is-saved). Problems are returned with status 422. Terms and global sets are checked too if they have a blueprint.
 
 ## Menus
 

@@ -2,7 +2,6 @@ package cp
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 
@@ -176,18 +175,21 @@ func (c *Controller) UserUpdate(r *web.Request) *web.Response {
 
 type RoleRow struct {
 	models.Role
-	PermissionsJSON string
-	Users           int
-	Editable        bool
+	Users       int
+	Permissions int
 }
 
 type RolesPage struct {
 	LayoutData
-	Roles  []RoleRow
-	Groups []panel.PermissionGroup
+	Roles []RoleRow
+	Form  CreateForm
 }
 
 func (c *Controller) RolesIndex(r *web.Request) *web.Response {
+	return c.rolesPage(r, CreateForm{})
+}
+
+func (c *Controller) rolesPage(r *web.Request, form CreateForm) *web.Response {
 	roles, err := model.Query[models.Role]().OrderBy("title").Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -196,43 +198,76 @@ func (c *Controller) RolesIndex(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	page := RolesPage{LayoutData: c.layout(r, "Roles"), Groups: c.Panel.PermissionGroups()}
-	known := map[string]bool{}
-	for _, group := range page.Groups {
-		for _, permission := range group.Permissions {
-			known[permission.Handle] = true
-		}
-	}
-	// Permissions of packages that are gone stay visible, so they can be removed.
-	other := panel.PermissionGroup{Title: "Other"}
+	page := RolesPage{LayoutData: c.layout(r, "Roles"), Form: form}
 	for _, role := range roles {
-		b, err := json.Marshal(slices.Concat([]string{}, role.Permissions.V))
-		if err != nil {
-			return web.Fail(err)
-		}
-		row := RoleRow{Role: role, PermissionsJSON: string(b)}
-		if row.Editable, err = page.User.MayGrant(r, role.Permissions.V...); err != nil {
-			return web.Fail(err)
-		}
+		row := RoleRow{Role: role, Permissions: len(role.Permissions.V)}
 		for _, user := range users {
 			if slices.Contains(user.Roles.V, role.Handle) {
 				row.Users++
 			}
 		}
-		for _, permission := range role.Permissions.V {
-			if !known[permission] {
-				known[permission] = true
-				other.Permissions = append(other.Permissions, panel.Permission{Handle: permission, Label: permission})
-			}
-		}
 		page.Roles = append(page.Roles, row)
 	}
-	if len(other.Permissions) > 0 {
-		page.Groups = append(page.Groups, other)
-	}
-	return web.View("cms::cp.roles", page)
+	return formPage("cms::cp.roles", page, form.Error)
 }
 
+type RolePage struct {
+	LayoutData
+	Role   models.Role
+	Groups []panel.PermissionGroup
+	Users  []models.User
+	// Editable is false for a role with access that the user doesn't have.
+	Editable bool
+	Error    string
+}
+
+// Has reports whether the role has a permission.
+func (p RolePage) Has(permission string) bool {
+	return slices.Contains(p.Role.Permissions.V, permission)
+}
+
+func (c *Controller) RoleEdit(r *web.Request) *web.Response {
+	role, err := model.Query[models.Role]().WhereEq("handle", r.PathValue("role")).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return c.rolePage(r, role, "")
+}
+
+func (c *Controller) rolePage(r *web.Request, role models.Role, problem string) *web.Response {
+	page := RolePage{LayoutData: c.layout(r, role.Title), Role: role, Groups: c.Panel.PermissionGroups(), Error: problem}
+	stored, err := model.Query[models.Role]().WhereEq("handle", role.Handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if page.Editable, err = page.User.MayGrant(r, stored.Permissions.V...); err != nil {
+		return web.Fail(err)
+	}
+	// Permissions of packages that are gone stay visible, so they can be removed.
+	other := panel.PermissionGroup{Title: "Other"}
+	for _, permission := range stored.Permissions.V {
+		if !slices.ContainsFunc(page.Groups, func(group panel.PermissionGroup) bool {
+			return slices.ContainsFunc(group.Permissions, func(p panel.Permission) bool { return p.Handle == permission })
+		}) {
+			other.Permissions = append(other.Permissions, panel.Permission{Handle: permission, Label: permission})
+		}
+	}
+	if len(other.Permissions) > 0 {
+		page.Groups = append(slices.Clone(page.Groups), other)
+	}
+	users, err := model.Query[models.User]().OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	for _, user := range users {
+		if slices.Contains(user.Roles.V, role.Handle) {
+			page.Users = append(page.Users, user)
+		}
+	}
+	return formPage("cms::cp.role_edit", page, problem)
+}
+
+// RoleSave creates a role or changes one. Its handle stays as it was created.
 func (c *Controller) RoleSave(r *web.Request) *web.Response {
 	var form struct {
 		Title       string   `json:"title"`
@@ -242,48 +277,52 @@ func (c *Controller) RoleSave(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	title := strings.TrimSpace(form.Title)
-	if title == "" {
-		c.flashError(r, "Role title is required.")
-		return web.Redirect(c.CPPrefix + "/roles")
-	}
 	slices.Sort(form.Permissions)
 	permissions := slices.Concat([]string{}, slices.Compact(form.Permissions))
+	editor := auth.User[models.User](r)
 
-	var role models.Role
-	existing := r.PathValue("role") != ""
-	if existing {
-		var err error
-		if role, err = model.Query[models.Role]().WhereEq("handle", r.PathValue("role")).First(r); err != nil {
+	if handle := r.PathValue("role"); handle != "" {
+		role, err := model.Query[models.Role]().WhereEq("handle", handle).First(r)
+		if err != nil {
 			return web.Fail(err)
 		}
+		typed := role
+		typed.Title, typed.Permissions = strings.TrimSpace(form.Title), db.NewJSON(permissions)
+		if typed.Title == "" {
+			return c.rolePage(r, typed, "Enter a title.")
+		}
+		if ok, err := editor.MayGrant(r, slices.Concat(role.Permissions.V, permissions)...); err != nil {
+			return web.Fail(err)
+		} else if !ok {
+			return c.rolePage(r, typed, notYourAccess)
+		}
+		if err := model.Update(r, &role, db.Values{"title": typed.Title, "permissions": typed.Permissions}); err != nil {
+			return web.Fail(err)
+		}
+		c.flash(r, "Role saved.")
+		return web.Redirect(c.CPPrefix + "/roles/" + handle)
 	}
-	if ok, err := auth.User[models.User](r).MayGrant(r, slices.Concat(role.Permissions.V, permissions)...); err != nil {
+
+	create := CreateForm{Title: form.Title, Handle: form.Handle}
+	if create.Error = create.prepare(); create.Error != "" {
+		return c.rolesPage(r, create)
+	}
+	if ok, err := editor.MayGrant(r, permissions...); err != nil {
 		return web.Fail(err)
 	} else if !ok {
-		c.flashError(r, notYourAccess)
-		return web.Redirect(c.CPPrefix + "/roles")
+		create.Error = notYourAccess
+		return c.rolesPage(r, create)
 	}
-	var err error
-	handle := strings.ToLower(strings.TrimSpace(form.Handle))
-	if existing {
-		err = model.Update(r, &role, db.Values{"title": title, "permissions": db.NewJSON(permissions)})
-	} else {
-		if handle == "" {
-			handle = slugify(title)
+	role := models.Role{Handle: create.Handle, Title: create.Title, Permissions: db.NewJSON(permissions)}
+	if err := model.Create(r, &role); err != nil {
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
 		}
-		if !definitionHandle.MatchString(handle) {
-			c.flashError(r, "Use letters, numbers, dashes and underscores in the handle.")
-			return web.Redirect(c.CPPrefix + "/roles")
-		}
-		role = models.Role{Handle: handle, Title: title, Permissions: db.NewJSON(permissions)}
-		err = model.Create(r, &role)
+		create.Error = "A role with the handle “" + create.Handle + "” already exists."
+		return c.rolesPage(r, create)
 	}
-	if err != nil {
-		return c.saveFailed(r, err, "/roles", "A role with the handle “"+handle+"” already exists.")
-	}
-	c.flash(r, "Role \""+title+"\" saved.")
-	return web.Redirect(c.CPPrefix + "/roles")
+	c.flash(r, "Role created. Choose what it can do.")
+	return web.Redirect(c.CPPrefix + "/roles/" + role.Handle)
 }
 
 // RoleDelete also takes the role from everyone who has it. Otherwise a new role

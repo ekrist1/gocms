@@ -1,35 +1,34 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div x-data="{editing:null}" class="grid lg:grid-cols-3 gap-6">
-  <div class="bg-white rounded-xl border border-slate-200 overflow-hidden h-fit">
-    <h2 class="px-6 py-4 border-b border-slate-200 font-semibold">Roles</h2>
-    {{range .Roles}}
-    <div class="row-item">
-      <div><div class="font-medium">{{.Title}}</div><div class="hint">{{.Users}} {{if eq .Users 1}}user{{else}}users{{end}}</div></div>
-      {{if .Editable}}
-      <button type="button" class="icon-action" title="Edit role" aria-label="Edit {{.Title}}" data-handle="{{.Handle}}" data-title="{{.Title}}" data-permissions="{{.PermissionsJSON}}" @click="editing={handle:$el.dataset.handle,title:$el.dataset.title,permissions:JSON.parse($el.dataset.permissions)}"><cms-icon name="Pencil"></cms-icon></button>
-      <form method="POST" action="{{$.CPPrefix}}/roles/{{.Handle}}/delete" data-confirm="Delete “{{.Title}}”? Everyone with this role loses it.">{{csrfField}}<button class="icon-action destructive" title="Delete role" aria-label="Delete {{.Title}}"><cms-icon name="Trash2"></cms-icon></button></form>
-      {{end}}
-    </div>
-    {{else}}<p class="empty-list">No roles yet.</p>{{end}}
-  </div>
-
-  <div class="panel lg:col-span-2 h-fit">
-    <h2 class="font-semibold mb-4" x-text="editing?'Edit role':'New role'">New role</h2>
-    <form method="POST" data-base="{{.CPPrefix}}/roles" :action="$el.dataset.base+(editing?'/'+editing.handle:'')" class="space-y-4">
-      {{csrfField}}
-      <div class="form-grid">
-        <label>Title<input name="title" required class="control" placeholder="Writer" :value="editing?.title ?? ''"></label>
-        <label>Handle<input name="handle" class="control font-mono" placeholder="From the title" :value="editing?.handle ?? ''" :disabled="!!editing"></label>
-      </div>
-      <div class="permission-grid">
-        {{range .Groups}}<fieldset class="check-list"><legend>{{.Title}}</legend>
-          {{range .Permissions}}<label><input type="checkbox" name="permissions[]" value="{{.Handle}}" :checked="!!editing?.permissions.includes($el.value)" {{if not ($.Can .Handle)}}disabled title="You don't have this permission yourself"{{end}}>{{.Label}}</label>{{end}}
-        </fieldset>{{end}}
-      </div>
-      <div class="row-actions"><button type="button" class="secondary" x-show="editing" x-cloak @click="editing=null">Cancel</button><button type="submit" class="primary">Save role</button></div>
-    </form>
-  </div>
+<div class="page-heading">
+  <h1>Roles</h1>
+  <button type="button" class="primary" data-dialog="create-role"><cms-icon name="Plus"></cms-icon>Create role</button>
 </div>
+<div class="list-shell">
+  <table class="entry-table">
+    <thead><tr><th>Name</th><th class="keep">Users</th><th class="wide">Permissions</th></tr></thead>
+    <tbody>
+    {{range .Roles}}
+      <tr>
+        <td><a class="entry-name" href="{{$.Link "/roles"}}/{{.Handle}}">{{.Title}}</a><code class="row-note">{{.Handle}}</code></td>
+        <td class="number keep">{{.Users}}</td>
+        <td class="number wide">{{.Permissions}}</td>
+      </tr>
+    {{else}}<tr><td class="empty-list" colspan="3">No roles yet. A role is a set of permissions that you give to users.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+<dialog class="cp-modal" id="create-role" aria-label="Create role"{{if .Form.Error}} data-open{{end}}>
+  <form method="POST" action="{{.Link "/roles"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}">
+    {{csrfField}}
+    <header><cms-icon name="KeyRound"></cms-icon><h2>Create role</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body">
+      {{with .Form.Error}}<div class="notice failure" role="alert">{{.}}</div>{{end}}
+      <label>Title<input class="control" name="title" required autofocus placeholder="Writer" autocomplete="off" x-model="title"></label>
+      <label>Handle<input class="control font-mono" name="handle" required pattern="[a-zA-Z0-9_\-]+" placeholder="writer" autocomplete="off" x-model="handle"><small class="hint">Users and groups refer to it. It can’t be changed later.</small></label>
+    </div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Create role</button></footer>
+  </form>
+</dialog>
 {{end}}

@@ -1,0 +1,837 @@
+package cp
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"github.com/ekrist1/gocms/assets"
+	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/models"
+)
+
+// Controller handles all Control Panel (CP) pages rendered with Go html/template,
+// Tailwind CSS, Alpine.js, and optional UI-SDK web components.
+type Controller struct {
+	RenderEntry    func(*web.Request, models.Entry, models.Collection) *web.Response
+	CPPrefix       string
+	APIPrefix      string
+	DefaultSite    string
+	DefaultDisk    string
+	SiteName       string
+	UISDK          bool
+	UISDKScriptURL string
+	UISDKStyleURL  string
+}
+
+// LayoutData is shared by every Control Panel view.
+type LayoutData struct {
+	Title          string
+	ActiveNav      string
+	SiteName       string
+	CPPrefix       string
+	APIPrefix      string
+	UISDK          bool
+	UISDKScriptURL string
+	UISDKStyleURL  string
+	User           *models.User
+	permissions    map[string]bool
+	Collections    []models.Collection
+	Taxonomies     []models.Taxonomy
+	Globals        []models.GlobalSet
+	Flash          string
+	ErrorMsg       string
+}
+
+// Can controls which actions appear in the control panel. Routes enforce access separately.
+func (l LayoutData) Can(permission string) bool {
+	return l.User != nil && (l.User.Super || l.permissions["*"] || l.permissions["super"] || l.permissions[permission])
+}
+
+func (c *Controller) layout(r *web.Request, title, activeNav string) LayoutData {
+	cols, _ := model.Query[models.Collection]().OrderBy("title").Get(r)
+	taxs, _ := model.Query[models.Taxonomy]().OrderBy("title").Get(r)
+	globs, _ := model.Query[models.GlobalSet]().OrderBy("title").Get(r)
+
+	var user *models.User
+	if auth.Check(r) {
+		user = auth.User[models.User](r)
+	}
+	permissions := map[string]bool{}
+	if user != nil && !user.Super {
+		if handles, err := user.EffectiveRoles(r); err == nil && len(handles) > 0 {
+			roles, _ := model.Query[models.Role]().WhereIn("handle", handles).Get(r)
+			for _, role := range roles {
+				for _, p := range role.Permissions.V {
+					permissions[p] = true
+				}
+			}
+		}
+	}
+	flash, _ := r.Session().Value[string]("cms_flash")
+	errMsg, _ := r.Session().Value[string]("cms_error")
+
+	return LayoutData{
+		Title:          title,
+		ActiveNav:      activeNav,
+		SiteName:       c.SiteName,
+		CPPrefix:       c.CPPrefix,
+		APIPrefix:      c.APIPrefix,
+		UISDK:          c.UISDK,
+		UISDKScriptURL: c.UISDKScriptURL,
+		UISDKStyleURL:  c.UISDKStyleURL,
+		User:           user,
+		permissions:    permissions,
+		Collections:    cols,
+		Taxonomies:     taxs,
+		Globals:        globs,
+		Flash:          flash,
+		ErrorMsg:       errMsg,
+	}
+}
+
+func (c *Controller) flash(r *web.Request, msg string) {
+	r.Session().Flash("cms_flash", msg)
+}
+
+func (c *Controller) flashError(r *web.Request, msg string) {
+	r.Session().Flash("cms_error", msg)
+}
+
+// --- Auth ---
+
+func (c *Controller) LoginForm(r *web.Request) *web.Response {
+	if auth.Check(r) {
+		return web.Redirect(c.CPPrefix)
+	}
+	return web.View("cms::cp.login", map[string]any{
+		"SiteName":       c.SiteName,
+		"CPPrefix":       c.CPPrefix,
+		"UISDK":          c.UISDK,
+		"UISDKScriptURL": c.UISDKScriptURL,
+		"UISDKStyleURL":  c.UISDKStyleURL,
+		"ErrorMsg":       func() string { v, _ := r.Session().Value[string]("cms_error"); return v }(),
+	})
+}
+
+func (c *Controller) Login(r *web.Request) *web.Response {
+	var form struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		Remember bool   `json:"remember"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		c.flashError(r, "Please enter a valid email and password.")
+		return web.Redirect(c.CPPrefix + "/login")
+	}
+
+	if err := auth.Attempt(r, strings.ToLower(strings.TrimSpace(form.Email)), form.Password, form.Remember); err != nil {
+		c.flashError(r, "Invalid credentials. Please try again.")
+		return web.Redirect(c.CPPrefix + "/login")
+	}
+
+	if u := auth.User[models.User](r); u != nil {
+		now := time.Now().UTC()
+		_ = model.Update(r, u, db.Values{"last_login": &now})
+	}
+	return web.Redirect(c.CPPrefix)
+}
+
+func (c *Controller) Logout(r *web.Request) *web.Response {
+	_ = auth.Logout(r)
+	return web.Redirect(c.CPPrefix + "/login")
+}
+
+// --- Dashboard ---
+
+type DashboardPage struct {
+	LayoutData
+	Counts struct {
+		Collections int
+		Entries     int
+		Taxonomies  int
+		Terms       int
+		Assets      int
+		Users       int
+		Redirects   int
+		Blueprints  int
+	}
+	RecentEntries []models.Entry
+}
+
+func (c *Controller) Dashboard(r *web.Request) *web.Response {
+	page := DashboardPage{LayoutData: c.layout(r, "Dashboard", "dashboard")}
+	page.Counts.Collections, _ = model.Query[models.Collection]().Count(r)
+	page.Counts.Entries, _ = model.Query[models.Entry]().Count(r)
+	page.Counts.Taxonomies, _ = model.Query[models.Taxonomy]().Count(r)
+	page.Counts.Terms, _ = model.Query[models.Term]().Count(r)
+	page.Counts.Assets, _ = model.Query[models.AssetMeta]().Count(r)
+	page.Counts.Users, _ = model.Query[models.User]().Count(r)
+	page.Counts.Redirects, _ = model.Query[models.Redirect]().Count(r)
+	page.Counts.Blueprints, _ = model.Query[models.Blueprint]().Count(r)
+	page.RecentEntries, _ = model.Query[models.Entry]().OrderByDesc("updated_at").Limit(8).Get(r)
+
+	return web.View("cms::cp.dashboard", page)
+}
+
+// --- Collections & Entries ---
+
+type CollectionsPage struct {
+	LayoutData
+	EntryCounts map[string]int
+}
+
+func (c *Controller) CollectionsIndex(r *web.Request) *web.Response {
+	page := CollectionsPage{
+		LayoutData:  c.layout(r, "Collections", "collections"),
+		EntryCounts: map[string]int{},
+	}
+	for _, col := range page.Collections {
+		n, _ := model.Query[models.Entry]().WhereEq("collection", col.Handle).Count(r)
+		page.EntryCounts[col.Handle] = n
+	}
+	return web.View("cms::cp.collections", page)
+}
+
+func (c *Controller) CollectionStore(r *web.Request) *web.Response {
+	var form struct {
+		Title    string `json:"title"`
+		Handle   string `json:"handle"`
+		Route    string `json:"route"`
+		Dated    bool   `json:"dated"`
+		Template string `json:"template"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		return web.Fail(err)
+	}
+	title := strings.TrimSpace(form.Title)
+	handle := strings.ToLower(strings.TrimSpace(form.Handle))
+	if handle == "" {
+		handle = slugify(title)
+	}
+	if title == "" || handle == "" {
+		c.flashError(r, "Collection title is required.")
+		return web.Redirect(c.CPPrefix + "/collections")
+	}
+	route := strings.TrimSpace(form.Route)
+	if route == "" {
+		route = "/" + handle + "/{slug}"
+	}
+	col := models.Collection{
+		Handle: handle,
+		Title:  title,
+		Settings: db.NewJSON(models.CollectionSettings{
+			Routes:              map[string]string{c.DefaultSite: route},
+			Dated:               form.Dated,
+			Template:            strings.TrimSpace(form.Template),
+			DefaultPublishState: true,
+			SortField:           "date",
+			SortDir:             "desc",
+		}),
+	}
+	if err := model.Create(r, &col); err != nil {
+		c.flashError(r, "Could not create collection: "+err.Error())
+		return web.Redirect(c.CPPrefix + "/collections")
+	}
+
+	// Create a default Statamic blueprint with Title + Bard Content + SEO fields
+	bp := models.Blueprint{
+		Namespace: "collections." + handle,
+		Handle:    handle,
+		Data:      db.NewJSON(blueprint.DefaultEntryData(title)),
+	}
+	if err := model.Create(r, &bp); err != nil {
+		return web.Fail(err)
+	}
+
+	c.flash(r, "Collection \""+title+"\" created.")
+	return web.Redirect(c.CPPrefix + "/collections/" + handle)
+}
+
+type EntriesPage struct {
+	LayoutData
+	Collection models.Collection
+	Entries    []models.Entry
+	Blueprints []models.Blueprint
+}
+
+func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
+	handle := r.PathValue("collection")
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	entries, err := model.Query[models.Entry]().
+		WhereEq("collection", handle).
+		OrderByDesc("updated_at").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	bps, err := model.Query[models.Blueprint]().WhereEq("namespace", "collections."+handle).OrderBy("handle").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	for i := range entries {
+		entries[i].Status = entries[i].ComputeStatus(&col, time.Now())
+	}
+	page := EntriesPage{
+		Blueprints: bps,
+		LayoutData: c.layout(r, col.Title, "collection:"+handle),
+		Collection: col,
+		Entries:    entries,
+	}
+	return web.View("cms::cp.entries", page)
+}
+
+// EntryFormField prepares a Blueprint field with its current value for the CP form.
+type EntryFormField struct {
+	blueprint.ResolvedField
+	Value     any
+	TextValue string
+	JSONValue string
+	BoolValue bool
+	Required  bool
+	Choices   string
+	Multiple  bool
+}
+
+type EntryFormPage struct {
+	LayoutData
+	Collection models.Collection
+	Entry      models.Entry
+	IsNew      bool
+	Images     string
+	Fields     map[string]EntryFormField
+	Tabs       []blueprint.ResolvedTab
+	Active     int
+	Errors     blueprint.ValidationErrors
+	DateString string
+}
+
+func (c *Controller) EntryCreate(r *web.Request) *web.Response {
+	handle := r.PathValue("collection")
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	now := time.Now().UTC()
+	entry := models.Entry{
+		Site:       c.DefaultSite,
+		Published:  col.Settings.V.DefaultPublishState,
+		Collection: handle,
+		Blueprint:  handle,
+		Date:       &now,
+		Data:       db.NewJSON(map[string]any{}),
+	}
+	if bp := r.URL.Query().Get("blueprint"); bp != "" {
+		entry.Blueprint = bp
+	}
+	return c.renderEntryForm(r, col, entry, true, nil)
+}
+
+func (c *Controller) EntryEdit(r *web.Request) *web.Response {
+	handle := r.PathValue("collection")
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	entry, err := model.Find[models.Entry](r, r.PathValue("entry"))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if entry.Collection != handle {
+		return web.Abort(404)
+	}
+	return c.renderEntryForm(r, col, entry, false, nil)
+}
+
+func entrySchema(r *web.Request, col models.Collection, handle string) (*blueprint.ResolvedSchema, error) {
+	ns := "collections." + col.Handle
+	bps, err := model.Query[models.Blueprint]().WhereEq("namespace", ns).OrderBy("id").Get(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(bps) == 0 {
+		return blueprint.Resolve(r, &models.Blueprint{Namespace: ns, Handle: col.Handle, Data: db.NewJSON(blueprint.DefaultEntryData(col.Title, col.Settings.V.Taxonomies...))})
+	}
+	for i := range bps {
+		if bps[i].Handle == handle {
+			return blueprint.Resolve(r, &bps[i])
+		}
+	}
+	return blueprint.Resolve(r, &bps[0])
+}
+
+func recentImages(r *web.Request) (string, error) {
+	containers, err := model.Query[models.AssetContainer]().Get(r)
+	if err != nil {
+		return "", err
+	}
+	rows, err := model.Query[models.AssetMeta]().OrderByDesc("updated_at").Limit(100).Get(r)
+	if err != nil {
+		return "", err
+	}
+	images := map[string]map[string]string{}
+	for _, m := range rows {
+		if !m.IsImage() {
+			continue
+		}
+		for i := range containers {
+			if containers[i].Handle == m.Container {
+				images[m.Container+"::"+m.Path] = map[string]string{"url": assets.URLFor(r, &containers[i], m.Path), "alt": m.Alt()}
+				break
+			}
+		}
+	}
+	b, err := json.Marshal(images)
+	return string(b), err
+}
+
+func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entry models.Entry, isNew bool, errs blueprint.ValidationErrors) *web.Response {
+	schema, err := entrySchema(r, col, entry.Blueprint)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if isNew {
+		entry.Blueprint = schema.Handle
+	}
+	formFields := map[string]EntryFormField{}
+	images := ""
+	active := 0
+tabs:
+	for i, t := range schema.Tabs {
+		for _, f := range schema.Fields {
+			if f.Tab == t.Handle && len(errs[f.Handle]) > 0 {
+				active = i
+				break tabs
+			}
+		}
+	}
+	for _, f := range schema.Fields {
+		// Slug, publish state and date live in entry columns and have dedicated controls.
+		if f.Handle == "slug" || f.Handle == "published" || f.Handle == "date" {
+			continue
+		}
+		val := entry.Field(f.Handle)
+		if val == nil && f.Default != nil {
+			val = f.Default
+		}
+		ff := EntryFormField{
+			ResolvedField: f,
+			Value:         val,
+		}
+		switch v := val.(type) {
+		case string:
+			ff.TextValue = v
+		case bool:
+			ff.BoolValue = v
+		case nil:
+		default:
+			if b, err := json.Marshal(v); err == nil {
+				ff.JSONValue = string(b)
+				ff.TextValue = string(b)
+			}
+		}
+		if f.Type == "bard" && images == "" {
+			images, err = recentImages(r)
+			if err != nil {
+				return web.Fail(err)
+			}
+		}
+		if f.Type == "bard" && ff.JSONValue == "" {
+			if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
+				if strings.HasPrefix(strings.TrimSpace(s), "[") {
+					ff.JSONValue = s
+				} else {
+					b, _ := json.Marshal([]map[string]any{
+						{"type": "paragraph", "content": []map[string]any{{"type": "text", "text": s}}},
+					})
+					ff.JSONValue = string(b)
+				}
+			} else {
+				ff.JSONValue = `[]`
+			}
+		}
+		if f.Width < 1 || f.Width > 100 {
+			ff.Width = 100
+		}
+		ff.Required = slices.Contains(f.Validate, "required")
+		if ff.JSONValue == "" {
+			b, _ := json.Marshal(val)
+			ff.JSONValue = string(b)
+		}
+		switch f.Type {
+		case "select", "radio", "button_group", "checkboxes", "entries", "terms", "assets":
+			choices := map[string]any{}
+			maps.Copy(choices, f.Options)
+			if options, ok := f.Raw["options"].([]any); ok {
+				for _, option := range options {
+					switch v := option.(type) {
+					case string:
+						choices[v] = v
+					case map[string]any:
+						if key, ok := v["key"].(string); ok {
+							choices[key] = v["value"]
+						} else if key, ok := v["value"].(string); ok {
+							choices[key] = v["label"]
+						}
+					}
+				}
+			}
+			ff.Multiple = f.Type == "checkboxes" || f.Raw["multiple"] == true
+			switch f.Type {
+			case "assets", "terms", "entries":
+				ff.Multiple = f.Raw["max_items"] != float64(1)
+				if _, ok := val.(string); ok && f.Raw["max_items"] == nil {
+					ff.Multiple = false
+				}
+			}
+			switch f.Type {
+			case "assets":
+				rows, err := model.Query[models.AssetMeta]().OrderBy("path").Get(r)
+				if err != nil {
+					return web.Fail(err)
+				}
+				for _, row := range rows {
+					key := row.Container + "::" + row.Path
+					if container, _ := f.Raw["container"].(string); container != "" {
+						if row.Container != container {
+							continue
+						}
+						key = row.Path
+					}
+					choices[key] = row.Path
+				}
+			case "entries":
+				rows, err := model.Query[models.Entry]().WhereEq("site", entry.Site).Get(r)
+				if err != nil {
+					return web.Fail(err)
+				}
+				for _, row := range rows {
+					if allowed, _ := f.Raw["collections"].([]any); len(allowed) == 0 || slices.Contains(allowed, any(row.Collection)) {
+						choices[row.ID] = row.Title() + " · " + row.Collection
+					}
+				}
+			case "terms":
+				rows, err := model.Query[models.Term]().WhereEq("site", entry.Site).Get(r)
+				if err != nil {
+					return web.Fail(err)
+				}
+				for _, row := range rows {
+					if allowed, _ := f.Raw["taxonomies"].([]any); len(allowed) == 0 || slices.Contains(allowed, any(row.Taxonomy)) {
+						choices[row.Slug] = row.Title() + " · " + row.Taxonomy
+					}
+				}
+			}
+			b, _ := json.Marshal(choices)
+			ff.Choices = string(b)
+		case "list":
+			if values, ok := val.([]any); ok {
+				var parts []string
+				for _, v := range values {
+					if str, ok := v.(string); ok {
+						parts = append(parts, str)
+					}
+				}
+				ff.TextValue = strings.Join(parts, ", ")
+			}
+		}
+		if len(errs[f.Handle]) > 0 && ff.Choices == "" {
+			if raw, ok := val.(string); ok && !json.Valid([]byte(raw)) {
+				ff.JSONValue = raw
+			}
+		}
+		formFields[f.Handle] = ff
+	}
+
+	dateStr := ""
+	if entry.Date != nil {
+		dateStr = entry.Date.Format("2006-01-02")
+	}
+	title := "New " + col.Title + " Entry"
+	if !isNew {
+		title = "Edit: " + entry.Title()
+	}
+
+	response := web.View("cms::cp.entry_form", EntryFormPage{
+		LayoutData: c.layout(r, title, "collection:"+col.Handle),
+		Collection: col,
+		Entry:      entry,
+		IsNew:      isNew,
+		Fields:     formFields,
+		DateString: dateStr,
+		Images:     images,
+		Tabs:       schema.Tabs,
+		Active:     active,
+		Errors:     errs,
+	})
+	if errs.HasErrors() {
+		return response.WithStatus(422)
+	}
+	return response
+}
+
+func (c *Controller) EntrySave(r *web.Request) *web.Response {
+	return c.submitEntry(r, false)
+}
+
+func (c *Controller) EntryPreview(r *web.Request) *web.Response {
+	return c.submitEntry(r, true)
+}
+
+func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
+	handle := r.PathValue("collection")
+	entryID := r.PathValue("entry")
+
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	var form struct {
+		Slug        string            `json:"slug"`
+		Published   bool              `json:"published"`
+		Date        string            `json:"date"`
+		Blueprint   string            `json:"blueprint"`
+		FieldValues map[string]string `json:"field"`
+		JSONFields  map[string]string `json:"json_field"`
+		BoolFields  map[string]string `json:"bool_field"`
+		ListFields  map[string]string `json:"list_field"`
+		SEO         map[string]string `json:"seo"`
+	}
+	if err := r.BindInto(&form); err != nil {
+		return web.Fail(err)
+	}
+
+	var existing models.Entry
+	isUpdate := entryID != ""
+	data := map[string]any{}
+	if isUpdate {
+		existing, err = model.Find[models.Entry](r, entryID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if existing.Collection != handle {
+			return web.Abort(404)
+		}
+		maps.Copy(data, existing.Data.V)
+	}
+
+	errs := blueprint.ValidationErrors{}
+	for k, v := range form.FieldValues {
+		data[k] = v
+	}
+	for k, rawJSON := range form.JSONFields {
+		rawJSON = strings.TrimSpace(rawJSON)
+		if rawJSON == "" {
+			data[k] = []any{}
+			continue
+		}
+		var parsed any
+		if err := json.Unmarshal([]byte(rawJSON), &parsed); err == nil {
+			data[k] = parsed
+		} else {
+			errs[k] = []string{"Invalid JSON. Correct it before saving."}
+			data[k] = rawJSON
+		}
+	}
+	for k, v := range form.BoolFields {
+		data[k] = v == "true" || v == "1" || v == "on"
+	}
+	for k, v := range form.ListFields {
+		items := []any{}
+		for _, part := range strings.Split(v, ",") {
+			if part = strings.TrimSpace(part); part != "" {
+				items = append(items, part)
+			}
+		}
+		data[k] = items
+	}
+	if len(form.SEO) > 0 {
+		seoMap := map[string]any{}
+		if prev, ok := data["seo"].(map[string]any); ok {
+			maps.Copy(seoMap, prev)
+		}
+		for k, v := range form.SEO {
+			if strings.TrimSpace(v) != "" {
+				seoMap[k] = strings.TrimSpace(v)
+			} else {
+				delete(seoMap, k)
+			}
+		}
+		if len(seoMap) > 0 {
+			data["seo"] = seoMap
+		} else {
+			delete(data, "seo")
+		}
+	}
+
+	slug := strings.TrimSpace(form.Slug)
+	if slug == "" {
+		if t, ok := data["title"].(string); ok {
+			slug = slugify(t)
+		}
+	}
+	if slug == "" {
+		slug = "untitled"
+	}
+
+	var entryDate *time.Time
+	if strings.TrimSpace(form.Date) != "" {
+		if isUpdate && existing.Date != nil && existing.Date.Format("2006-01-02") == form.Date {
+			entryDate = existing.Date
+		} else if t, err := time.Parse("2006-01-02", strings.TrimSpace(form.Date)); err == nil {
+			entryDate = &t
+		} else {
+			errs["date"] = []string{"Enter a valid publish date."}
+		}
+	} else if col.Settings.V.Dated {
+		now := time.Now().UTC()
+		entryDate = &now
+	}
+
+	bpHandle := form.Blueprint
+	if bpHandle == "" {
+		bpHandle = handle
+	}
+
+	schema, err := entrySchema(r, col, bpHandle)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !isUpdate && form.Blueprint != "" && bpHandle != schema.Handle {
+		return web.Abort(422)
+	}
+	if isUpdate && existing.Blueprint != "" && existing.Blueprint != bpHandle {
+		return web.Abort(422)
+	}
+	bpHandle = schema.Handle
+	if isUpdate && existing.Blueprint != "" {
+		bpHandle = existing.Blueprint
+	}
+	for _, f := range schema.Fields {
+		if f.Type == "bard" {
+			if _, sent := form.JSONFields[f.Handle]; sent {
+				switch v := data[f.Handle].(type) {
+				case []any:
+				case map[string]any:
+					if _, ok := v["content"].([]any); !ok || v["type"] != "doc" {
+						errs[f.Handle] = []string{"Use a Bard document or array."}
+					}
+				default:
+					errs[f.Handle] = []string{"Use a Bard document or array."}
+				}
+			}
+		}
+		v, ok := data[f.Handle].(string)
+		if !ok {
+			continue
+		}
+		switch f.Type {
+		case "integer", "float":
+			if v == "" {
+				data[f.Handle] = nil
+				continue
+			}
+			if f.Type == "integer" {
+				if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+					data[f.Handle] = n
+					continue
+				}
+			} else if n, err := strconv.ParseFloat(v, 64); err == nil && json.Valid([]byte(v)) {
+				data[f.Handle] = n
+				continue
+			}
+			errs[f.Handle] = []string{"Enter a valid number."}
+		}
+	}
+	entry := existing
+	if !isUpdate {
+		entry.Site = c.DefaultSite
+		entry.Collection = handle
+	}
+	entry.Data = db.NewJSON(data)
+	entry.Blueprint = bpHandle
+	entry.Date = entryDate
+	entry.Slug = slug
+	entry.Published = form.Published
+	entry.Status = entry.ComputeStatus(&col, time.Now().UTC())
+	entry.URI = entry.ComputeURI(&col)
+	if preview {
+		if errs.HasErrors() {
+			return web.Abort(422)
+		}
+		return c.RenderEntry(r, entry, col).WithHeader("Cache-Control", "private, no-store").WithHeader("X-Robots-Tag", "noindex")
+	}
+	validationData := maps.Clone(data)
+	validationData["slug"] = slug
+	validationData["published"] = form.Published
+	validationData["date"] = form.Date
+	maps.Copy(errs, blueprint.ValidateData(schema, validationData))
+	if errs.HasErrors() {
+		entry.Slug = form.Slug
+		return c.renderEntryForm(r, col, entry, !isUpdate, errs)
+	}
+	if isUpdate {
+		if err := model.Update(r, &entry, db.Values{
+			"slug":      entry.Slug,
+			"published": entry.Published,
+			"status":    entry.Status,
+			"uri":       entry.URI,
+			"date":      entry.Date,
+			"blueprint": entry.Blueprint,
+			"data":      entry.Data,
+		}); err != nil {
+			return web.Fail(err)
+		}
+		c.flash(r, "Entry saved.")
+		return web.Redirect(c.CPPrefix + "/collections/" + handle + "/entries/" + entry.ID)
+	}
+
+	if err := model.Create(r, &entry); err != nil {
+		return web.Fail(err)
+	}
+	c.flash(r, "Entry created.")
+	return web.Redirect(c.CPPrefix + "/collections/" + handle + "/entries/" + entry.ID)
+}
+
+func (c *Controller) EntryDelete(r *web.Request) *web.Response {
+	handle := r.PathValue("collection")
+	entry, err := model.Find[models.Entry](r, r.PathValue("entry"))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if entry.Collection != handle {
+		return web.Abort(404)
+	}
+	if err := model.Delete(r, &entry); err != nil {
+		return web.Fail(err)
+	}
+	c.flash(r, "Entry deleted.")
+	return web.Redirect(c.CPPrefix + "/collections/" + handle)
+}
+
+func slugify(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	var sb strings.Builder
+	prevDash := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			sb.WriteRune(r)
+			prevDash = false
+		} else if !prevDash && sb.Len() > 0 {
+			sb.WriteByte('-')
+			prevDash = true
+		}
+	}
+	return strings.Trim(sb.String(), "-")
+}

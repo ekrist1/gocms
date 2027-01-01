@@ -1,0 +1,74 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+{{if .NewPlainToken}}
+<div class="mb-6 rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">
+    <div class="font-semibold mb-1">New Personal Access Token (shown once):</div>
+    <code class="block rounded bg-white border border-indigo-200 px-3 py-2 font-mono text-xs select-all">{{.NewPlainToken}}</code>
+</div>
+{{end}}
+
+<div class="grid lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-6">
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">CMS Users</div>
+            <div class="divide-y divide-slate-100">
+                {{range .Users}}
+                <div class="px-6 py-3.5 flex items-center justify-between text-sm">
+                    <div>
+                        <div class="font-medium text-slate-900">{{.Name}}</div>
+                        <div class="text-xs text-slate-500">{{.Email}}</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        {{if .Super}}
+                        <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-indigo-50 text-indigo-700">Super Admin</span>
+                        {{end}}
+                        {{range .Roles.V}}
+                        <span class="px-2 py-0.5 text-xs rounded-full bg-slate-100 text-slate-600">{{.}}</span>
+                        {{end}}
+                    </div>
+                </div>
+                {{end}}
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-6">
+            <h2 class="font-semibold text-slate-900 mb-2">REST API Personal Access Token</h2>
+            <p class="text-xs text-slate-500 mb-4">Generate a Bearer token for authenticating against <code>/api{{.APIPrefix}}</code>.</p>
+            <form method="POST" action="{{.CPPrefix}}/tokens" class="flex gap-3">
+                {{csrfField}}
+                <input name="name" placeholder="Token name (e.g. Deploy Script)" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <button type="submit" class="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">Generate Token</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
+        <h2 class="font-semibold text-slate-900 mb-4">Create User</h2>
+        <form method="POST" action="{{.CPPrefix}}/users" class="space-y-4">
+            {{csrfField}}
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Name</label>
+                <input name="name" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Email</label>
+                <input type="email" name="email" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Password (min 8 chars)</label>
+                <input type="password" name="password" required minlength="8" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Roles (comma separated)</label>
+                <input name="roles" placeholder="editor" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="super" value="true" class="rounded border-slate-300 text-indigo-600">
+                Super Administrator
+            </label>
+            <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Create User</button>
+        </form>
+    </div>
+</div>
+{{end}}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{head}}
+    <link rel="stylesheet" href="{{vendorAsset "cms" "panel.css"}}">
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    {{if .UISDK}}
+    <link rel="stylesheet" href="{{.UISDKStyleURL}}">
+    <script type="module" src="{{.UISDKScriptURL}}"></script>
+    {{end}}
+    <link rel="stylesheet" href="{{vendorAsset "cms" "cp.css"}}">
+</head>
+<body class="min-h-screen bg-white text-slate-900 antialiased flex flex-col">
+    <header class="border-b border-slate-200 bg-white/90 backdrop-blur sticky top-0 z-10">
+        <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
+            <a href="/" class="font-bold text-lg tracking-tight text-slate-950">{{.SiteName}}</a>
+            <nav class="flex items-center gap-5 text-sm text-slate-600">
+                <a href="/" class="hover:text-slate-950">Home</a>
+                <a href="/cp" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">Control Panel</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto px-6 py-12">
+        {{block "content" .}}{{end}}
+    </main>
+
+    <footer class="border-t border-slate-200 py-8 text-center text-xs text-slate-500">
+        Powered by GoCMS &amp; Laravel Go
+    </footer>
+</body>
+</html>

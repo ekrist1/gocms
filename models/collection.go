@@ -1,0 +1,228 @@
+package models
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"strings"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+)
+
+// CollectionStructure mirrors Statamic's collection structure configuration.
+type CollectionStructure struct {
+	Root        bool `json:"root,omitempty" yaml:"root,omitempty"`
+	MaxDepth    int  `json:"max_depth,omitempty" yaml:"max_depth,omitempty"`
+	ExpectsRoot bool `json:"expects_root,omitempty" yaml:"expects_root,omitempty"`
+}
+
+// CollectionSettings mirrors Statamic's collection YAML/JSON settings.
+type CollectionSettings struct {
+	Routes              map[string]string    `json:"routes,omitempty" yaml:"routes,omitempty"`
+	Template            string               `json:"template,omitempty" yaml:"template,omitempty"`
+	Layout              string               `json:"layout,omitempty" yaml:"layout,omitempty"`
+	Mount               string               `json:"mount,omitempty" yaml:"mount,omitempty"`
+	Dated               bool                 `json:"dated,omitempty" yaml:"dated,omitempty"`
+	PastDateBehavior    string               `json:"past_date_behavior,omitempty" yaml:"past_date_behavior,omitempty"`
+	FutureDateBehavior  string               `json:"future_date_behavior,omitempty" yaml:"future_date_behavior,omitempty"`
+	DefaultPublishState bool                 `json:"default_publish_state,omitempty" yaml:"default_publish_state,omitempty"`
+	SortDir             string               `json:"sort_dir,omitempty" yaml:"sort_dir,omitempty"`
+	SortField           string               `json:"sort_field,omitempty" yaml:"sort_field,omitempty"`
+	Taxonomies          []string             `json:"taxonomies,omitempty" yaml:"taxonomies,omitempty"`
+	Sites               []string             `json:"sites,omitempty" yaml:"sites,omitempty"`
+	Structure           *CollectionStructure `json:"structure,omitempty" yaml:"structure,omitempty"`
+	Revisions           bool                 `json:"revisions,omitempty" yaml:"revisions,omitempty"`
+	SearchIndex         string               `json:"search_index,omitempty" yaml:"search_index,omitempty"`
+	Inject              map[string]any       `json:"inject,omitempty" yaml:"inject,omitempty"`
+}
+
+// Collection represents a Statamic collection stored in the collections table.
+type Collection struct {
+	model.Model
+
+	ID        int64                       `json:"id"`
+	Handle    string                      `json:"handle"`
+	Title     string                      `json:"title"`
+	Settings  db.JSON[CollectionSettings] `json:"settings"`
+	CreatedAt time.Time                   `json:"created_at"`
+	UpdatedAt time.Time                   `json:"updated_at"`
+}
+
+func (Collection) TableName() string { return "collections" }
+
+// RoutePattern returns the route template for site (e.g. "/blog/{slug}").
+func (c Collection) RoutePattern(site string) string {
+	if c.Settings.V.Routes == nil {
+		return ""
+	}
+	if r, ok := c.Settings.V.Routes[site]; ok && r != "" {
+		return r
+	}
+	if r, ok := c.Settings.V.Routes["default"]; ok && r != "" {
+		return r
+	}
+	return ""
+}
+
+// Entry represents a Statamic entry stored in the entries table.
+// Custom blueprint fields live in Data (JSONB) without manipulation.
+type Entry struct {
+	model.Model
+
+	ID         string                  `json:"id" db:",uuid"`
+	Site       string                  `json:"site"`
+	OriginID   *string                 `json:"origin_id"`
+	Published  bool                    `json:"published"`
+	Status     string                  `json:"status"`
+	Slug       string                  `json:"slug"`
+	URI        *string                 `json:"uri"`
+	Date       *time.Time              `json:"date"`
+	Order      *int64                  `json:"order"`
+	Collection string                  `json:"collection"`
+	Blueprint  string                  `json:"blueprint"`
+	Data       db.JSON[map[string]any] `json:"data"`
+	CreatedAt  time.Time               `json:"created_at"`
+	UpdatedAt  time.Time               `json:"updated_at"`
+}
+
+func (Entry) TableName() string { return "entries" }
+
+// Title returns the entry's title from Data["title"], falling back to Slug.
+func (e Entry) Title() string {
+	if e.Data.V != nil {
+		if t, ok := e.Data.V["title"].(string); ok && t != "" {
+			return t
+		}
+	}
+	return e.Slug
+}
+
+// Field returns the value for key in Data, or nil if absent.
+func (e Entry) Field(key string) any {
+	if e.Data.V == nil {
+		return nil
+	}
+	return e.Data.V[key]
+}
+
+// StringField returns a string field value from Data.
+func (e Entry) StringField(key string) string {
+	if v, ok := e.Field(key).(string); ok {
+		return v
+	}
+	return ""
+}
+
+// ComputeStatus calculates Statamic's status ("published", "draft", "scheduled", "expired")
+// from Published, Date, and collection date behavior.
+func (e Entry) ComputeStatus(col *Collection, now time.Time) string {
+	if !e.Published {
+		return "draft"
+	}
+	if col != nil && col.Settings.V.Dated && e.Date != nil {
+		if e.Date.After(now) && col.Settings.V.FutureDateBehavior == "private" {
+			return "scheduled"
+		}
+		if e.Date.Before(now) && col.Settings.V.PastDateBehavior == "private" {
+			return "expired"
+		}
+	}
+	return "published"
+}
+
+// ComputeURI expands the collection's route pattern (e.g., "/blog/{year}/{month}/{slug}" or "/{slug}")
+// into a normalized leading-slash URI.
+func (e Entry) ComputeURI(col *Collection) *string {
+	if col == nil {
+		return e.URI
+	}
+	pattern := col.RoutePattern(e.Site)
+	if pattern == "" {
+		return nil
+	}
+	if pattern == "/" && (e.Slug == "home" || e.Slug == "") {
+		root := "/"
+		return &root
+	}
+
+	repl := map[string]string{
+		"{slug}":       e.Slug,
+		"{id}":         e.ID,
+		"{collection}": e.Collection,
+		"{mount}":      strings.Trim(col.Settings.V.Mount, "/"),
+	}
+	if e.Date != nil {
+		repl["{year}"] = fmt.Sprintf("%04d", e.Date.Year())
+		repl["{month}"] = fmt.Sprintf("%02d", int(e.Date.Month()))
+		repl["{day}"] = fmt.Sprintf("%02d", e.Date.Day())
+	}
+	// Support Statamic's {{ slug }} double-brace syntax as well as {slug}
+	uri := pattern
+	for k, v := range repl {
+		uri = strings.ReplaceAll(uri, k, v)
+		inner := strings.TrimSuffix(strings.TrimPrefix(k, "{"), "}")
+		uri = strings.ReplaceAll(uri, "{{ "+inner+" }}", v)
+		uri = strings.ReplaceAll(uri, "{{"+inner+"}}", v)
+	}
+	// Handle home slug on root-structured collections
+	if e.Slug == "home" && col.Settings.V.Structure != nil && col.Settings.V.Structure.Root {
+		root := "/"
+		return &root
+	}
+	// Collapse duplicate slashes
+	for strings.Contains(uri, "//") {
+		uri = strings.ReplaceAll(uri, "//", "/")
+	}
+	if !strings.HasPrefix(uri, "/") {
+		uri = "/" + uri
+	}
+	if len(uri) > 1 {
+		uri = strings.TrimRight(uri, "/")
+	}
+	return &uri
+}
+
+// ResolvedData merges origin entry data underneath localized entry data,
+// mirroring Statamic's multi-site origin inheritance.
+func (e Entry) ResolvedData(ctx context.Context) (map[string]any, error) {
+	merged := map[string]any{}
+	if e.OriginID != nil && *e.OriginID != "" {
+		origin, err := model.Find[Entry](ctx, *e.OriginID)
+		if err == nil {
+			originData, err := origin.ResolvedData(ctx)
+			if err == nil {
+				maps.Copy(merged, originData)
+			}
+		}
+	}
+	maps.Copy(merged, e.Data.V)
+	return merged, nil
+}
+
+// TreeNode mirrors Statamic's structure/navigation tree node JSON shape.
+type TreeNode struct {
+	ID       string         `json:"id,omitempty" yaml:"id,omitempty"`
+	Entry    string         `json:"entry,omitempty" yaml:"entry,omitempty"`
+	Title    string         `json:"title,omitempty" yaml:"title,omitempty"`
+	URL      string         `json:"url,omitempty" yaml:"url,omitempty"`
+	Data     map[string]any `json:"data,omitempty" yaml:"data,omitempty"`
+	Children []TreeNode     `json:"children,omitempty" yaml:"children,omitempty"`
+}
+
+// Tree stores ordered hierarchical trees for structured collections and navigations.
+type Tree struct {
+	model.Model
+
+	ID        int64                   `json:"id"`
+	Handle    string                  `json:"handle"`
+	Type      string                  `json:"type"` // "collection" or "navigation"
+	Site      string                  `json:"site"`
+	Tree      db.JSON[[]TreeNode]     `json:"tree"`
+	Settings  db.JSON[map[string]any] `json:"settings"`
+	CreatedAt time.Time               `json:"created_at"`
+	UpdatedAt time.Time               `json:"updated_at"`
+}
+
+func (Tree) TableName() string { return "trees" }

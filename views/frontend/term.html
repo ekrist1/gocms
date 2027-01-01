@@ -1,0 +1,24 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+<header class="mb-8">
+    <div class="text-xs uppercase tracking-wider font-semibold text-indigo-600 mb-2">{{.Taxonomy.Title}}</div>
+    <h1 class="text-3xl font-bold tracking-tight text-slate-950">{{.Title}}</h1>
+    {{with (index .Term.Data.V "description")}}
+    <p class="mt-2 text-slate-600">{{.}}</p>
+    {{end}}
+</header>
+
+<div class="divide-y divide-slate-200">
+    {{range .Entries}}
+    <article class="py-6">
+        <a href="{{with .URI}}{{.}}{{else}}/{{.Slug}}{{end}}" class="text-xl font-semibold text-slate-900 hover:text-indigo-600">{{.Title}}</a>
+        {{with (index .Data.V "excerpt")}}
+        <p class="mt-2 text-sm text-slate-600">{{.}}</p>
+        {{end}}
+    </article>
+    {{else}}
+    <p class="text-sm text-slate-500">No entries tagged with {{.Title}} yet.</p>
+    {{end}}
+</div>
+{{end}}

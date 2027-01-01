@@ -1,0 +1,53 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+    <a href="{{.CPPrefix}}/collections" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
+        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Collections</div>
+        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Collections}}</div>
+        <div class="mt-1 text-xs text-slate-500">{{.Counts.Entries}} entries</div>
+    </a>
+    <a href="{{.CPPrefix}}/taxonomies" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
+        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Taxonomies</div>
+        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Taxonomies}}</div>
+        <div class="mt-1 text-xs text-slate-500">{{.Counts.Terms}} terms</div>
+    </a>
+    <a href="{{.CPPrefix}}/assets" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
+        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Assets</div>
+        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Assets}}</div>
+        <div class="mt-1 text-xs text-slate-500">S3 / Object Storage</div>
+    </a>
+    <a href="{{.CPPrefix}}/redirects" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
+        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Redirects &amp; Users</div>
+        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Redirects}}</div>
+        <div class="mt-1 text-xs text-slate-500">{{.Counts.Users}} users · {{.Counts.Blueprints}} blueprints</div>
+    </a>
+</div>
+
+<div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h2 class="font-semibold text-slate-900">Recently Updated Entries</h2>
+        <a href="{{.CPPrefix}}/collections" class="text-sm text-indigo-600 hover:underline">Manage Collections →</a>
+    </div>
+    <div class="divide-y divide-slate-100">
+        {{range .RecentEntries}}
+        <a href="{{$.CPPrefix}}/collections/{{.Collection}}/entries/{{.ID}}" class="px-6 py-3.5 flex items-center justify-between hover:bg-slate-50 transition">
+            <div>
+                <div class="font-medium text-slate-900">{{.Title}}</div>
+                <div class="text-xs text-slate-500">{{.Collection}} · {{with .URI}}{{.}}{{else}}/{{.Slug}}{{end}}</div>
+            </div>
+            <div class="flex items-center gap-3">
+                {{if .Published}}
+                <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700">Published</span>
+                {{else}}
+                <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-amber-50 text-amber-700">Draft</span>
+                {{end}}
+                <span class="text-xs text-slate-400">{{.UpdatedAt.Format "Jan 2, 2006"}}</span>
+            </div>
+        </a>
+        {{else}}
+        <div class="px-6 py-10 text-center text-sm text-slate-500">No entries yet. Create a collection to start publishing content.</div>
+        {{end}}
+    </div>
+</div>
+{{end}}

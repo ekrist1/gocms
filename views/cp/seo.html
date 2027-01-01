@@ -1,0 +1,59 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="bg-white rounded-xl border border-slate-200 p-6 max-w-3xl">
+    <div class="flex items-center justify-between mb-6">
+        <div>
+            <h2 class="font-semibold text-slate-900">Site-Wide SEO Defaults</h2>
+            <p class="text-xs text-slate-500">Cascades automatically to entries, terms, <code>/sitemap.xml</code>, and <code>/robots.txt</code>.</p>
+        </div>
+        <div class="flex gap-2 text-xs">
+            <a href="/sitemap.xml" target="_blank" class="px-2.5 py-1 rounded bg-slate-100 text-slate-700 hover:bg-slate-200">sitemap.xml ↗</a>
+            <a href="/robots.txt" target="_blank" class="px-2.5 py-1 rounded bg-slate-100 text-slate-700 hover:bg-slate-200">robots.txt ↗</a>
+        </div>
+    </div>
+
+    <form method="POST" action="{{.CPPrefix}}/seo" class="space-y-4">
+        {{csrfField}}
+        <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Site Name</label>
+                <input name="site_name" value="{{.SiteSEO.SiteName}}" placeholder="{{.SiteName}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Title Separator</label>
+                <input name="title_separator" value="{{.SiteSEO.TitleSeparator | default "·"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+        </div>
+        <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Default Meta Description</label>
+            <textarea name="description" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">{{.SiteSEO.Description}}</textarea>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Default Robots</label>
+                <input name="robots" value="{{.SiteSEO.Robots | default "index, follow"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Default OG Image URL</label>
+                <input name="og_image" value="{{.SiteSEO.OGImage}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Twitter Card</label>
+                <input name="twitter_card" value="{{.SiteSEO.TwitterCard | default "summary_large_image"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Twitter Handle</label>
+                <input name="twitter_handle" value="{{.SiteSEO.TwitterHandle}}" placeholder="@mybrand" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+        </div>
+        <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Custom robots.txt (leave blank for automatic)</label>
+            <textarea name="robots_txt" rows="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono">{{.SiteSEO.RobotsTxt}}</textarea>
+        </div>
+        <button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Save SEO Settings</button>
+    </form>
+</div>
+{{end}}

@@ -1,0 +1,57 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="grid md:grid-cols-3 gap-6">
+    <div class="md:col-span-2 space-y-6">
+        {{range .Items}}
+        <div class="bg-white rounded-xl border border-slate-200 p-6">
+            <div class="flex items-center justify-between mb-3">
+                <div>
+                    <h2 class="font-semibold text-slate-900">{{.Set.Title}}</h2>
+                    <div class="text-xs text-slate-500 font-mono">handle: {{.Set.Handle}}</div>
+                </div>
+            </div>
+            <form x-data="globals" data-values="{{.DataJSON}}" @submit="submit($event)" method="POST" action="{{$.CPPrefix}}/globals/{{.Set.Handle}}" class="space-y-3">
+                {{csrfField}}
+                <input type="hidden" name="data_json" x-ref="payload" value="{{.DataJSON}}">
+                <div x-show="raw===null">
+                  <template x-for="(row,i) in rows">
+                    <div class="grid gap-2 mb-4">
+                      <div class="flex gap-2">
+                        <input class="control" x-model="row.key" aria-label="Key" placeholder="site_name">
+                        <select class="secondary" x-model="row.type" aria-label="Value type"><option>Text</option><option>JSON</option></select>
+                        <button type="button" class="secondary" title="Remove setting" @click="rows.splice(i,1)">×</button>
+                      </div>
+                      <textarea class="control" rows="2" :aria-label="row.key" x-model="row.value"></textarea>
+                    </div>
+                  </template>
+                  <button type="button" class="secondary" @click="rows.push({key:'',type:'Text',value:''})">+ Add setting</button>
+                </div>
+                <textarea class="control font-mono" rows="12" x-show="raw!==null" x-model="raw"></textarea>
+                <p class="text-rose-700 text-sm" role="alert" x-text="error"></p>
+                <button type="button" class="secondary" @click="toggle()" x-text="raw===null?'Advanced JSON':'Visual editor'"></button>
+                <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500">Save Globals</button>
+            </form>
+        </div>
+        {{else}}
+        <div class="bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">No global sets configured yet.</div>
+        {{end}}
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
+        <h2 class="font-semibold text-slate-900 mb-4">Create Global Set</h2>
+        <form method="POST" action="{{.CPPrefix}}/globals" class="space-y-4">
+            {{csrfField}}
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Title</label>
+                <input name="title" required placeholder="Site Settings" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Handle</label>
+                <input name="handle" placeholder="site" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Create Global Set</button>
+        </form>
+    </div>
+</div>
+{{end}}

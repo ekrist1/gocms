@@ -1,0 +1,145 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}" data-images="{{.Images}}" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview" x-data="publish" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="$el.requestSubmit()" @keydown.window.prevent.meta.s="$el.requestSubmit()">
+    {{csrfField}}
+    <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
+
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-2">
+            <a href="{{.CPPrefix}}/collections/{{.Collection.Handle}}" class="text-sm text-slate-500 hover:text-slate-900">← {{.Collection.Title}}</a>
+            {{if not .IsNew}}
+            {{with .Entry.URI}}
+            <a href="{{.}}" target="_blank" class="ml-3 text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">View saved page ↗</a>
+            {{end}}
+            {{end}}
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="hint" x-show="dirty">Unsaved changes</span>
+            <button type="button" class="secondary" @click="live=!live; if(live) refresh()" x-text="live?'Close preview':'Live preview'"></button>
+            <button type="submit" class="primary">Save entry</button>
+        </div>
+    </div>
+    {{if .Errors}}<div class="text-rose-700 mb-4" role="alert">Please correct the highlighted fields before saving.{{range .Errors}}{{range .}} <div>{{.}}</div>{{end}}{{end}}</div>{{end}}
+    <div class="workspace">
+    <div class="entry-grid grid lg:grid-cols-4 gap-6">
+      <div class="lg:col-span-3 min-w-0 space-y-4">
+        <div class="flex flex-wrap gap-2">
+          {{range $i,$tab:=.Tabs}}
+          <button type="button" @click="tab={{$i}}" :class="tab==={{$i}}?'primary':'secondary'">{{$tab.Display}}</button>
+          {{end}}
+          <button type="button" @click="tab=-1" :class="tab===-1?'primary':'secondary'">SEO</button>
+        </div>
+        {{range $i,$tab:=.Tabs}}
+        <div x-show="tab==={{$i}}" class="space-y-5">
+          {{range .Sections}}
+          <section class="panel">
+            {{if .Display}}<h2 class="font-semibold mb-2">{{.Display}}</h2>{{end}}
+            {{if .Instructions}}<p class="hint">{{.Instructions}}</p>{{end}}
+            <div class="flex flex-wrap -mx-2">
+            {{range .Fields}}
+            {{with index $.Fields .Handle}}
+            <div class="publish-field" style="width:{{.Width}}%">
+              <label for="f-{{.Handle}}" class="block mb-1 text-sm font-medium">{{.Display}}{{if .Required}} <span class="text-rose-600">*</span>{{end}}</label>
+              {{if .Instructions}}<p class="hint mb-2">{{.Instructions}}</p>{{end}}
+              {{if eq .Type "bard"}}
+              <div class="bard" data-sets="{{.SetsJSON}}" x-ignore>
+                <textarea class="control" rows="10" id="f-{{.Handle}}" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
+              </div>
+              {{else if .Choices}}
+              <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}">
+                <input type="hidden" name="json_field[{{.Handle}}]" :value="JSON.stringify(value)">
+                <select class="control" id="f-{{.Handle}}" {{if .Multiple}}multiple size="5"{{end}} x-model="value">
+                  {{if not .Multiple}}<option value="">Choose…</option>{{end}}
+                  <template x-for="(label,key) in options"><option :value="key" x-text="label"></option></template>
+                </select>
+                {{if .Multiple}}<p class="hint">Hold Ctrl or ⌘ to select multiple items.</p>{{end}}
+              </div>
+              {{else if eq .Type "toggle"}}
+              <div x-data="{on:{{.BoolValue}}}"><input type="hidden" name="bool_field[{{.Handle}}]" :value="on"><input type="checkbox" id="f-{{.Handle}}" x-model="on"></div>
+              {{else if or (eq .Type "textarea") (eq .Type "markdown") (eq .Type "code")}}
+              <textarea class="control" id="f-{{.Handle}}" rows="{{if eq .Type "textarea"}}3{{else}}8{{end}}" name="field[{{.Handle}}]" placeholder="{{.Placeholder}}">{{.TextValue}}</textarea>
+              {{else if eq .Type "list"}}
+              <input class="control" id="f-{{.Handle}}" name="list_field[{{.Handle}}]" value="{{.TextValue}}" placeholder="Comma-separated values">
+              {{else if or (eq .Type "grid") (eq .Type "group") (eq .Type "replicator") (eq .Type "array") (eq .Type "table")}}
+              <textarea class="control font-mono" id="f-{{.Handle}}" rows="6" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
+              {{else}}
+              <input class="control" id="f-{{.Handle}}" name="field[{{.Handle}}]" value="{{.TextValue}}" placeholder="{{.Placeholder}}"
+                {{if or (eq .Type "integer") (eq .Type "float")}}type="number" step="{{if eq .Type "float"}}any{{else}}1{{end}}"
+                {{else if or (eq .Type "date") (eq .Type "time") (eq .Type "color")}}type="{{.Type}}"{{end}}>
+              {{end}}
+              {{range index $.Errors .Handle}}<p class="text-sm mt-1 text-rose-700">{{.}}</p>{{end}}
+            </div>
+            {{end}}
+            {{end}}
+            </div>
+          </section>
+          {{end}}
+        </div>
+        {{end}}
+            <!-- SEO Panel -->
+            <div x-show="tab===-1" x-cloak class="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+                <h2 class="font-semibold text-slate-900">Entry SEO Overrides</h2>
+                <p class="text-xs text-slate-500">Leave blank to cascade from Collection &amp; Site SEO defaults.</p>
+                {{$seoMap := index .Entry.Data.V "seo"}}
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">SEO Title</label>
+                    <input name="seo[title]" value="{{if $seoMap}}{{index $seoMap "title"}}{{end}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Meta Description</label>
+                    <textarea name="seo[description]" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">{{if $seoMap}}{{index $seoMap "description"}}{{end}}</textarea>
+                </div>
+                <div class="grid sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1">Canonical URL</label>
+                        <input name="seo[canonical_url]" value="{{if $seoMap}}{{index $seoMap "canonical_url"}}{{end}}" placeholder="https://..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1">Robots</label>
+                        <input name="seo[robots]" value="{{if $seoMap}}{{index $seoMap "robots"}}{{end}}" placeholder="index, follow" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Open Graph Image URL</label>
+                    <input name="seo[image]" value="{{if $seoMap}}{{index $seoMap "image"}}{{end}}" placeholder="https://..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                </div>
+            </div>
+        </div>
+
+        <!-- Entry Sidebar Meta -->
+        <div class="space-y-4">
+            <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+                <p class="hint">Blueprint · {{.Entry.Blueprint}}</p><h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Publishing</h3>
+                <label class="flex items-center justify-between text-sm">
+                    <span class="font-medium text-slate-700">Published</span>
+                    <input type="checkbox" name="published" value="true" {{if .Entry.Published}}checked{{end}} class="rounded border-slate-300 text-indigo-600 h-4 w-4">
+                </label>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Slug</label>
+                    <input name="slug" value="{{.Entry.Slug}}" placeholder="auto-from-title" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Publish Date</label>
+                    <input type="date" name="date" value="{{.DateString}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs">
+                </div>
+                {{if not .IsNew}}
+                <div class="pt-3 border-t border-slate-100 text-[11px] text-slate-400 space-y-1 font-mono">
+                    <div>ID: {{.Entry.ID}}</div>
+                    <div>Site: {{.Entry.Site}}</div>
+                    <div>Status: {{.Entry.Status}}</div>
+                </div>
+                {{end}}
+            </div>
+        </div>
+    </div>
+    <aside class="preview-pane" x-show="live" x-cloak>
+        <div class="flex items-center gap-2 mb-2">
+            <span class="hint flex-1" x-text="status"></span>
+            <button type="button" class="secondary" @click="small=!small" x-text="small?'Full width':'Mobile'"></button>
+        </div>
+        <iframe x-ref="page" title="Unsaved entry preview" sandbox="" :style="small?'max-width:390px':''"></iframe>
+    </aside>
+    </div>
+</form>
+{{end}}

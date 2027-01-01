@@ -1,0 +1,51 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="grid md:grid-cols-3 gap-6">
+    <div class="md:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Collections</div>
+        <div class="divide-y divide-slate-100">
+            {{range .Collections}}
+            <div class="px-6 py-4 flex items-center justify-between hover:bg-slate-50">
+                <div>
+                    <a href="{{$.CPPrefix}}/collections/{{.Handle}}" class="font-semibold text-slate-900 hover:text-indigo-600">{{.Title}}</a>
+                    <div class="text-xs text-slate-500 mt-0.5">
+                        Handle: <code>{{.Handle}}</code> · Route: <code>{{.RoutePattern "default" | default "none"}}</code>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="px-2.5 py-1 text-xs rounded-full bg-slate-100 text-slate-600">{{index $.EntryCounts .Handle}} entries</span>
+                    <a href="{{$.CPPrefix}}/collections/{{.Handle}}/create" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-500">+ Entry</a>
+                </div>
+            </div>
+            {{else}}
+            <div class="px-6 py-10 text-center text-sm text-slate-500">No collections yet.</div>
+            {{end}}
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
+        <h2 class="font-semibold text-slate-900 mb-4">Create Collection</h2>
+        <form method="POST" action="{{.CPPrefix}}/collections" class="space-y-4">
+            {{csrfField}}
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Title</label>
+                <input name="title" required placeholder="Blog Posts" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Handle (optional)</label>
+                <input name="handle" placeholder="blog" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Route Pattern</label>
+                <input name="route" placeholder="/blog/{slug}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="dated" value="true" class="rounded border-slate-300 text-indigo-600">
+                Dated entries
+            </label>
+            <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Create Collection</button>
+        </form>
+    </div>
+</div>
+{{end}}

@@ -1,0 +1,77 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div x-data="{editing:null}" class="grid lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Active Redirects</div>
+        <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                <tr>
+                    <th class="px-4 py-3">Source</th>
+                    <th class="px-4 py-3">Destination</th>
+                    <th class="px-4 py-3">Code</th>
+                    <th class="px-4 py-3">Hits</th>
+                    <th class="px-4 py-3"></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {{range .Redirects}}
+                <tr>
+                    <td class="px-4 py-3 font-mono text-xs">{{.Source}} <span class="text-slate-400">({{.MatchType}})</span></td>
+                    <td class="px-4 py-3 font-mono text-xs text-slate-600">{{.Destination | default "—"}}</td>
+                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-xs font-mono">{{.Type}}</span></td>
+                    <td class="px-4 py-3 text-xs text-slate-500">{{.Hits}}</td>
+                    <td class="px-4 py-3 text-right">
+                        <button type="button" class="text-xs text-indigo-600 mr-2" data-id="{{.ID}}" data-source="{{.Source}}" data-destination="{{.Destination}}" data-type="{{.Type}}" data-match_type="{{.MatchType}}" data-description="{{with .Description}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))">Edit</button>
+                        <form method="POST" action="{{$.CPPrefix}}/redirects/{{.ID}}/delete" onsubmit="return confirm('Delete redirect?')">
+                            {{csrfField}}
+                            <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {{else}}
+                <tr><td colspan="5" class="px-6 py-10 text-center text-slate-500">No redirects configured.</td></tr>
+                {{end}}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
+        <h2 class="font-semibold text-slate-900 mb-4" x-text="editing?'Edit Redirect':'Add Redirect '"></h2>
+        <form method="POST" x-ref="edit" data-base="{{.CPPrefix}}/redirects" :action="$el.dataset.base+(editing?'/'+editing.id:'')" class="space-y-4">
+            {{csrfField}}
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Source Path</label>
+                <input name="source" :value="editing?.source ?? ''" required placeholder="/old-page or /blog/*" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Destination URL</label>
+                <input name="destination" :value="editing?.destination ?? ''" placeholder="/new-page or /articles/$1" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">HTTP Code</label>
+                    <select name="type" :value="editing?.type ?? '301'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="301">301 Permanent</option>
+                        <option value="302">302 Temporary</option>
+                        <option value="307">307 Temp (strict)</option>
+                        <option value="308">308 Perm (strict)</option>
+                        <option value="410">410 Gone</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">Match Type</label>
+                    <select name="match_type" :value="editing?.match_type ?? 'exact'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="exact">Exact</option>
+                        <option value="wildcard">Wildcard (*)</option>
+                        <option value="regex">Regex</option>
+                    </select>
+                </div>
+            </div>
+            <label>Description<input name="description" :value="editing?.description ?? ''" class="control"></label>
+            <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Save redirect</button>
+            <button type="button" x-show="editing" @click="editing=null" class="secondary">Cancel</button>
+        </form>
+    </div>
+</div>
+{{end}}

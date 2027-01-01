@@ -1,0 +1,69 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="mb-6 flex items-center justify-between">
+    <div>
+        <p class="text-sm text-slate-500">Collection <code>{{.Collection.Handle}}</code> · Route <code>{{.Collection.RoutePattern "default" | default "none"}}</code></p>
+    </div>
+    {{if .Can "create entries"}}{{if gt (len .Blueprints) 1}}
+    <form action="{{.CPPrefix}}/collections/{{.Collection.Handle}}/create" class="flex gap-2">
+      <select class="control" aria-label="Blueprint" name="blueprint">{{range .Blueprints}}<option value="{{.Handle}}">{{.Title}}</option>{{end}}</select>
+      <button class="primary">+ Create entry</button>
+    </form>
+    {{else}}
+    <a href="{{.CPPrefix}}/collections/{{.Collection.Handle}}/create" class="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">
+        + Create Entry
+    </a>{{end}}{{end}}
+</div>
+
+<div x-data="{q:'',status:''}">
+<div class="flex gap-3 mb-4">
+<input class="control flex-1" type="search" placeholder="Search titles and URLs…" x-model="q">
+<select class="secondary" aria-label="Status" x-model="status"><option value="">All statuses</option><option>published</option><option>draft</option><option>scheduled</option><option>expired</option></select>
+</div>
+<div class="bg-white rounded-xl border border-slate-200 overflow-auto">
+    <table class="w-full text-sm text-left">
+        <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+            <tr>
+                <th class="px-6 py-3">Title</th>
+                <th class="px-6 py-3">URI</th>
+                <th class="px-6 py-3">Status</th>
+                <th class="px-6 py-3">Updated</th>
+                <th class="px-6 py-3 text-right">Actions</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+            {{range .Entries}}
+            <tr class="hover:bg-slate-50" data-search="{{.Title}} {{.Slug}} {{with .URI}}{{.}}{{end}}" data-status="{{.Status}}" x-show="(!status || status===$el.dataset.status) && $el.dataset.search.toLowerCase().includes(q.toLowerCase())">
+                <td class="px-6 py-3.5 font-medium text-slate-900">
+                    <a href="{{$.CPPrefix}}/collections/{{$.Collection.Handle}}/entries/{{.ID}}" class="hover:text-indigo-600">{{.Title}}</a>
+                </td>
+                <td class="px-6 py-3.5 font-mono text-xs text-slate-500">
+                    {{with .URI}}<a href="{{.}}" target="_blank" class="hover:underline">{{.}}</a>{{else}}—{{end}}
+                </td>
+                <td class="px-6 py-3.5">
+                    {{if eq .Status "published"}}
+                    <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700">Published</span>
+                    {{else}}
+                    <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-amber-50 text-amber-700">{{.Status}}</span>
+                    {{end}}
+                </td>
+                <td class="px-6 py-3.5 text-xs text-slate-500">{{.UpdatedAt.Format "Jan 2, 2006 15:04"}}</td>
+                <td class="px-6 py-3.5 text-right flex items-center justify-end gap-2">
+                    <a href="{{$.CPPrefix}}/collections/{{$.Collection.Handle}}/entries/{{.ID}}" class="text-xs text-indigo-600 hover:underline">Edit</a>
+                    {{if $.Can "delete entries"}}<form method="POST" action="{{$.CPPrefix}}/collections/{{$.Collection.Handle}}/entries/{{.ID}}/delete" onsubmit="return confirm('Delete this entry?')">
+                        {{csrfField}}
+                        <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
+                    </form>{{end}}
+                </td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="5" class="px-6 py-10 text-center text-slate-500">No entries in {{.Collection.Title}} yet.</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+</div>
+{{end}}

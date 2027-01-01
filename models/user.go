@@ -1,0 +1,114 @@
+package models
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+)
+
+// User represents a CMS user stored in cms_users, compatible with Statamic's
+// user data model and Laravel Go's auth.Authenticatable interface.
+type User struct {
+	model.Model
+
+	ID              string                  `json:"id" db:",uuid"`
+	Name            string                  `json:"name"`
+	Email           string                  `json:"email"`
+	EmailVerifiedAt *time.Time              `json:"email_verified_at"`
+	Password        string                  `json:"-"`
+	Super           bool                    `json:"super" db:",default"`
+	Avatar          *string                 `json:"avatar"`
+	Roles           db.JSON[[]string]       `json:"roles"`
+	Groups          db.JSON[[]string]       `json:"groups"`
+	Preferences     db.JSON[map[string]any] `json:"preferences"`
+	Data            db.JSON[map[string]any] `json:"data"`
+	LastLogin       *time.Time              `json:"last_login"`
+	RememberToken   *string                 `json:"-"`
+	CreatedAt       time.Time               `json:"created_at"`
+	UpdatedAt       time.Time               `json:"updated_at"`
+}
+
+func (User) TableName() string { return "cms_users" }
+
+func (u User) AuthIdentifier() string { return u.ID }
+func (u User) AuthPassword() string   { return u.Password }
+func (u User) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+	return *u.RememberToken
+}
+
+// EffectiveRoles returns the deduplicated list of role handles granted directly
+// or inherited via the user's groups.
+func (u User) EffectiveRoles(ctx context.Context) ([]string, error) {
+	roles := slices.Clone(u.Roles.V)
+	if len(u.Groups.V) > 0 {
+		groups, err := model.Query[Group]().WhereIn("handle", u.Groups.V).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range groups {
+			roles = append(roles, g.Roles.V...)
+		}
+	}
+	slices.Sort(roles)
+	return slices.Compact(roles), nil
+}
+
+// HasPermission checks whether the user is a super admin or holds a role granting permission.
+func (u User) HasPermission(ctx context.Context, permission string) (bool, error) {
+	if u.Super {
+		return true, nil
+	}
+	roleHandles, err := u.EffectiveRoles(ctx)
+	if err != nil {
+		return false, err
+	}
+	if len(roleHandles) == 0 {
+		return false, nil
+	}
+	roles, err := model.Query[Role]().WhereIn("handle", roleHandles).Get(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range roles {
+		for _, p := range r.Permissions.V {
+			if p == "super" || p == "*" || p == permission {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// Role represents a Statamic-compatible CMS role with permission handles.
+type Role struct {
+	model.Model
+
+	ID          int64             `json:"id"`
+	Handle      string            `json:"handle"`
+	Title       string            `json:"title"`
+	Permissions db.JSON[[]string] `json:"permissions"`
+	CreatedAt   time.Time         `json:"created_at"`
+	UpdatedAt   time.Time         `json:"updated_at"`
+}
+
+func (Role) TableName() string { return "cms_roles" }
+
+// Group represents a Statamic-compatible CMS user group mapping to roles.
+type Group struct {
+	model.Model
+
+	ID        int64             `json:"id"`
+	Handle    string            `json:"handle"`
+	Title     string            `json:"title"`
+	Roles     db.JSON[[]string] `json:"roles"`
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
+}
+
+func (Group) TableName() string { return "cms_groups" }

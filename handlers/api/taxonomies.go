@@ -1,0 +1,231 @@
+package api
+
+import (
+	"maps"
+	"net/http"
+	"strings"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/web"
+
+	"github.com/ekrist1/gocms/models"
+)
+
+// TaxonomiesController handles REST API requests for Statamic taxonomies and terms.
+type TaxonomiesController struct {
+	DefaultSite string
+}
+
+type taxonomyPayload struct {
+	Handle   string                  `json:"handle"`
+	Title    string                  `json:"title"`
+	Settings models.TaxonomySettings `json:"settings"`
+}
+
+func (c *TaxonomiesController) IndexTaxonomies(r *web.Request) *web.Response {
+	items, err := model.Query[models.Taxonomy]().OrderBy("title").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(items)
+}
+
+func (c *TaxonomiesController) ShowTaxonomy(r *web.Request) *web.Response {
+	item, err := model.Query[models.Taxonomy]().WhereEq("handle", r.PathValue("taxonomy")).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(item)
+}
+
+func (c *TaxonomiesController) StoreTaxonomy(r *web.Request) *web.Response {
+	in, err := r.Bind[taxonomyPayload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	in.Title = strings.TrimSpace(in.Title)
+	in.Handle = ensureHandle(in.Handle, in.Title)
+	if in.Handle == "" || in.Title == "" {
+		return ErrorJSON(http.StatusUnprocessableEntity, "handle and title are required")
+	}
+	tax := models.Taxonomy{Handle: in.Handle, Title: in.Title, Settings: db.NewJSON(in.Settings)}
+	if err := model.Create(r, &tax); err != nil {
+		return web.Fail(err)
+	}
+	return CreatedEnvelope(tax)
+}
+
+func (c *TaxonomiesController) UpdateTaxonomy(r *web.Request) *web.Response {
+	tax, err := model.Query[models.Taxonomy]().WhereEq("handle", r.PathValue("taxonomy")).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	in, err := r.Bind[taxonomyPayload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	vals := db.Values{"settings": db.NewJSON(in.Settings)}
+	if strings.TrimSpace(in.Title) != "" {
+		vals["title"] = strings.TrimSpace(in.Title)
+	}
+	if err := model.Update(r, &tax, vals); err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(tax)
+}
+
+func (c *TaxonomiesController) DestroyTaxonomy(r *web.Request) *web.Response {
+	handle := r.PathValue("taxonomy")
+	tax, err := model.Query[models.Taxonomy]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	_, _ = model.Query[models.Term]().WhereEq("taxonomy", handle).Delete(r)
+	if err := model.Delete(r, &tax); err != nil {
+		return web.Fail(err)
+	}
+	return web.NoContent()
+}
+
+// --- Terms ---
+
+type termPayload struct {
+	Site      string         `json:"site"`
+	Slug      string         `json:"slug"`
+	URI       *string        `json:"uri"`
+	Blueprint string         `json:"blueprint"`
+	Data      map[string]any `json:"data"`
+}
+
+func (c *TaxonomiesController) IndexTerms(r *web.Request) *web.Response {
+	handle := r.PathValue("taxonomy")
+	if _, err := model.Query[models.Taxonomy]().WhereEq("handle", handle).First(r); err != nil {
+		return web.Fail(err)
+	}
+	q := model.Query[models.Term]().WhereEq("taxonomy", handle)
+	if site := strings.TrimSpace(r.URL.Query().Get("site")); site != "" {
+		q = q.WhereEq("site", site)
+	}
+	page, err := q.OrderBy("slug").Paginate(r, r.Page(queryLimit(r, 50)))
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(page.WithQueryString())
+}
+
+func (c *TaxonomiesController) ShowTerm(r *web.Request) *web.Response {
+	term, err := model.Query[models.Term]().
+		WhereEq("taxonomy", r.PathValue("taxonomy")).
+		WhereEq("slug", r.PathValue("term")).
+		WhereEq("site", querySite(r, c.DefaultSite)).
+		First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(term)
+}
+
+func (c *TaxonomiesController) StoreTerm(r *web.Request) *web.Response {
+	handle := r.PathValue("taxonomy")
+	tax, err := model.Query[models.Taxonomy]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	in, err := r.Bind[termPayload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if in.Data == nil {
+		in.Data = map[string]any{}
+	}
+	slug := strings.TrimSpace(in.Slug)
+	if slug == "" {
+		if t, ok := in.Data["title"].(string); ok {
+			slug = slugify(t)
+		}
+	}
+	if slug == "" {
+		return ErrorJSON(http.StatusUnprocessableEntity, "slug or data.title is required")
+	}
+	site := in.Site
+	if site == "" {
+		site = c.DefaultSite
+	}
+	bp := in.Blueprint
+	if bp == "" {
+		bp = handle
+	}
+	term := models.Term{
+		Site:      site,
+		Slug:      slug,
+		URI:       in.URI,
+		Taxonomy:  handle,
+		Blueprint: bp,
+		Data:      db.NewJSON(in.Data),
+	}
+	if term.URI == nil {
+		term.URI = term.ComputeURI(&tax)
+	}
+	if err := model.Create(r, &term); err != nil {
+		return web.Fail(err)
+	}
+	return CreatedEnvelope(term)
+}
+
+func (c *TaxonomiesController) UpdateTerm(r *web.Request) *web.Response {
+	handle := r.PathValue("taxonomy")
+	tax, err := model.Query[models.Taxonomy]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	term, err := model.Query[models.Term]().
+		WhereEq("taxonomy", handle).
+		WhereEq("slug", r.PathValue("term")).
+		WhereEq("site", querySite(r, c.DefaultSite)).
+		First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	in, err := r.Bind[termPayload]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	merged := map[string]any{}
+	maps.Copy(merged, term.Data.V)
+	if in.Data != nil {
+		if r.Method == http.MethodPut {
+			merged = in.Data
+		} else {
+			maps.Copy(merged, in.Data)
+		}
+	}
+	if in.Slug != "" {
+		term.Slug = strings.TrimSpace(in.Slug)
+	}
+	term.Data = db.NewJSON(merged)
+	if in.URI != nil {
+		term.URI = in.URI
+	} else {
+		term.URI = term.ComputeURI(&tax)
+	}
+	if err := model.Update(r, &term, db.Values{"slug": term.Slug, "uri": term.URI, "data": term.Data}); err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(term)
+}
+
+func (c *TaxonomiesController) DestroyTerm(r *web.Request) *web.Response {
+	term, err := model.Query[models.Term]().
+		WhereEq("taxonomy", r.PathValue("taxonomy")).
+		WhereEq("slug", r.PathValue("term")).
+		WhereEq("site", querySite(r, c.DefaultSite)).
+		First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := model.Delete(r, &term); err != nil {
+		return web.Fail(err)
+	}
+	return web.NoContent()
+}

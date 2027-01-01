@@ -1,0 +1,173 @@
+// Package gocms provides a database-driven, Statamic-compatible CMS package
+// built natively for Laravel Go (go.laravel.com) and Laravel Cloud.
+//
+// Install it in your Laravel Go application's bootstrap/app.go:
+//
+//	laravel.Options{
+//		Packages: []laravel.Package{gocms.New()},
+//	}
+package gocms
+
+import (
+	"context"
+	"embed"
+	"io/fs"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/routing"
+
+	"github.com/ekrist1/gocms/bard"
+	"github.com/ekrist1/gocms/commands"
+	"github.com/ekrist1/gocms/handlers/api"
+	"github.com/ekrist1/gocms/handlers/cp"
+	"github.com/ekrist1/gocms/handlers/frontend"
+	"github.com/ekrist1/gocms/middleware"
+	"github.com/ekrist1/gocms/migrations"
+	"github.com/ekrist1/gocms/models"
+)
+
+//go:embed views
+var embeddedViews embed.FS
+
+//go:embed public
+var embeddedPublic embed.FS
+
+// CMS is the Laravel Go package for GoCMS. Install it in laravel.Options.Packages.
+type CMS struct {
+	configure    []func(cfg *Config)
+	cfg          Config
+	setRenderers map[string]bard.SetRenderer
+}
+
+// New returns a new GoCMS package instance. Optional configure callbacks run
+// after CMS_* environment variables are parsed so host apps can override any setting in code.
+func New(configure ...func(cfg *Config)) *CMS {
+	return &CMS{
+		configure:    configure,
+		setRenderers: map[string]bard.SetRenderer{},
+	}
+}
+
+// Config returns the active CMS configuration after Register has run.
+func (c *CMS) Config() Config {
+	return c.cfg
+}
+
+// RegisterBardSet registers a custom HTML renderer for a Statamic Bard Set handle.
+func (c *CMS) RegisterBardSet(setType string, fn bard.SetRenderer) *CMS {
+	if c.setRenderers == nil {
+		c.setRenderers = map[string]bard.SetRenderer{}
+	}
+	c.setRenderers[setType] = fn
+	return c
+}
+
+// From retrieves the installed *CMS service from ctx (a *web.Request, command, or job context).
+func From(ctx context.Context) *CMS {
+	return laravel.ServicesOf[*CMS](ctx)
+}
+
+// Register wires GoCMS's migrations, views, assets, middleware, Control Panel,
+// REST API, frontend content router, SEO routes, seeders, and console commands
+// into the host Laravel Go application.
+func (c *CMS) Register(app *laravel.Registrar) error {
+	cfg := configFromEnv(app.Env(), app.Config())
+	for _, fn := range c.configure {
+		if fn != nil {
+			fn(&cfg)
+		}
+	}
+	c.cfg = cfg
+
+	app.Services(c)
+	app.Migrations(migrations.All...)
+
+	viewsFS, err := fs.Sub(embeddedViews, "views")
+	if err != nil {
+		return err
+	}
+	app.Views("cms", viewsFS)
+
+	publicFS, err := fs.Sub(embeddedPublic, "public")
+	if err != nil {
+		return err
+	}
+	app.Assets("cms", publicFS)
+
+	frontCtrl := &frontend.Controller{
+		DefaultSite:    cfg.DefaultSite,
+		SiteName:       cfg.SiteName,
+		UISDK:          cfg.UISDK,
+		UISDKScriptURL: cfg.UISDKScriptURL,
+		UISDKStyleURL:  cfg.UISDKStyleURL,
+		SetRenderers:   c.setRenderers,
+	}
+	app.ViewFuncs(frontCtrl.ViewFuncs)
+
+	cpCtrl := &cp.Controller{
+		RenderEntry:    frontCtrl.RenderEntry,
+		CPPrefix:       cfg.CPPrefix,
+		APIPrefix:      cfg.APIPrefix,
+		DefaultSite:    cfg.DefaultSite,
+		DefaultDisk:    cfg.AssetDisk,
+		SiteName:       cfg.SiteName,
+		UISDK:          cfg.UISDK,
+		UISDKScriptURL: cfg.UISDKScriptURL,
+		UISDKStyleURL:  cfg.UISDKStyleURL,
+	}
+
+	app.Middleware(func(m *laravel.Middleware) {
+		if cfg.RegisterAuth {
+			m.Web.Append(auth.Session[models.User]{})
+			m.Tokens = true
+			m.TokenPrefix = cfg.TokenPrefix
+		}
+		if cfg.EnableRedirects {
+			skip := []string{"/api", "/vendor"}
+			if cfg.CPPrefix != "" {
+				skip = append(skip, cfg.CPPrefix)
+			}
+			m.Web.Append(middleware.Redirects{SkipPrefixes: skip})
+		}
+	})
+
+	app.Web(func(route *routing.Router, _ *config.Config) {
+		if cfg.EnableCP {
+			cpCtrl.RegisterRoutes(route)
+		}
+		if cfg.EnableFrontend {
+			route.Get("/sitemap.xml", frontCtrl.Sitemap).Name("cms.sitemap")
+			route.Get("/robots.txt", frontCtrl.Robots).Name("cms.robots")
+			route.Fallback(frontCtrl.ResolveContent).Name("cms.frontend.resolve")
+		}
+	})
+
+	if cfg.EnableAPI {
+		app.API(func(route *routing.Router, _ *config.Config) {
+			api.RegisterRoutes(route, api.RouteConfig{
+				Prefix:      cfg.APIPrefix,
+				DefaultSite: cfg.DefaultSite,
+				DefaultDisk: cfg.AssetDisk,
+				PublicRead:  cfg.APIPublicRead,
+			})
+		})
+	}
+
+	app.Commands(
+		&commands.MakeUser{},
+		&commands.ImportStatamic{DefaultSite: cfg.DefaultSite},
+		&commands.SyncAssets{},
+		&commands.SeedDemo{DefaultSite: cfg.DefaultSite, DefaultDisk: cfg.AssetDisk},
+	)
+
+	app.Seeders(laravel.Seeder{
+		Name: "cms:demo",
+		Run: func(ctx context.Context) error {
+			return commands.SeedDemoData(ctx, cfg.DefaultSite, cfg.AssetDisk)
+		},
+	})
+
+	return nil
+}

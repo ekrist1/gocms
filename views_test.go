@@ -8,7 +8,6 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -35,14 +34,14 @@ func TestTemplateAndLayoutSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := laraveltest.New(t, laravel.Options{
-		Drivers: []db.Driver{sqlite.Driver},
+		Drivers: testDrivers,
 		Views:   sub,
 		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) {
 			cfg.AssetDisk = "public"
 			cfg.Templates = []gocms.View{{Name: "news.plain", Label: "Plain page"}}
 			cfg.Layouts = []gocms.View{{Name: "wide", Label: "Wide"}, {Name: "base"}}
 		})},
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
 	ctx := client.Context()
 	admin, _ := seedAdminAndToken(t, client)
 

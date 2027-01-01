@@ -11,7 +11,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
@@ -48,8 +47,8 @@ func (forms) Register(app *laravel.Registrar) error {
 }
 
 func extendedApp(t *testing.T, packages ...laravel.Package) *laraveltest.Client {
-	return laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: packages},
-		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:", "CMS_ASSET_DISK": "public"}),
+	return laraveltest.New(t, laravel.Options{Drivers: testDrivers, Packages: packages},
+		laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase(), "CMS_ASSET_DISK": "public"}),
 		laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
 }
 

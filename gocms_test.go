@@ -14,7 +14,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -40,14 +39,14 @@ func newTestApp(t testing.TB, configure func(*gocms.Config), with ...laraveltest
 
 	opts := append([]laraveltest.Option{
 		laraveltest.Env(map[string]string{
-			"DATABASE_URL": "sqlite::memory:",
+			"DATABASE_URL": testDatabase(),
 		}),
 		laraveltest.RefreshDatabase,
 		laraveltest.FakeDisk("public"),
 	}, with...)
 
 	return laraveltest.New(t, laravel.Options{
-		Drivers:  []db.Driver{sqlite.Driver},
+		Drivers:  testDrivers,
 		Packages: []laravel.Package{pkg},
 	}, opts...)
 }
@@ -398,8 +397,9 @@ func TestControlPanelAuthAndOptionalUISDK(t *testing.T) {
 	// Verify embedded vendor assets (bard.js & cp.css) are served
 	client.Get("/vendor/cms/bard.js").AssertOK().AssertSee("cmsBardEditor")
 	client.Get("/vendor/cms/cp.css").AssertOK().AssertSee("bard-editable")
+}
 
-	// With UI-SDK disabled
+func TestControlPanelWithoutUISDK(t *testing.T) {
 	clientNoUI := newTestApp(t, func(cfg *gocms.Config) { cfg.UISDK = false })
 	admin2, _ := seedAdminAndToken(t, clientNoUI)
 

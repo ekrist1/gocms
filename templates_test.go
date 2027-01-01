@@ -10,7 +10,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
@@ -28,13 +27,13 @@ func templateApp(t *testing.T, pages map[string]string) *laraveltest.Client {
 		views[name+".html"] = &fstest.MapFile{Data: []byte(body)}
 	}
 	return laraveltest.New(t, laravel.Options{
-		Drivers:  []db.Driver{sqlite.Driver},
+		Drivers:  testDrivers,
 		Views:    views,
 		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) { cfg.AssetDisk = "public" })},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
 			route.Get("/t/{name}", func(r *web.Request) *web.Response { return web.View(r.PathValue("name"), nil) })
 		}},
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
 }
 
 func create[T any](t *testing.T, client *laraveltest.Client, row T) {

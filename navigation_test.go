@@ -12,7 +12,6 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
@@ -27,10 +26,10 @@ const navView = `{{define "items"}}{{range .}}[{{.Title}} {{.URL}}{{if .NewTab}}
 func navApp(t *testing.T) *laraveltest.Client {
 	t.Helper()
 	client := laraveltest.New(t, laravel.Options{
-		Drivers:  []db.Driver{sqlite.Driver},
+		Drivers:  testDrivers,
 		Views:    fstest.MapFS{"pages/show.html": &fstest.MapFile{Data: []byte(navView)}},
 		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) { cfg.AssetDisk = "public" })},
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
 	create(t, client, models.Collection{Handle: "pages", Title: "Pages", Settings: db.NewJSON(models.CollectionSettings{Dated: true, FutureDateBehavior: "private"})})
 	for _, p := range []struct {
 		id, uri   string

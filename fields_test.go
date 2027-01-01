@@ -15,7 +15,6 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -35,11 +34,11 @@ func (f fieldTypes) Register(app *laravel.Registrar) error {
 func fieldApp(t *testing.T, view string, types ...field.Type) *laraveltest.Client {
 	t.Helper()
 	return laraveltest.New(t, laravel.Options{
-		Drivers: []db.Driver{sqlite.Driver},
+		Drivers: testDrivers,
 		Views:   fstest.MapFS{"shop/show.html": &fstest.MapFile{Data: []byte(view)}},
 		// Before GoCMS, since the order must not matter.
 		Packages: []laravel.Package{fieldTypes(types), gocms.New(func(cfg *gocms.Config) { cfg.AssetDisk = "public" })},
-	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
 }
 
 func blueprintField(handle, kind string, config map[string]any) any {

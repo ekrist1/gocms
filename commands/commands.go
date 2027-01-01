@@ -165,7 +165,7 @@ func SeedDemoData(ctx context.Context, defaultSite, defaultDisk string) error {
 			Permissions: db.NewJSON([]string{
 				"access cp",
 				"create entries", "edit entries", "delete entries", "reorder entries",
-				"edit terms", "edit globals", "upload assets", "edit assets",
+				"edit terms", "edit globals", "edit navigation", "upload assets", "edit assets",
 			}),
 		}
 		_ = model.Create(ctx, &role)
@@ -410,7 +410,26 @@ func SeedDemoData(ctx context.Context, defaultSite, defaultDisk string) error {
 		_ = model.Create(ctx, &gv)
 	}
 
-	// 6. SEO Default & Sample Redirect
+	// 6. Menu
+	if _, err := models.FindNavigation(ctx, "main", defaultSite); err != nil {
+		nodes := []models.TreeNode{}
+		for _, link := range []struct{ uri, title string }{{"/", "Home"}, {"/blog/hello-laravel-go", "Hello Laravel Go"}} {
+			e, err := model.Query[models.Entry]().WhereEq("site", defaultSite).WhereEq("uri", link.uri).First(ctx)
+			if err == nil {
+				nodes = append(nodes, models.TreeNode{Entry: e.ID, Title: link.title})
+			}
+		}
+		if nodes, err = models.PrepareNavigation(nodes, 0); err != nil {
+			return err
+		}
+		menu := models.Tree{
+			Handle: "main", Type: models.Navigation, Site: defaultSite,
+			Tree: db.NewJSON(nodes), Settings: db.NewJSON(map[string]any{"title": "Main menu"}),
+		}
+		_ = model.Create(ctx, &menu)
+	}
+
+	// 7. SEO Default & Sample Redirect
 	if _, err := model.Query[models.SEODefault]().WhereEq("handle", "site").First(ctx); err != nil {
 		seoDef := models.SEODefault{
 			Handle: "site",

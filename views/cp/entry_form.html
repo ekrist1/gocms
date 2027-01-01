@@ -56,6 +56,8 @@
               </div>
               {{else if eq .Type "assets"}}
               <cms-asset-field name="json_field[{{.Handle}}]" value="{{.JSONValue}}" container="{{.Container}}" max="{{.MaxItems}}" {{if .Multiple}}multiple{{end}} input-id="f-{{.Handle}}"></cms-asset-field>
+              {{else if .Related}}
+              <cms-relation-field name="json_field[{{.Handle}}]" value="{{.JSONValue}}" source="{{.Type}}" from="{{.From}}" site="{{$.Entry.Site}}" items="{{.Related}}" max="{{.MaxItems}}" {{if .Multiple}}multiple{{end}} input-id="f-{{.Handle}}" label="{{.Display}}"></cms-relation-field>
               {{else if .Choices}}
               <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}">
                 <input type="hidden" name="json_field[{{.Handle}}]" :value="JSON.stringify(value)">

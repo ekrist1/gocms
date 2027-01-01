@@ -120,7 +120,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		UISDKScriptURL: cfg.UISDKScriptURL,
 		UISDKStyleURL:  cfg.UISDKStyleURL,
 	})
-	cp.RegisterNav(cpPanel)
+	cp.RegisterNav(cpPanel, cfg.DefaultSite)
 	cpCtrl := &cp.Controller{
 		Panel:          cpPanel,
 		RenderEntry:    frontCtrl.RenderEntry,

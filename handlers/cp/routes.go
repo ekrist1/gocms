@@ -53,6 +53,16 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/globals", c.GlobalStore).Middleware(middleware.RequirePermission{Permission: "configure globals"}).Name("globals.store")
 		r.Post("/globals/{global}", c.GlobalSave).Middleware(middleware.RequirePermission{Permission: "edit globals"}).Name("globals.save")
 
+		// Navigation
+		r.Get("/navigation", c.NavigationIndex).Name("navigation.index")
+		r.Post("/navigation", c.NavigationStore).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.store")
+		r.Get("/navigation/{navigation}", c.NavigationEdit).Name("navigation.edit")
+		r.Post("/navigation/{navigation}", c.NavigationSave).Middleware(middleware.RequirePermission{Permission: "edit navigation"}).Name("navigation.save")
+		r.Post("/navigation/{navigation}/settings", c.NavigationSettings).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.settings")
+		r.Post("/navigation/{navigation}/delete", c.NavigationDelete).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.delete")
+		r.Get("/entry-search", c.EntrySearch).Name("entries.search")
+		r.Get("/term-search", c.TermSearch).Name("terms.search")
+
 		// Blueprints & Fieldsets
 		r.Get("/blueprints", c.BlueprintsIndex).Name("blueprints.index")
 		r.Post("/blueprints", c.BlueprintSave).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.save")

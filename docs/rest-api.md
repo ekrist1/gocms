@@ -14,7 +14,7 @@ A token has the permissions of its user. Use a separate user with a limited role
 
 ## What is public
 
-With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, public entries, taxonomies, terms, globals, blueprints, fieldsets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
+With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, public entries, taxonomies, terms, globals, menus, blueprints, fieldsets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
 
 Drafts, and entries their collection hides as [scheduled or expired](content-modelling.md#scheduling), are left out without a token, also from a collection's tree.
 
@@ -31,6 +31,7 @@ Paths are relative to `/api/cms`. Writes need a token and the permission listed 
 | Taxonomies | `GET`, `POST /taxonomies` · `GET`, `PUT`, `DELETE /taxonomies/{taxonomy}` |
 | Terms | `GET`, `POST /taxonomies/{taxonomy}/terms` · `GET`, `PUT`, `PATCH`, `DELETE /taxonomies/{taxonomy}/terms/{term}` |
 | Globals | `GET`, `POST /globals` · `GET`, `PUT`, `PATCH`, `DELETE /globals/{global}` |
+| Menus | `GET`, `POST /navigation` · `GET`, `PUT`, `DELETE /navigation/{navigation}` |
 | Blueprints | `GET`, `POST /blueprints` · `GET`, `PUT`, `DELETE /blueprints/{blueprint}` |
 | Fieldsets | `GET`, `POST /fieldsets` · `GET`, `PUT`, `DELETE /fieldsets/{fieldset}` |
 | Asset containers | `GET`, `POST /assets/containers` · `GET`, `PUT`, `DELETE /assets/containers/{container}` |
@@ -61,6 +62,18 @@ curl -X POST https://example.com/api/cms/collections/blog/entries \
 ```
 
 Entries are checked against their blueprint and by any [extension that checks them](extending.md#check-or-change-an-entry-before-it-is-saved). Problems are returned with status 422.
+
+## Menus
+
+A menu's `items` are ready to show, with titles and addresses filled in, and without entries that visitors can't see. With a token you also get `tree`, which is what is stored.
+
+```shell
+curl -X PUT https://example.com/api/cms/navigation/main \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"tree":[{"entry":"ENTRY_ID"},{"title":"Shop","url":"/shop","children":[{"title":"Sale","url":"/shop/sale","data":{"new_tab":true}}]}]}'
+```
+
+`tree` replaces all items. Leave it out to change only `title` or `max_depth`.
 
 ## Upload an asset
 

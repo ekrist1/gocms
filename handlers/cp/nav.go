@@ -8,8 +8,9 @@ import (
 	"github.com/ekrist1/gocms/panel"
 )
 
-// RegisterNav adds GoCMS's own sidebar items and permissions.
-func RegisterNav(p *panel.Panel) {
+// RegisterNav adds GoCMS's own sidebar items and permissions. The menus listed
+// are those of site.
+func RegisterNav(p *panel.Panel, site string) {
 	p.Nav(panel.Main, panel.Item{Title: "Dashboard", Icon: "House", Order: 10})
 	p.Nav(panel.Content,
 		panel.Item{Title: "Collections", Icon: "Layers", Path: "/collections", Order: 10, Children: func(r *web.Request) ([]panel.Item, error) {
@@ -17,6 +18,14 @@ func RegisterNav(p *panel.Panel) {
 			items := make([]panel.Item, 0, len(rows))
 			for _, row := range rows {
 				items = append(items, panel.Item{Title: row.Title, Path: "/collections/" + row.Handle})
+			}
+			return items, err
+		}},
+		panel.Item{Title: "Navigation", Icon: "Link2", Path: "/navigation", Order: 15, Children: func(r *web.Request) ([]panel.Item, error) {
+			rows, err := model.Query[models.Tree]().WhereEq("type", models.Navigation).WhereEq("site", site).OrderBy("handle").Get(r)
+			items := make([]panel.Item, 0, len(rows))
+			for _, row := range rows {
+				items = append(items, panel.Item{Title: row.Title(), Path: "/navigation/" + row.Handle})
 			}
 			return items, err
 		}},
@@ -52,6 +61,8 @@ func RegisterNav(p *panel.Panel) {
 		allow("edit terms", "Create and edit terms"), allow("delete terms", "Delete terms"),
 		allow("configure taxonomies", "Configure taxonomies"),
 		allow("edit globals", "Edit globals"), allow("configure globals", "Configure globals"))
+	p.Permissions("Navigation",
+		allow("edit navigation", "Edit menus"), allow("configure navigation", "Create, configure and delete menus"))
 	p.Permissions("Assets",
 		allow("upload assets", "Upload files and create folders"), allow("edit assets", "Edit, move and rename files"),
 		allow("delete assets", "Delete files and folders"), allow("configure asset containers", "Configure containers"))

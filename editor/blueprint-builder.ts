@@ -3,7 +3,13 @@ import { customElement, property, state } from 'lit/decorators.js'
 import { styleMap } from 'lit/directives/style-map.js'
 import { token } from './api.ts'
 import { ask } from './dialog.ts'
-import { PanelElement, message, openDialog } from './element.ts'
+import { EditorElement, message, openDialog } from './element.ts'
+import {
+  allTypes,
+  pickFieldType,
+  type CustomType,
+  type TypeSetting,
+} from './field-types.ts'
 import { choices, type FieldConfig } from './fields.ts'
 
 // A field, or the fields of a fieldset. field can also name a fieldset's field.
@@ -41,34 +47,28 @@ interface Definition {
   Data: Data
 }
 
-const types =
-  'text textarea bard markdown integer float toggle select radio button_group checkboxes date time color list assets entries terms link code'.split(
-    ' ',
-  )
-const icons: Record<string, string> = {
-  text: 'Type',
-  textarea: 'AlignLeft',
-  bard: 'SquarePen',
-  markdown: 'AlignLeft',
-  date: 'Calendar',
-  link: 'Link2',
-  toggle: 'ToggleLeft',
-  assets: 'Images',
-  terms: 'Tags',
-  select: 'ListChecks',
-  integer: 'Hash',
-  float: 'Hash',
-  code: 'CodeXml',
-}
 const validHandle = /^[a-zA-Z0-9_-]+$/
 
 const newSection = (): Section => ({ display: 'Content', fields: [] })
 const newTab = (display: string): Tab => ({ display, sections: [newSection()] })
-const slug = (text: string) =>
+// Letters that don't take apart into a plain letter and an accent.
+const letters: Record<string, string> = {
+  æ: 'ae',
+  ø: 'o',
+  å: 'a',
+  ß: 'ss',
+  œ: 'oe',
+  đ: 'd',
+  ł: 'l',
+}
+export const slug = (text: string) =>
   text
     .toLowerCase()
-    .trim()
+    .replace(/[æøåßœđł]/g, (c) => letters[c])
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
 const config = (row: FieldRow) =>
   typeof row.field === 'object' ? row.field : undefined
 const typed = (e: Event) => (e.target as HTMLInputElement).value
@@ -92,24 +92,9 @@ const parseOptions = (text: string) =>
       }),
   )
 
-/** A field type from another package, with its settings. */
-interface CustomType {
-  handle: string
-  label: string
-  icon: string
-  settings: {
-    handle: string
-    label: string
-    type: 'text' | 'textarea' | 'integer' | 'toggle' | 'select'
-    help?: string
-    options?: { value: string; label: string }[]
-    default?: unknown
-  }[]
-}
-
 /** Lists blueprints or fieldsets, and edits their tabs, sections and fields. */
 @customElement('cms-blueprint-builder')
-export class BlueprintBuilder extends PanelElement {
+export class BlueprintBuilder extends EditorElement {
   @property() heading = ''
   @property() kind: Kind = 'Blueprint'
   @property({ type: Array }) catalog: Definition[] = []
@@ -127,46 +112,26 @@ export class BlueprintBuilder extends PanelElement {
   @state() private tab = 'main'
   @state() private raw: string | null = null
   @state() private error = ''
-  @state() private dirty = false
   @state() private section: { index: number; draft: Section } | null = null
   @state() private field: {
     index: number
     section: Section
     draft: FieldRow
+    /** The handle follows the name until it is typed. */
+    follows: boolean
   } | null = null
   @state() private fieldError = ''
+  // Whether to choose the next field's type after adding this one.
+  private another = false
   private dragged: { section: Section; index: number } | null = null
-
-  override connectedCallback() {
-    super.connectedCallback()
-    addEventListener('beforeunload', this.warn)
-    // The panel sends this when the user chooses to leave.
-    this.addEventListener('discard', this.discard)
-  }
-  override disconnectedCallback() {
-    super.disconnectedCallback()
-    removeEventListener('beforeunload', this.warn)
-    this.removeEventListener('discard', this.discard)
-  }
-  protected override updated() {
-    this.dataset.dirty = String(this.dirty)
-  }
-  private warn = (e: BeforeUnloadEvent) => {
-    if (this.dirty) e.preventDefault()
-  }
-  private discard = () => {
-    this.dirty = false
-  }
-  private changed() {
-    this.dirty = true
-    this.requestUpdate()
-  }
 
   private fieldIcon(row: FieldRow) {
     if (row.import) return 'Link2'
     const type = config(row)?.type ?? ''
-    const custom = this.types.find((t) => t.handle === type)
-    return custom?.icon || icons[type] || 'FileText'
+    return this.type(type)?.icon || 'FileText'
+  }
+  private type(handle = 'text') {
+    return allTypes(this.types).find((t) => t.handle === handle)
   }
   private get isSet() {
     return this.item?.Kind === 'Fieldset'
@@ -332,13 +297,48 @@ export class BlueprintBuilder extends PanelElement {
   private async editField(
     section: Section,
     index = -1,
-    draft: FieldRow = index < 0
-      ? { handle: '', field: { type: 'text', display: '', width: 100 } }
-      : structuredClone(section.fields[index]),
+    draft: FieldRow = structuredClone(section.fields[index]),
+    follows = false,
   ) {
-    this.field = { index, section, draft }
+    this.field = { index, section, draft, follows }
     this.fieldError = ''
     await openDialog(this, '.field-editor')
+  }
+  // A new field starts with a name and handle from its type, so that it can be
+  // added as it is. The name is selected, so typing replaces it.
+  private async addField(section: Section) {
+    const type = await pickFieldType(allTypes(this.types))
+    if (!type) return
+    const name = this.freeName(this.type(type)?.label ?? type)
+    await this.editField(
+      section,
+      -1,
+      { handle: slug(name), field: { type, display: name, width: 100 } },
+      true,
+    )
+    this.find<HTMLInputElement>('.field-editor [name=display]').select()
+  }
+  private freeName(label: string) {
+    const taken = new Set(
+      this.groups(this.item!.Data).flatMap((s) => s.fields.map((f) => f.handle)),
+    )
+    let name = label
+    for (let n = 2; taken.has(slug(name)); n++) name = label + ' ' + n
+    return name
+  }
+  private async changeType() {
+    const { draft, follows } = this.field!
+    const field = config(draft)!
+    const before = this.type(field.type)?.label
+    const type = await pickFieldType(allTypes(this.types), field.type ?? 'text')
+    if (!type) return
+    field.type = type
+    // A name that only says the old type follows too.
+    if (follows && before && field.display?.replace(/ \d+$/, '') === before) {
+      field.display = this.freeName(this.type(type)?.label ?? type)
+      draft.handle = slug(field.display)
+    }
+    this.requestUpdate()
   }
   private applyField(event: Event) {
     event.preventDefault()
@@ -368,6 +368,7 @@ export class BlueprintBuilder extends PanelElement {
     else section.fields[index] = draft
     this.changed()
     this.closeDialogs()
+    if (this.another) void this.addField(section)
   }
   private duplicate(section: Section, index: number) {
     const copy = structuredClone(section.fields[index])
@@ -754,7 +755,7 @@ export class BlueprintBuilder extends PanelElement {
         ${s.fields.map((f, i) => this.fieldTile(s, f, i))}
       </div>
       <div class="builder-tools">
-        <button type="button" @click=${() => this.editField(s)}>
+        <button type="button" @click=${() => this.addField(s)}>
           <cms-icon name="Plus"></cms-icon>Add field
         </button>
         ${fieldsets.length && !this.isSet
@@ -868,6 +869,7 @@ export class BlueprintBuilder extends PanelElement {
 
   private fieldForm({ index, draft }: { index: number; draft: FieldRow }) {
     const field = config(draft)
+    const info = field && this.type(field.type)
     return html`<form @submit=${this.applyField}>
       <header>
         <cms-icon name=${this.fieldIcon(draft)}></cms-icon>
@@ -875,9 +877,21 @@ export class BlueprintBuilder extends PanelElement {
           ${draft.import
             ? 'Link fieldset'
             : index < 0
-              ? 'Add field'
+              ? 'New field'
               : 'Edit field'}
         </h2>
+        ${field
+          ? html`<button
+              type="button"
+              class="secondary change-type"
+              title="Change the field type"
+              @click=${() => this.changeType()}
+            >
+              ${info?.label ?? field.type}<cms-icon
+                name="ChevronDown"
+              ></cms-icon>
+            </button>`
+          : nothing}
         <button
           type="button"
           class="icon-action"
@@ -898,7 +912,23 @@ export class BlueprintBuilder extends PanelElement {
       <footer>
         <button type="button" class="secondary" @click=${this.closeDialogs}>
           Cancel</button
-        ><button class="primary">Apply</button>
+        >${index < 0 && !draft.import
+          ? html`<button
+              type="button"
+              class="secondary"
+              @click=${(e: Event) => {
+                this.another = true
+                ;(e.currentTarget as HTMLButtonElement).form!.requestSubmit()
+              }}
+            >
+              Add and choose another
+            </button>`
+          : nothing}<button
+          class="primary"
+          @click=${() => (this.another = false)}
+        >
+          ${index < 0 && !draft.import ? 'Add field' : 'Apply'}
+        </button>
       </footer>
     </form>`
   }
@@ -934,7 +964,7 @@ export class BlueprintBuilder extends PanelElement {
   // A setting of a field type from another package. A value that is left empty
   // isn't stored, so the default applies.
   private settingInput(
-    setting: CustomType['settings'][number],
+    setting: TypeSetting,
     stored: unknown,
     set: (key: string, value: unknown) => void,
   ) {
@@ -1007,49 +1037,60 @@ export class BlueprintBuilder extends PanelElement {
     }
     const number = (e: Event) => Number(typed(e)) || undefined
     const custom = this.types.find((t) => t.handle === type)
-    const known: [string, string][] = [
-      ...types.map((t): [string, string] => [t, t]),
-      ...this.types.map((t): [string, string] => [t.handle, t.label]),
-    ]
-    if (!known.some(([handle]) => handle === type)) known.unshift([type, type])
+    const stored = this.field && this.field.index >= 0
+      ? this.field.section.fields[this.field.index].handle
+      : ''
+    const renamed = stored !== draft.handle ? stored : ''
+    const width = field.width || 100
+    const widths = [25, 33, 50, 66, 75, 100]
+    if (!widths.includes(width)) widths.push(width)
     return html`<div class="form-grid">
       <label
-        >Display name<input
-          autofocus
+        >Name<input
           class="control"
+          name="display"
+          required
           .value=${field.display ?? ''}
-          @input=${(e: Event) => set('display', typed(e))}
+          @input=${(e: Event) => {
+            if (this.field?.follows) draft.handle = slug(typed(e))
+            this.fieldError = ''
+            set('display', typed(e))
+          }}
       /></label>
       <label
         >Handle<input
-          class="control"
-          placeholder="From display name"
+          class="control font-mono"
+          name="handle"
           .value=${draft.handle ?? ''}
-          @input=${(e: Event) => (draft.handle = typed(e))}
-      /></label>
-      <label
-        >Type<select
-          class="control"
-          @change=${(e: Event) => set('type', typed(e))}
-        >
-          ${known.map(
-            ([handle, label]) =>
-              html`<option value=${handle} .selected=${handle === type}>
-                ${label}
-              </option>`,
-          )}
-        </select></label
+          @input=${(e: Event) => {
+            draft.handle = typed(e)
+            this.fieldError = ''
+            this.requestUpdate()
+            // Emptying it makes it follow the name again.
+            if (this.field) this.field.follows = !draft.handle
+          }}
+        />${renamed
+          ? html`<small class="warn"
+              >Values stored as “${renamed}” won’t show in this field.</small
+            >`
+          : nothing}</label
       >
-      <label
-        >Width (%)<input
-          class="control"
-          type="number"
-          min="1"
-          max="100"
-          placeholder="100"
-          .value=${String(field.width ?? '')}
-          @change=${(e: Event) => set('width', number(e))}
-      /></label>
+      <div class="full width-picker" role="group" aria-label="Width">
+        <span>Width</span>
+        <div>
+          ${widths.map(
+            (w) =>
+              html`<button
+                type="button"
+                aria-pressed=${w === width}
+                style=${styleMap({ '--part': w + '%' })}
+                @click=${() => set('width', w)}
+              >
+                ${w}%
+              </button>`,
+          )}
+        </div>
+      </div>
       <label class="full"
         >Instructions<textarea
           class="control"
@@ -1098,12 +1139,14 @@ export class BlueprintBuilder extends PanelElement {
           >`
         : nothing}
       ${custom?.settings.map((s) => this.settingInput(s, field[s.handle], set))}
-      <label
+      ${field.placeholder || this.type(field.type)?.placeholder
+        ? html`<label
         >Placeholder<input
           class="control"
           .value=${field.placeholder ?? ''}
           @input=${(e: Event) => set('placeholder', typed(e) || undefined)}
-      /></label>
+      /></label>`
+        : nothing}
       <label
         >Validation rules<input
           class="control"

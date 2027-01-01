@@ -205,6 +205,9 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			}
 			return entries[0]
 		},
+		"cmsNav": func(handle string) ([]*NavItem, error) {
+			return s.navigation(handle)
+		},
 		"cmsMarkdown": func(value any) template.HTML {
 			return markdown(value)
 		},

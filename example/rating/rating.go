@@ -33,11 +33,12 @@ func (Rating) Register(app *laravel.Registrar) error {
 	app.Assets("rating", files)
 
 	field.For(app).Add(field.Type{
-		Handle:  "rating",
-		Label:   "Star rating",
-		Icon:    "Star",
-		Element: "rating-field",
-		Script:  field.Asset{Namespace: "rating", File: "rating.js"},
+		Handle:      "rating",
+		Label:       "Star rating",
+		Icon:        "Star",
+		Description: "A number of stars",
+		Element:     "rating-field",
+		Script:      field.Asset{Namespace: "rating", File: "rating.js"},
 		Settings: []field.Setting{
 			{Handle: "stars", Label: "Number of stars", Type: "integer", Default: 5},
 		},

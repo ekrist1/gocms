@@ -26,6 +26,20 @@ An entry dated in the future is public unless the collection's `future_date_beha
 
 Entries hidden this way are also left out of lists in templates, term pages, the sitemap, and the API without a token.
 
+## Navigation
+
+A menu is a list of links that editors arrange themselves. Create one under **Navigation**, such as *main* or *footer*, and print it with [`cmsNav`](templates.md#menus).
+
+- **Entries** follow the entry: a new title or address shows up in the menu. Give the item its own title if the menu needs a shorter one.
+- **Links** go to any other address, such as `/shop?sale=1`, `https://example.com` or `mailto:hello@example.com`.
+- **Headings** are items without an address.
+
+Drag an item to move it, and sideways to put it below another. You can also use the buttons, or the arrow keys on its handle. What is below an item moves with it. Nothing changes on the site until you choose **Save menu**.
+
+Entries that are drafts, scheduled or deleted are marked in the editor. Visitors don't see them, or what is below them.
+
+**Settings** has the menu's title and how many levels it can have.
+
 ## Blueprints
 
 A blueprint defines the form for an entry. Each collection has a built-in form with a title, excerpt and content. Open it under **Blueprints** and save it to make it your own.
@@ -33,6 +47,14 @@ A blueprint defines the form for an entry. Each collection has a built-in form w
 Fields are arranged in tabs and sections. Drag to reorder them. **Apply** keeps your change to a field, and **Save changes** stores the blueprint.
 
 A collection can have several blueprints, such as *article* and *interview*. Give them the same namespace (`collections.blog`) and different handles. Editors then choose one when they create an entry.
+
+### Add a field
+
+Choose **Add field** in a section, then pick a type. Search by what the field holds, such as “photo” or “price”, and use the arrow keys and Enter to choose. The right side shows what editors will see and how the value is stored.
+
+The name and handle are filled in from the type. Type a new name and the handle follows, until you change the handle yourself. **Add and choose another** adds the field and opens the list of types again.
+
+To change the type later, open the field and use the button with its type at the top. Stored values aren't converted, and they stay under the old handle if you change the handle.
 
 ### Field types
 
@@ -53,6 +75,8 @@ A collection can have several blueprints, such as *article* and *interview*. Giv
 Grid, Replicator, Group, Array and Table fields from Statamic are kept, and edited as JSON.
 
 Packages can [add more types](extending.md#add-a-field-type). If a blueprint uses a type that isn't installed, the form says so, and its values are kept when you save.
+
+Editors choose `entries` and `terms` by searching, so these fields work with any number of them. Limit what can be chosen with `collections` or `taxonomies`, and how many with `max_items`, in the blueprint's JSON. Chosen entries can be dragged into order, and templates get them in that order.
 
 ### Validation
 

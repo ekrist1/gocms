@@ -538,7 +538,8 @@ func TestPublishWithVisualBlueprint(t *testing.T) {
 	}
 	cp := client.ActingAs(&admin).WithoutRedirects()
 	cp.Get("/cp/blueprints").AssertOK().AssertSee("collections.blog")
-	cp.Get("/cp/collections/blog/create").AssertOK().AssertSee("Organize").AssertSee("laravel-go")
+	cp.Get("/cp/collections/blog/create").AssertOK().AssertSee("Organize").AssertSee(`source="terms"`)
+	cp.Get("/cp/term-search?in=tags").AssertOK().AssertSee("laravel-go")
 	cp.Post("/cp/blueprints", url.Values{
 		"kind": {"Fieldset"}, "handle": {"details"}, "data_json": {`{"title":"Details","fields":[{"handle":"rating","field":{"type":"integer","validate":["min:1"]}}]}`},
 	}).AssertStatus(302)

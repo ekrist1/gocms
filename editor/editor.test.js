@@ -109,16 +109,70 @@ test('blueprint editing keeps unknown settings and saves only valid fields', asy
   await click(find('.catalog-row'))
   assert.equal(el.dataset.dirty, 'false')
 
+  // Choosing a type opens the field with a name and handle that are ready to use.
+  const picker = () => window.document.querySelector('cms-field-type-picker')
+  const search = async (text) => {
+    const box = picker().querySelector('input')
+    box.value = text
+    box.dispatchEvent(new window.Event('input', { bubbles: true }))
+    await tick()
+  }
+  const options = () =>
+    [...picker().querySelectorAll('[role=option]')].map((o) => o.id)
+  const key = async (key) => {
+    picker()
+      .querySelector('input')
+      .dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }))
+    await tick()
+  }
+  const field = (name) => find(`.field-editor [name=${name}]`)
   await click(find('.builder-tools button'))
-  await input('Display name', 'Title')
+  await search('zzz')
+  assert.deepEqual(options(), [])
+  await key('Enter')
+  assert.ok(picker(), 'nothing to choose')
+  await search('price')
+  assert.deepEqual(options(), ['type-float'])
+  await search('')
+  await key('ArrowDown')
+  await key('Enter')
+  assert.equal(picker(), null)
+  assert.deepEqual(
+    [field('display').value, field('handle').value],
+    ['Long text', 'long_text'],
+  )
+
+  // Another type replaces a name that only said the old one.
+  await click(find('.change-type'))
+  await click(picker().querySelector('#type-assets'))
+  assert.equal(field('handle').value, 'files_and_images')
+  await input('Name', 'Title')
   await submit(find('.field-editor form'))
   assert.match(find('.field-editor .field-error').textContent, /already in use/)
-  await input('Display name', 'Cover photo')
-  await input('Type', 'assets', 'change')
+  await input('Name', 'Blåbær på øya')
+  assert.equal(field('handle').value, 'blabaer_pa_oya')
+  await input('Name', 'Cover photo')
+  assert.equal(field('handle').value, 'cover_photo')
   await input('Maximum files', '2', 'change')
   await input('Container', 'media', 'change')
   await submit(find('.field-editor form'))
   assert.equal(el.dataset.dirty, 'true')
+
+  // A handle in use gets a number, and cancelling adds nothing.
+  await click(find('.builder-tools button'))
+  await click(picker().querySelector('#type-text'))
+  await input('Handle', 'own')
+  await input('Name', 'Other')
+  assert.equal(field('handle').value, 'own', 'a typed handle stays')
+  await click(find('.change-type'))
+  await click(picker().querySelector('[aria-label=Close]'))
+  assert.equal(picker(), null)
+  await click(
+    [...el.querySelectorAll('.field-editor footer button')].find(
+      (b) => b.textContent.trim() === 'Cancel',
+    ),
+  )
+  assert.equal(el.querySelectorAll('.grip').length, 2)
 
   const grip = el.querySelectorAll('.grip')[1]
   grip.dispatchEvent(
@@ -465,7 +519,10 @@ test('the blueprint editor offers types of other packages with their settings', 
     control(label).dispatchEvent(new window.Event('change', { bubbles: true }))
     await tick()
   }
-  assert.equal(control('Type').selectedOptions[0].textContent.trim(), 'Star rating')
+  assert.equal(
+    el.querySelector('.change-type').textContent.trim(),
+    'Star rating',
+  )
   assert.equal(control('Number of stars').placeholder, '5')
   assert.equal(control('Allow halves').checked, true)
   await change('Number of stars', (c) => (c.value = '0'))
@@ -480,4 +537,205 @@ test('the blueprint editor offers types of other packages with their settings', 
   assert.equal(control('Number of stars').value, '0')
   assert.equal(control('Allow halves').checked, false)
   assert.equal(control('Look').value, 'b')
+})
+
+test('the menu editor moves items with their children and saves the tree', async (t) => {
+  const items = [
+    { id: '1', entry: 'home' },
+    {
+      id: '2',
+      title: 'Shop',
+      url: '/shop',
+      data: { icon: 'bag' },
+      children: [
+        { id: '3', title: 'New', url: '/shop/new' },
+        { id: '4', title: 'Sale', url: '/shop/sale' },
+      ],
+    },
+    { id: '5', entry: 'gone' },
+  ]
+  const entry = { id: 'home', title: 'Welcome', collection: 'pages', url: '/', status: 'published' }
+  const about = { id: 'about', title: 'About', collection: 'pages', url: '/about', status: 'draft' }
+  const { window } = new JSDOM(
+    `<body data-cp="/cp"><input name="_token" value="secret"><cms-navigation-editor heading="Main" handle="main" max-depth="2" editable configurable></cms-navigation-editor>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const sent = []
+  window.fetch = async (url, { body }) => {
+    const data = body && JSON.parse(body)
+    sent.push([url, data])
+    return { ok: true, json: async () => (data ? { items: data.items } : [about]) }
+  }
+  const el = window.document.querySelector('cms-navigation-editor')
+  el.setAttribute('items', JSON.stringify(items))
+  el.setAttribute('entries', JSON.stringify([entry]))
+  window.eval(bundle)
+  await tick()
+  const shown = () =>
+    [...el.querySelectorAll('.menu-row')].map(
+      (r) =>
+        r.style.getPropertyValue('--depth') +
+        r.querySelector('.field-title span').textContent,
+    )
+  const press = async (name, key) => {
+    const row = shown().findIndex((r) => r.slice(1) === name)
+    el.querySelectorAll('.grip')[row].dispatchEvent(
+      new window.KeyboardEvent('keydown', { key, bubbles: true }),
+    )
+    await tick()
+    return shown()
+  }
+  assert.deepEqual(shown(), ['0Welcome', '0Shop', '1New', '1Sale', '0Missing entry'])
+  assert.match(el.textContent, /Entry deleted/)
+  assert.equal(el.dataset.dirty, 'false')
+
+  assert.deepEqual(await press('Shop', 'ArrowUp'), ['0Shop', '1New', '1Sale', '0Welcome', '0Missing entry'])
+  assert.equal(window.document.activeElement, el.querySelector('.grip'))
+  assert.deepEqual(await press('Shop', 'ArrowDown'), ['0Welcome', '0Shop', '1New', '1Sale', '0Missing entry'])
+  await press('Shop', 'ArrowRight')
+  assert.equal(shown()[1], '0Shop', 'two levels below Welcome would be three')
+  assert.deepEqual(await press('Sale', 'ArrowLeft'), ['0Welcome', '0Shop', '1New', '0Sale', '0Missing entry'])
+  assert.deepEqual(await press('Sale', 'ArrowRight'), ['0Welcome', '0Shop', '1New', '1Sale', '0Missing entry'])
+  assert.deepEqual(await press('New', 'ArrowLeft'), ['0Welcome', '0Shop', '1Sale', '0New', '0Missing entry'])
+  assert.deepEqual(await press('New', 'ArrowUp'), ['0Welcome', '0New', '0Shop', '1Sale', '0Missing entry'])
+
+  // Dragging: jsdom has no layout, so rows get boxes here.
+  const rows = () => [...el.querySelectorAll('.menu-row')]
+  const drag = async (from, to, x, y) => {
+    rows().forEach((r, i) => {
+      r.getBoundingClientRect = () => ({ top: i * 50, height: 50, left: 0 })
+      r.parentElement.getBoundingClientRect = () => ({ left: 0 })
+    })
+    const fire = (target, type) =>
+      target.dispatchEvent(
+        new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }),
+      )
+    fire(el.querySelectorAll('.grip')[from], 'dragstart')
+    fire(rows()[to], 'dragover')
+    fire(rows()[to], 'drop')
+    await tick()
+    return shown()
+  }
+  assert.deepEqual(await drag(1, 2, 40, 140), ['0Welcome', '0Shop', '1New', '1Sale', '0Missing entry'], 'into Shop')
+  assert.deepEqual(await drag(1, 0, 90, 10), ['0Shop', '1New', '1Sale', '0Welcome', '0Missing entry'], 'nothing can be below nothing')
+  assert.deepEqual(await drag(0, 3, 40, 190), ['0Welcome', '0Shop', '1New', '1Sale', '0Missing entry'], 'the limit keeps Shop out of Welcome')
+
+  // Adding an entry, and removing one.
+  const button = (title, i) => rows()[i].querySelector(`[title="${title}"]`)
+  button('Add entries below', 0).click()
+  await tick()
+  el.querySelector('.picker-list button').click()
+  await tick()
+  assert.deepEqual(shown().slice(0, 2), ['0Welcome', '1About'])
+  assert.match(el.textContent, /Hidden: draft/)
+  assert.equal(button('Add entries below', 1), null)
+  button('Remove', 5).click()
+  await tick()
+  el.querySelector('.save-menu').click()
+  await tick()
+  assert.equal(el.dataset.dirty, 'false')
+  assert.match(el.textContent, /Menu saved/)
+  assert.deepEqual(sent.at(-1), [
+    '/cp/navigation/main',
+    {
+      items: [
+        { id: '1', entry: 'home', children: [{ entry: 'about', children: [] }] },
+        {
+          id: '2',
+          title: 'Shop',
+          url: '/shop',
+          data: { icon: 'bag' },
+          children: [
+            { id: '3', title: 'New', url: '/shop/new', children: [] },
+            { id: '4', title: 'Sale', url: '/shop/sale', children: [] },
+          ],
+        },
+      ],
+    },
+  ])
+
+  // Editing keeps data that other code put there.
+  rows()[2].querySelector('.field-title').click()
+  const dialog = window.document.querySelector('body > dialog')
+  const inputs = dialog.querySelectorAll('input')
+  inputs[1].value = 'shop'
+  dialog.querySelector('form').reportValidity = () => false
+  dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }))
+  assert.ok(dialog.isConnected, 'a bad address is refused')
+  inputs[1].value = ''
+  inputs[2].checked = true
+  dialog.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }))
+  await tick()
+  assert.equal(el.dataset.dirty, 'true')
+  el.querySelector('.save-menu').click()
+  await tick()
+  const shop = sent.at(-1)[1].items[1]
+  assert.deepEqual([shop.url, shop.data], ['', { icon: 'bag', new_tab: true }])
+})
+
+test('relation fields search, keep the order and respect their limit', async (t) => {
+  const item = (id, title, status = '') => ({ id, title, collection: 'tags', url: '/' + id, status })
+  const { window } = new JSDOM(
+    `<body data-cp="/cp"><form>
+      <cms-relation-field name="tags" source="terms" from="tags,moods" site="no" multiple max="3" value='["go","lost"]' items='${JSON.stringify([item('go', 'Go')])}'></cms-relation-field>
+      <cms-relation-field name="one" source="entries" value='"a"' items='${JSON.stringify([item('a', 'First', 'draft')])}'></cms-relation-field>
+    </form></body>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const asked = []
+  let answer = [item('go', 'Go'), item('web', 'Web'), item('db', 'Databases')]
+  window.fetch = async (url) => {
+    asked.push(url)
+    return { ok: true, json: async () => answer }
+  }
+  let changes = 0
+  window.document.querySelector('form').addEventListener('input', () => changes++)
+  window.eval(bundle)
+  await tick()
+  const [tags, one] = window.document.querySelectorAll('cms-relation-field')
+  const stored = (el) => JSON.parse(el.querySelector('[type=hidden]').value)
+  const box = (el) => el.querySelector('[role=combobox]')
+  const key = async (el, key) => {
+    const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+    box(el).dispatchEvent(event)
+    await tick()
+    return event
+  }
+  assert.deepEqual(stored(tags), ['go', 'lost'])
+  assert.match(tags.querySelector('.missing').textContent, /lost/)
+  assert.equal(asked.length, 0, 'nothing is fetched until it is needed')
+
+  box(tags).click()
+  await tick()
+  assert.match(asked[0], /^\/cp\/term-search\?q=&site=no&in=tags&in=moods$/)
+  box(tags).value = 'we'
+  box(tags).dispatchEvent(new window.Event('input', { bubbles: true }))
+  await new Promise((done) => setTimeout(done, 200))
+  assert.match(asked[1], /q=we/)
+  assert.equal(changes, 0, 'searching is not a change')
+  await key(tags, 'ArrowDown')
+  assert.equal((await key(tags, 'Enter')).defaultPrevented, true)
+  assert.deepEqual(stored(tags), ['go', 'lost', 'web'])
+  assert.equal(changes, 1)
+  assert.equal(box(tags), null, 'the field is full')
+  tags.querySelector('[aria-label="Remove lost"]').click()
+  await tick()
+  assert.deepEqual(stored(tags), ['go', 'web'])
+
+  answer = [item('b', 'Second', 'published')]
+  box(one).click()
+  await tick()
+  await key(one, 'Escape')
+  assert.equal(one.querySelector('[role=listbox]'), null)
+  await key(one, 'ArrowDown')
+  await key(one, 'Enter')
+  assert.equal(stored(one), 'b', 'a single field replaces its item')
+  assert.equal(one.querySelector('[role=listbox]'), null)
+  one.querySelector('[aria-label="Remove Second"]').click()
+  await tick()
+  assert.equal(stored(one), '')
 })

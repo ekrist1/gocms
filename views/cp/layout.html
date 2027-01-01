@@ -17,30 +17,20 @@
 </head>
 <body class="cp-shell" data-cp="{{.CPPrefix}}" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
 <header class="cp-bar">
-    <button class="icon-action" @click="nav=!nav" aria-label="Toggle navigation" aria-controls="navigation"><cms-icon name="PanelLeft"></cms-icon></button>
+    <button class="icon-action" @click="nav=!nav" aria-label="Show or hide the menu" aria-controls="navigation"><cms-icon name="PanelLeft"></cms-icon></button>
     <a class="brand" href="{{.Link ""}}"><span class="brand-mark">G</span><span>{{.SiteName}}</span></a>
-    <span class="crumb-divider">/</span><span class="crumb">{{.Title}}</span>
-    <div class="bar-tools">
-        <button class="jump" @click="document.getElementById('cp-search').showModal()" @keydown.window.prevent.ctrl.k="if(!document.querySelector('dialog[open]')) $el.click()" @keydown.window.prevent.meta.k="if(!document.querySelector('dialog[open]')) $el.click()" aria-label="Search control panel">
-          <cms-icon name="Search"></cms-icon><span>Search</span><kbd>⌘ K</kbd>
-        </button>
-        <a class="icon-action" title="View site" href="/" target="_blank" rel="noopener"><cms-icon name="ExternalLink"></cms-icon></a>
-        {{with .User}}
-        <div class="account" x-data="{open:false}" @click.outside="open=false" @keydown.escape="open=false">
-            <button class="avatar" data-name="{{.Name}}" x-text="$el.dataset.name.split(' ').map(word=>word[0]).join('').slice(0,2).toUpperCase() || 'G'" @click="open=!open" aria-label="User menu" :aria-expanded="open"></button>
-            <div class="account-menu" x-cloak x-show="open">
-                <strong>{{.Name}}</strong><small>{{.Email}}</small>
-                <form method="POST" action="{{$.CPPrefix}}/logout">{{csrfField}}
-                  <button type="submit"><cms-icon name="LogOut"></cms-icon>Log out</button>
-                </form>
-            </div>
-        </div>
-        {{end}}
-    </div>
 </header>
 <button class="nav-cover" aria-label="Close navigation" @click="nav=false"></button>
 <div class="cp-frame">
   <aside id="navigation">
+    <div class="rail-top">
+      <a class="brand" href="{{.Link ""}}"><span class="brand-mark">G</span><span>{{.SiteName}}</span></a>
+      <a class="icon-action" title="View site" aria-label="View site" href="/" target="_blank" rel="noopener"><cms-icon name="ExternalLink"></cms-icon></a>
+      <button class="icon-action" title="Hide the menu" aria-label="Hide the menu" aria-controls="navigation" @click="nav=!nav"><cms-icon name="PanelLeft"></cms-icon></button>
+    </div>
+    <button class="jump" @click="document.getElementById('cp-search').showModal()" @keydown.window.prevent.ctrl.k="if(!document.querySelector('dialog[open]')) $el.click()" @keydown.window.prevent.meta.k="if(!document.querySelector('dialog[open]')) $el.click()" aria-label="Search control panel">
+      <cms-icon name="Search"></cms-icon><span>Go to…</span><kbd>Ctrl K</kbd>
+    </button>
     <nav aria-label="Control panel">
       {{range .Nav}}
       {{with .Title}}<h2>{{.}}</h2>{{end}}
@@ -52,9 +42,20 @@
       {{end}}
       {{end}}
     </nav>
-    <label class="theme-picker"><cms-icon name="SunMoon"></cms-icon>Theme
-      <select aria-label="Color theme" data-theme-picker><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-    </label>
+    {{with .User}}
+    <div class="rail-foot account" x-data="{open:false}" @click.outside="open=false" @keydown.escape="open=false">
+      <button @click="open=!open" aria-label="Account and theme" :aria-expanded="open"><span class="avatar" data-name="{{.Name}}" x-text="$el.dataset.name.split(' ').map(word=>word[0]).join('').slice(0,2).toUpperCase() || 'G'"></span><span class="account-name">{{.Name}}</span><cms-icon name="Settings"></cms-icon></button>
+      <div class="account-menu" x-cloak x-show="open">
+        <strong>{{.Name}}</strong><small>{{.Email}}</small>
+        <label class="theme-picker"><cms-icon name="SunMoon"></cms-icon>Theme
+          <select aria-label="Color theme" data-theme-picker><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+        </label>
+        <form method="POST" action="{{$.CPPrefix}}/logout">{{csrfField}}
+          <button type="submit"><cms-icon name="LogOut"></cms-icon>Log out</button>
+        </form>
+      </div>
+    </div>
+    {{end}}
     {{if not .UISDK}}<small class="sr-only">UI-SDK Off</small>{{end}}
   </aside>
   <main>

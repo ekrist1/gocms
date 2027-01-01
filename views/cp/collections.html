@@ -15,7 +15,7 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
                     {{if $.Can "configure collections"}}<a class="secondary" href="{{$.CPPrefix}}/collections/{{.Handle}}?settings=1">Settings</a>{{end}}
-                    <span class="px-2.5 py-1 text-xs rounded-full bg-slate-100 text-slate-600">{{index $.EntryCounts .Handle}} entries</span>
+                    <span class="pill">{{index $.EntryCounts .Handle}} entries</span>
                     <a href="{{$.CPPrefix}}/collections/{{.Handle}}/create" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-500">+ Entry</a>
                 </div>
             </div>

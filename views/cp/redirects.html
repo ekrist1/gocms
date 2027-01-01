@@ -68,7 +68,7 @@
                     </select>
                 </div>
             </div>
-            <label>Description<input name="description" :value="editing?.description ?? ''" class="control"></label>
+            <label class="block text-xs font-medium text-slate-700">Description<input name="description" :value="editing?.description ?? ''" class="control"></label>
             <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Save redirect</button>
             <button type="button" x-show="editing" @click="editing=null" class="secondary">Cancel</button>
         </form>

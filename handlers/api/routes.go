@@ -22,6 +22,7 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 	cols := &CollectionsController{DefaultSite: cfg.DefaultSite}
 	tax := &TaxonomiesController{DefaultSite: cfg.DefaultSite}
 	globs := &GlobalsController{DefaultSite: cfg.DefaultSite}
+	navs := &NavigationController{DefaultSite: cfg.DefaultSite}
 	bps := &BlueprintsController{}
 	ast := &AssetsController{DefaultDisk: cfg.DefaultDisk}
 	usr := &UsersController{}
@@ -48,6 +49,9 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 
 		r.Get("/globals", globs.IndexGlobals).Name("globals.index")
 		r.Get("/globals/{global}", globs.ShowGlobal).Name("globals.show")
+
+		r.Get("/navigation", navs.IndexNavigation).Name("navigation.index")
+		r.Get("/navigation/{navigation}", navs.ShowNavigation).Name("navigation.show")
 
 		r.Get("/blueprints", bps.IndexBlueprints).Name("blueprints.index")
 		r.Get("/blueprints/{blueprint}", bps.ShowBlueprint).Name("blueprints.show")
@@ -96,6 +100,11 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		r.Put("/globals/{global}", globs.UpdateGlobal).Middleware(middleware.RequirePermission{Permission: "edit globals"}).Name("globals.update")
 		r.Patch("/globals/{global}", globs.UpdateGlobal).Middleware(middleware.RequirePermission{Permission: "edit globals"}).Name("globals.patch")
 		r.Delete("/globals/{global}", globs.DestroyGlobal).Middleware(middleware.RequirePermission{Permission: "configure globals"}).Name("globals.destroy")
+
+		// Navigation
+		r.Post("/navigation", navs.StoreNavigation).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.store")
+		r.Put("/navigation/{navigation}", navs.UpdateNavigation).Middleware(middleware.RequirePermission{Permission: "edit navigation"}).Name("navigation.update")
+		r.Delete("/navigation/{navigation}", navs.DestroyNavigation).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.destroy")
 
 		// Blueprints & Fieldsets
 		r.Post("/blueprints", bps.StoreBlueprint).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.store")

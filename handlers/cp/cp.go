@@ -339,6 +339,8 @@ type EntryFormField struct {
 	Multiple  bool
 	Container string
 	MaxItems  int
+	From      string // collections or taxonomies to choose from
+	Related   string // JSON, the chosen entries or terms
 	// Control overrides the control for the type: "element", "json" or "kept".
 	Control string
 	// Missing is set when no package provides the type.
@@ -518,7 +520,7 @@ tabs:
 			ff.JSONValue = string(b)
 		}
 		switch f.Type {
-		case "select", "radio", "button_group", "checkboxes", "entries", "terms":
+		case "select", "radio", "button_group", "checkboxes":
 			choices := map[string]any{}
 			maps.Copy(choices, f.Options)
 			if options, ok := f.Raw["options"].([]any); ok {
@@ -536,37 +538,12 @@ tabs:
 				}
 			}
 			ff.Multiple = f.Type == "checkboxes" || f.Raw["multiple"] == true
-			switch f.Type {
-			case "terms", "entries":
-				ff.Multiple = f.Raw["max_items"] != float64(1)
-				if single, _ := val.(string); single != "" && f.Raw["max_items"] == nil {
-					ff.Multiple = false
-				}
-			}
-			switch f.Type {
-			case "entries":
-				rows, err := model.Query[models.Entry]().WhereEq("site", entry.Site).Get(r)
-				if err != nil {
-					return web.Fail(err)
-				}
-				for _, row := range rows {
-					if allowed, _ := f.Raw["collections"].([]any); len(allowed) == 0 || slices.Contains(allowed, any(row.Collection)) {
-						choices[row.ID] = row.Title() + " · " + row.Collection
-					}
-				}
-			case "terms":
-				rows, err := model.Query[models.Term]().WhereEq("site", entry.Site).Get(r)
-				if err != nil {
-					return web.Fail(err)
-				}
-				for _, row := range rows {
-					if allowed, _ := f.Raw["taxonomies"].([]any); len(allowed) == 0 || slices.Contains(allowed, any(row.Taxonomy)) {
-						choices[row.Slug] = row.Title() + " · " + row.Taxonomy
-					}
-				}
-			}
 			b, _ := json.Marshal(choices)
 			ff.Choices = string(b)
+		case "entries", "terms":
+			if err := ff.loadRelated(r, entry.Site, val); err != nil {
+				return web.Fail(err)
+			}
 		case "assets":
 			ff.Multiple = f.Raw["max_items"] != float64(1)
 			if single, _ := val.(string); single != "" && f.Raw["max_items"] == nil {
@@ -587,7 +564,7 @@ tabs:
 				ff.TextValue = strings.Join(parts, ", ")
 			}
 		}
-		if len(errs[f.Handle]) > 0 && ff.Choices == "" {
+		if len(errs[f.Handle]) > 0 && ff.Choices == "" && ff.Related == "" {
 			if raw, ok := val.(string); ok && !json.Valid([]byte(raw)) {
 				ff.JSONValue = raw
 			}

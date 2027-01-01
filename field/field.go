@@ -40,6 +40,8 @@ type Type struct {
 	Handle string
 	// Label is shown in the blueprint editor. It defaults to the handle.
 	Label string
+	// Description says what the type is for, in a few words.
+	Description string
 	// Icon is one of the names in docs/extending.md.
 	Icon string
 	// Element is the custom element that edits the value, such as "rating-field".

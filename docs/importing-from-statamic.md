@@ -5,7 +5,7 @@ go run . migrate
 go run . cms:import-statamic --path=/path/to/statamic-site
 ```
 
-This reads collections, entries, trees, taxonomies, terms, globals, blueprints, fieldsets, asset containers, users, roles and groups from the project's `content`, `resources` and `users` folders. Try it on a copy of your database first.
+This reads collections, entries, trees, menus, taxonomies, terms, globals, blueprints, fieldsets, asset containers, users, roles and groups from the project's `content`, `resources` and `users` folders. Try it on a copy of your database first.
 
 **Files are not copied.** Copy them to the container's disk, check its disk and folder under **Assets → Configure**, and then run `go run . cms:sync-assets`.
 
@@ -18,4 +18,6 @@ Check these afterwards:
 - **Passwords are not imported.** Set a new one for each user with `PUT /api/cms/users/{user}`. Remove any plain-text `password` from the user files before you import, because it would be stored as it is.
 - **Addresses.** Compare the sitemap with the old one and add redirects for what changed.
 
-Conditional fields, a visual navigation tree and collaborative editing are not supported.
+Menus are imported for the default site. Links with an address GoCMS can't use, such as one that doesn't start with `/`, show as headings until you correct them.
+
+Conditional fields and collaborative editing are not supported.

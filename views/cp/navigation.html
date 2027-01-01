@@ -1,0 +1,35 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+<div class="grid md:grid-cols-3 gap-6">
+    <div class="{{if .Can "configure navigation"}}md:col-span-2{{else}}md:col-span-3{{end}} bg-white rounded-xl border border-slate-200 overflow-hidden h-fit">
+        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Menus</div>
+        <div class="divide-y divide-slate-100">
+            {{range .Menus}}
+            <a href="{{$.Link "/navigation"}}/{{.Handle}}" class="px-6 py-4 flex items-center justify-between hover:bg-slate-50">
+                <span class="font-semibold text-slate-900">{{.Title}}</span>
+                <code class="text-xs text-slate-500">{{.Handle}}</code>
+            </a>
+            {{else}}
+            <div class="px-6 py-10 text-center text-sm text-slate-500">No menus yet. Common ones are a main menu and a footer.</div>
+            {{end}}
+        </div>
+    </div>
+    {{if .Can "configure navigation"}}
+    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
+        <h2 class="font-semibold text-slate-900 mb-4">Create menu</h2>
+        <form method="POST" action="{{.Link "/navigation"}}" class="space-y-4">
+            {{csrfField}}
+            <label class="block text-xs font-medium text-slate-700">Title
+                <input name="title" required placeholder="Main menu" class="control mt-1">
+            </label>
+            <label class="block text-xs font-medium text-slate-700">Handle (optional)
+                <input name="handle" placeholder="main" pattern="[a-zA-Z0-9_\-]+" class="control font-mono mt-1">
+                <small class="hint">Templates use it to print the menu.</small>
+            </label>
+            <button type="submit" class="primary">Create menu</button>
+        </form>
+    </div>
+    {{end}}
+</div>
+{{end}}

@@ -11,7 +11,7 @@
                     <div class="font-semibold text-slate-900">{{.Title}}</div>
                     <div class="text-xs text-slate-500 font-mono">{{.Handle}}</div>
                 </div>
-                <span class="px-2.5 py-1 text-xs rounded-full bg-slate-100 text-slate-600">{{index $.TermCounts .Handle}} terms</span>
+                <span class="pill">{{index $.TermCounts .Handle}} terms</span>
             </a>
             {{else}}
             <div class="px-6 py-10 text-center text-sm text-slate-500">No taxonomies yet.</div>

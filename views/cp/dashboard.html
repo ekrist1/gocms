@@ -1,53 +1,34 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-    <a href="{{.CPPrefix}}/collections" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
-        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Collections</div>
-        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Collections}}</div>
-        <div class="mt-1 text-xs text-slate-500">{{.Counts.Entries}} {{if eq .Counts.Entries 1}}entry{{else}}entries{{end}}</div>
-    </a>
-    <a href="{{.CPPrefix}}/taxonomies" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
-        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Taxonomies</div>
-        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Taxonomies}}</div>
-        <div class="mt-1 text-xs text-slate-500">{{.Counts.Terms}} {{if eq .Counts.Terms 1}}term{{else}}terms{{end}}</div>
-    </a>
-    <a href="{{.CPPrefix}}/assets" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
-        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Assets</div>
-        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Assets}}</div>
-        <div class="mt-1 text-xs text-slate-500">Images, documents and media</div>
-    </a>
-    <a href="{{.CPPrefix}}/redirects" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
-        <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Redirects &amp; Users</div>
-        <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Redirects}}</div>
-        <div class="mt-1 text-xs text-slate-500">{{.Counts.Users}} {{if eq .Counts.Users 1}}user{{else}}users{{end}} · {{.Counts.Blueprints}} {{if eq .Counts.Blueprints 1}}blueprint{{else}}blueprints{{end}}</div>
-    </a>
+<div class="figures">
+    <a href="{{.Link "/collections"}}"><b>{{.Counts.Entries}}</b><span>{{if eq .Counts.Entries 1}}Entry{{else}}Entries{{end}}</span><small>in {{.Counts.Collections}} {{if eq .Counts.Collections 1}}collection{{else}}collections{{end}}</small></a>
+    <a href="{{.Link "/taxonomies"}}"><b>{{.Counts.Terms}}</b><span>{{if eq .Counts.Terms 1}}Term{{else}}Terms{{end}}</span><small>in {{.Counts.Taxonomies}} {{if eq .Counts.Taxonomies 1}}taxonomy{{else}}taxonomies{{end}}</small></a>
+    <a href="{{.Link "/assets"}}"><b>{{.Counts.Assets}}</b><span>{{if eq .Counts.Assets 1}}File{{else}}Files{{end}}</span><small>Images, documents and media</small></a>
+    <a href="{{.Link "/redirects"}}"><b>{{.Counts.Redirects}}</b><span>{{if eq .Counts.Redirects 1}}Redirect{{else}}Redirects{{end}}</span><small>{{.Counts.Users}} {{if eq .Counts.Users 1}}user{{else}}users{{end}}, {{.Counts.Blueprints}} {{if eq .Counts.Blueprints 1}}blueprint{{else}}blueprints{{end}}</small></a>
 </div>
 
-<div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h2 class="font-semibold text-slate-900">Recently updated</h2>
-        <a href="{{.CPPrefix}}/collections" class="text-sm text-indigo-600 hover:underline">All collections</a>
-    </div>
-    <div class="divide-y divide-slate-100">
+<div class="section-heading">
+    <h2>Recently updated</h2>
+    <a href="{{.Link "/collections"}}" class="link">All collections</a>
+</div>
+<div class="list-shell">
+    {{if .RecentEntries}}
+    <table class="entry-table">
+        <thead><tr><th>Title</th><th>URL</th><th>Status</th><th>Updated</th></tr></thead>
+        <tbody>
         {{range .RecentEntries}}
-        <a href="{{$.CPPrefix}}/collections/{{.Collection}}/entries/{{.ID}}" class="px-6 py-3.5 flex items-center justify-between hover:bg-slate-50 transition">
-            <div>
-                <div class="font-medium text-slate-900">{{.Title}}</div>
-                <div class="text-xs text-slate-500">{{.Collection}} · {{with .URI}}{{.}}{{else}}/{{.Slug}}{{end}}</div>
-            </div>
-            <div class="flex items-center gap-3">
-                {{if .Published}}
-                <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700">Published</span>
-                {{else}}
-                <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-amber-50 text-amber-700">Draft</span>
-                {{end}}
-                <span class="text-xs text-slate-400">{{.UpdatedAt.Format "Jan 2, 2006"}}</span>
-            </div>
-        </a>
-        {{else}}
-        <div class="px-6 py-10 text-center text-sm text-slate-500">No entries yet. Create a collection to start publishing content.</div>
+        <tr>
+            <td><a class="entry-name" href="{{$.CPPrefix}}/collections/{{.Collection}}/entries/{{.ID}}">{{.Title}}</a></td>
+            <td>{{with .URI}}<a class="entry-url" href="{{.}}" target="_blank" rel="noopener">{{.}}</a>{{else}}—{{end}}</td>
+            <td><span class="status" data-state="{{.Status}}">{{.Status}}</span></td>
+            <td class="hint">{{.UpdatedAt.Format "Jan 2, 2006 · 15:04"}}</td>
+        </tr>
         {{end}}
-    </div>
+        </tbody>
+    </table>
+    {{else}}
+    <p class="empty-list">No entries yet. Create a collection to start publishing content.</p>
+    {{end}}
 </div>
 {{end}}

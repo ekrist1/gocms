@@ -13,6 +13,7 @@ A **super administrator** can do everything. Other users get permissions from th
 | Entries | `create entries`, `edit entries`, `delete entries`, `reorder entries` |
 | Taxonomies | `configure taxonomies`, `edit terms`, `delete terms` |
 | Globals | `configure globals`, `edit globals` |
+| Navigation | `configure navigation`, `edit navigation` |
 | Blueprints and fieldsets | `configure blueprints` |
 | Assets | `upload assets`, `edit assets`, `delete assets`, `configure asset containers` |
 | Users | `view users`, `create users`, `edit users`, `delete users`, `edit roles`, `edit groups` |

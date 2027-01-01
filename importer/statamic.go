@@ -45,6 +45,7 @@ type Summary struct {
 // Supported Statamic paths under rootDir:
 //   - content/collections/*.yaml & content/collections/<handle>/*.md
 //   - content/trees/collections/<handle>.yaml
+//   - content/navigation/*.yaml & content/trees/navigation/[<site>/]<handle>.yaml
 //   - content/taxonomies/*.yaml & content/taxonomies/<handle>/*.yaml
 //   - content/globals/*.yaml & content/globals/<site>/*.yaml
 //   - content/assets/*.yaml
@@ -76,7 +77,10 @@ func ImportStatamicDir(ctx context.Context, rootDir string, defaultSite string) 
 	if err := importCollectionsAndEntries(ctx, filepath.Join(rootDir, "content", "collections"), defaultSite, sum); err != nil {
 		return sum, err
 	}
-	if err := importTrees(ctx, filepath.Join(rootDir, "content", "trees", "collections"), defaultSite, sum); err != nil {
+	if err := importTrees(ctx, filepath.Join(rootDir, "content", "trees", "collections"), "collection", defaultSite, sum); err != nil {
+		return sum, err
+	}
+	if err := importNavigation(ctx, filepath.Join(rootDir, "content"), defaultSite, sum); err != nil {
 		return sum, err
 	}
 	if err := importTaxonomiesAndTerms(ctx, filepath.Join(rootDir, "content", "taxonomies"), defaultSite, sum); err != nil {
@@ -579,7 +583,7 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 	return nil
 }
 
-func importTrees(ctx context.Context, dir, defaultSite string, sum *Summary) error {
+func importTrees(ctx context.Context, dir, kind, defaultSite string, sum *Summary) error {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -604,15 +608,17 @@ func importTrees(ctx context.Context, dir, defaultSite string, sum *Summary) err
 		handle := stripExt(de.Name())
 		existing, err := model.Query[models.Tree]().
 			WhereEq("handle", handle).
-			WhereEq("type", "collection").
+			WhereEq("type", kind).
 			WhereEq("site", defaultSite).
 			First(ctx)
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"tree": db.NewJSON(doc.Tree)})
+			if err := model.Update(ctx, &existing, db.Values{"tree": db.NewJSON(doc.Tree)}); err != nil {
+				return err
+			}
 		} else {
 			rec := models.Tree{
 				Handle:   handle,
-				Type:     "collection",
+				Type:     kind,
 				Site:     defaultSite,
 				Tree:     db.NewJSON(doc.Tree),
 				Settings: db.NewJSON(map[string]any{}),
@@ -624,6 +630,51 @@ func importTrees(ctx context.Context, dir, defaultSite string, sum *Summary) err
 		sum.Trees++
 	}
 	return nil
+}
+
+// importNavigation imports menus: their titles from one folder, and their items
+// from another, which has a folder for each site if there are several.
+func importNavigation(ctx context.Context, content, defaultSite string, sum *Summary) error {
+	dir := filepath.Join(content, "navigation")
+	files, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, de := range files {
+		if de.IsDir() || !isYAML(de.Name()) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, de.Name()))
+		if err != nil {
+			return err
+		}
+		var doc struct {
+			Title    string `yaml:"title"`
+			MaxDepth int    `yaml:"max_depth"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			return err
+		}
+		settings := db.NewJSON(map[string]any{"title": doc.Title, "max_depth": doc.MaxDepth})
+		menu, err := models.FindNavigation(ctx, stripExt(de.Name()), defaultSite)
+		if db.IsNotFound(err) {
+			menu = models.Tree{
+				Handle: stripExt(de.Name()), Type: models.Navigation, Site: defaultSite,
+				Tree: db.NewJSON([]models.TreeNode{}), Settings: settings,
+			}
+			err = model.Create(ctx, &menu)
+		} else if err == nil {
+			err = model.Update(ctx, &menu, db.Values{"settings": settings})
+		}
+		if err != nil {
+			return err
+		}
+	}
+	trees := filepath.Join(content, "trees", "navigation")
+	if err := importTrees(ctx, trees, models.Navigation, defaultSite, sum); err != nil {
+		return err
+	}
+	return importTrees(ctx, filepath.Join(trees, defaultSite), models.Navigation, defaultSite, sum)
 }
 
 func importTaxonomiesAndTerms(ctx context.Context, dir, defaultSite string, sum *Summary) error {

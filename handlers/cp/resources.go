@@ -305,7 +305,7 @@ func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 		if settings == nil {
 			settings = []field.Setting{}
 		}
-		types = append(types, map[string]any{"handle": t.Handle, "label": t.Label, "icon": t.Icon, "settings": settings})
+		types = append(types, map[string]any{"handle": t.Handle, "label": t.Label, "icon": t.Icon, "description": t.Description, "settings": settings})
 	}
 	if encoded, err = json.Marshal(types); err != nil {
 		return web.Fail(err)

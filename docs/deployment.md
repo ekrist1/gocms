@@ -63,3 +63,17 @@ Without a token, the API no longer returns entries that their collection hides a
 - **Damaged values:** saving an entry in the control panel used to turn some values into text, even if nothing was changed. This affected lists and objects in `users` fields and in types GoCMS doesn't know, and numbers in `range` fields. Values that are already damaged aren't repaired. Check entries that use such fields.
 - Lists and objects in these fields are now edited as JSON, or kept unchanged if the type isn't installed.
 - If you have overridden `layout.html`, `entry_form.html` or `blueprints.html`, start again from the new versions. Otherwise custom field types won't work.
+
+### Navigation
+
+- Roles need `edit navigation` to change menus, and `configure navigation` to create and delete them. Add these to the roles that should have them.
+- The built-in public layout prints the menu `main` if there is one.
+- If a package of yours has a control panel page at `/navigation` or `/entry-search`, move it. GoCMS uses these addresses now, and `/term-search`.
+
+### New control panel design
+
+- The control panel has a new design, and its font is now Schibsted Grotesk. `geist.woff2` is no longer included.
+- If you have overridden any view in `cp`, compare it with the new version. `layout.html`, `login.html` and `dashboard.html` were rewritten.
+- The top bar is only there on small screens or when the sidebar is hidden. Search, the link to the site, the theme and log out are in the sidebar.
+- Entries and terms are now chosen with a search field. Add `cms-relation-field` to your copy of `entry_form.html` if you have one. `max_items` is now a limit in the form for these fields.
+- Styles of your own for the control panel should use the [design's variables](extending.md#the-panels-design). `--shadow` is gone.

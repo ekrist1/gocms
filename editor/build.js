@@ -34,10 +34,10 @@ const packages = new Set(
     .map((file) => file.match(/^node_modules\/(?:@[^/]+\/)?[^/]+/g)?.[0])
     .filter(Boolean),
 )
-const font = 'node_modules/@fontsource-variable/geist'
+const font = 'node_modules/@fontsource-variable/schibsted-grotesk'
 fs.copyFileSync(
-  font + '/files/geist-latin-wght-normal.woff2',
-  '../public/geist.woff2',
+  font + '/files/schibsted-grotesk-latin-wght-normal.woff2',
+  '../public/schibsted-grotesk.woff2',
 )
 packages.add(font)
 let licenses = ''

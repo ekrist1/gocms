@@ -144,6 +144,42 @@ For a list of other posts on an entry's page, use `"id:not" .Entry.ID`.
 
 The links use Tailwind classes. To write your own, loop over `.Links`.
 
+## Menus
+
+`cmsNav` returns the items of a [menu](content-modelling.md#navigation), or nothing if there is no menu with that handle.
+
+```html
+{{define "menu"}}
+<ul>
+  {{range .}}
+  <li>
+    {{if .URL}}
+    <a href="{{.URL}}"{{if .Current}} aria-current="page"{{end}}{{if .NewTab}} target="_blank" rel="noopener"{{end}}>{{.Title}}</a>
+    {{else}}
+    <span>{{.Title}}</span>
+    {{end}}
+    {{if .Children}}{{template "menu" .Children}}{{end}}
+  </li>
+  {{end}}
+</ul>
+{{end}}
+
+<nav aria-label="Main">{{template "menu" cmsNav "main"}}</nav>
+```
+
+| | |
+| --- | --- |
+| `.Title` | The item's own title, or the entry's |
+| `.URL` | The address. Empty for a heading |
+| `.Current` | The item links to this page |
+| `.Active` | The same, or the page is below the item, in the menu or by its address |
+| `.NewTab` | The link should open in a new tab |
+| `.Children` | The items below it |
+| `.Entry` | The linked entry with its `.Fields`, or nothing |
+| `.Data` | Other values stored with the item |
+
+Entries that visitors can't see are left out, with what is below them.
+
 ## Template functions
 
 These work in every view of your application.
@@ -154,6 +190,7 @@ These work in every view of your application.
 | `cmsPaginate "blog" "per_page" 10` | One page of entries. See [Pages](#pages) |
 | `cmsCollection "blog"` | All published entries, newest first |
 | `cmsEntry "pages" "about"` | One published entry, by slug, or nothing |
+| `cmsNav "main"` | The items of a menu. See [Menus](#menus) |
 | `cmsTaxonomy "tags"` | All terms |
 | `cmsGlobal "site"` | The values of a global set |
 | `cmsBard .Data.intro` | A rich text field as HTML |

@@ -119,7 +119,7 @@ Use `<cms-icon name="Inbox"></cms-icon>` in a view, or the name in an `Item`. An
 
 <details><summary>Available names</summary>
 
-`AlignCenter`, `AlignLeft`, `AlignRight`, `ArrowDown`, `ArrowLeft`, `ArrowRightLeft`, `ArrowUp`, `Bell`, `Blocks`, `Bold`, `Bot`, `Braces`, `Calendar`, `ChartColumn`, `Check`, `ChevronDown`, `ChevronLeft`, `ChevronRight`, `CircleAlert`, `Code`, `CodeXml`, `Columns2`, `Columns3`, `Copy`, `CornerDownLeft`, `CreditCard`, `Database`, `ExternalLink`, `Eye`, `EyeOff`, `File`, `FileText`, `Folder`, `FolderInput`, `FolderPlus`, `Globe`, `Grid2x2X`, `GripVertical`, `HardDrive`, `Hash`, `Heading2`, `Heading3`, `Heading4`, `History`, `House`, `Image`, `Images`, `Inbox`, `Italic`, `KeyRound`, `Layers`, `LayoutGrid`, `Link`, `Link2`, `List`, `ListChecks`, `ListOrdered`, `ListTree`, `LogOut`, `Mail`, `Maximize2`, `Megaphone`, `MessageSquare`, `Minimize2`, `Minus`, `Monitor`, `MousePointerClick`, `Music`, `Package`, `PanelLeft`, `PanelsTopLeft`, `Pencil`, `Pilcrow`, `Plus`, `Puzzle`, `Quote`, `Redo2`, `RefreshCw`, `RemoveFormatting`, `Rows3`, `Search`, `Send`, `Settings`, `ShoppingCart`, `SlidersHorizontal`, `SquareCode`, `SquarePen`, `Star`, `Strikethrough`, `Subscript`, `SunMoon`, `Superscript`, `Table`, `Tags`, `ToggleLeft`, `Trash2`, `TriangleAlert`, `Type`, `Underline`, `Undo2`, `Unlink`, `Upload`, `Users`, `Video`, `Wrench`, `X`
+`AlignCenter`, `AlignLeft`, `AlignRight`, `ArrowDown`, `ArrowLeft`, `ArrowRightLeft`, `ArrowUp`, `Bell`, `Blocks`, `Bold`, `Bot`, `Braces`, `Calendar`, `ChartColumn`, `Check`, `ChevronDown`, `ChevronLeft`, `ChevronRight`, `CircleAlert`, `CircleDot`, `Clock`, `Code`, `CodeXml`, `Columns2`, `Columns3`, `Copy`, `CornerDownLeft`, `CreditCard`, `Database`, `ExternalLink`, `Eye`, `EyeOff`, `File`, `FileText`, `Folder`, `FolderInput`, `FolderPlus`, `Globe`, `Grid2x2X`, `GripVertical`, `HardDrive`, `Hash`, `Heading2`, `Heading3`, `Heading4`, `History`, `House`, `Image`, `Images`, `Inbox`, `Italic`, `KeyRound`, `Layers`, `LayoutGrid`, `Link`, `Link2`, `List`, `ListChecks`, `ListOrdered`, `ListTree`, `LogOut`, `Mail`, `Maximize2`, `Megaphone`, `MessageSquare`, `Minimize2`, `Minus`, `Monitor`, `MousePointerClick`, `Music`, `Package`, `Palette`, `PanelLeft`, `PanelsTopLeft`, `Pencil`, `Percent`, `Pilcrow`, `Plus`, `Puzzle`, `Quote`, `Redo2`, `RefreshCw`, `RemoveFormatting`, `Rows3`, `Search`, `Send`, `Settings`, `ShoppingCart`, `SlidersHorizontal`, `SquareCode`, `SquarePen`, `Star`, `Strikethrough`, `Subscript`, `SunMoon`, `Superscript`, `Table`, `Tags`, `ToggleLeft`, `Trash2`, `TriangleAlert`, `Type`, `Underline`, `Undo2`, `Unlink`, `Upload`, `Users`, `Video`, `Wrench`, `X`
 
 </details>
 
@@ -189,11 +189,12 @@ A field type is a Go registration and, if it needs its own form control, an HTML
 
 ```go
 field.For(app).Add(field.Type{
-	Handle:  "rating",
-	Label:   "Star rating",
-	Icon:    "Star",
-	Element: "rating-field",
-	Script:  field.Asset{Namespace: "rating", File: "rating.js"},
+	Handle:      "rating",
+	Label:       "Star rating",
+	Description: "A number of stars",
+	Icon:        "Star",
+	Element:     "rating-field",
+	Script:      field.Asset{Namespace: "rating", File: "rating.js"},
 	Settings: []field.Setting{
 		{Handle: "stars", Label: "Number of stars", Type: "integer", Default: 5},
 	},
@@ -202,7 +203,7 @@ field.For(app).Add(field.Type{
 })
 ```
 
-Call it in your package's `Register`, before or after GoCMS. Only `Handle` is required. Without an `Element`, the field is a text input. A mistake, such as a handle that is already taken, stops the application from starting and names the line.
+Call it in your package's `Register`, before or after GoCMS. Only `Handle` is required. The label, icon and description are shown when someone chooses a type for a field. Without an `Element`, the field is a text input. A mistake, such as a handle that is already taken, stops the application from starting and names the line.
 
 `Script` is a file you have registered with `app.Assets`. It is loaded as a module on entry forms.
 
@@ -310,10 +311,20 @@ go test ./...
 
 The code is TypeScript. `npm run build` doesn't check types, but `npm test` does, and it also checks the HTML in the components. It tests the built files, so build first.
 
-- Larger components are [Lit](https://lit.dev) elements: `asset-browser.ts`, `asset-field.ts`, `asset-manager.ts` and `blueprint-builder.ts`. They render into the page without a shadow root, so they share its styles.
+- Larger components are [Lit](https://lit.dev) elements: `asset-browser.ts`, `asset-field.ts`, `asset-manager.ts`, `blueprint-builder.ts`, `field-types.ts`, `navigation-editor.ts` and `relation-field.ts`. They render into the page without a shadow root, so they share its styles.
 - The rich text editor is plain TypeScript around Tiptap.
 - Alpine handles menus, toggles and simple forms in the Go templates.
 
 TypeScript stays on version 6, because the HTML checker doesn't work with version 7.
 
 Commit the built files with your change. Run the build as well after using a new Tailwind class in a view. Hand-written styles are in `public/control.css` and `public/cp.css`.
+
+### The panel's design
+
+The control panel has a look of its own, so new screens should use the same parts:
+
+- **Sidebar:** a pale tint of the page, with the coral mark on the current page. Coral is only for that, the logo and the top edge of dialogs.
+- **Rules, not boxes:** a strong line (`--rule`) starts a list or a group, and hairlines (`--hairline`) separate its rows. Use a `.panel` for a form beside a list, and don't put boxes inside boxes.
+- **Color:** use `--accent` for the main action and for what is selected, with `--on-accent` for text on it. `--good`, `--danger` and `--subtle` carry meaning. All have light and dark values, so never write a fixed color.
+- **Corners and shadows:** corners are `--radius`, and nothing casts a shadow. Menus and dialogs, which float above the page, have the stronger border `--edge` instead.
+- **Type:** Schibsted Grotesk, with weight and size for emphasis. Use a monospace font for handles and addresses only.

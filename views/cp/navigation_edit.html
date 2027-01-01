@@ -1,0 +1,6 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+{{csrfField}}
+<cms-navigation-editor heading="{{.Title}}" handle="{{.Menu.Handle}}" max-depth="{{.Menu.MaxDepth}}" items="{{.Items}}" entries="{{.Entries}}"{{if .Can "edit navigation"}} editable{{end}}{{if .Can "configure navigation"}} configurable{{end}}></cms-navigation-editor>
+{{end}}

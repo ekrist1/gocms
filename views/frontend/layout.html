@@ -18,7 +18,11 @@
         <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
             <a href="/" class="font-bold text-lg tracking-tight text-slate-950">{{.SiteName}}</a>
             <nav class="flex items-center gap-5 text-sm text-slate-600">
+                {{range cmsNav "main"}}{{if .URL}}
+                <a href="{{.URL}}" class="hover:text-slate-950{{if .Active}} font-medium text-slate-950{{end}}"{{if .Current}} aria-current="page"{{end}}{{if .NewTab}} target="_blank" rel="noopener"{{end}}>{{.Title}}</a>
+                {{end}}{{else}}
                 <a href="/" class="hover:text-slate-950">Home</a>
+                {{end}}
                 <a href="/cp" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800">Control Panel</a>
             </nav>
         </div>

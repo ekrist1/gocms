@@ -14,8 +14,7 @@ Create a collection under **Collections**, then choose **Configure** to change i
 - **Publish dates** gives new entries today's date.
 - **Published by default** switches Published on for new entries.
 - **Revisions** keeps a history and adds working copies.
-
-Entries use the view named after the collection. To name another one, set `template` in its settings through the API. See [Templates](templates.md#which-view-is-used).
+- **Template** and **Layout** decide how entries look. Entries can choose others. See [Templates](templates.md#let-people-choose).
 
 ### Revisions
 
@@ -25,7 +24,7 @@ With revisions on, **Save working copy** stores your changes without touching th
 
 An entry dated in the future is public unless the collection's `future_date_behavior` is `private`. `past_date_behavior` works the same way for past dates. Both need **Publish dates** and are set through the [API](rest-api.md), not the control panel.
 
-Scheduling only controls the entry's own page. The API, and the `cmsCollection` and `cmsEntry` template functions, return every entry that is switched to Published. Keep embargoed content unpublished.
+Entries hidden this way are also left out of lists in templates, term pages and the sitemap. The API still returns every entry that is switched to Published, also without signing in. Keep embargoed content unpublished if the API is public.
 
 ## Blueprints
 

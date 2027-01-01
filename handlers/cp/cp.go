@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
 )
@@ -23,8 +24,11 @@ import (
 // Controller handles all Control Panel (CP) pages rendered with Go html/template,
 // Tailwind CSS, Alpine.js, and optional UI-SDK web components.
 type Controller struct {
-	Panel          *panel.Panel
-	RenderEntry    func(*web.Request, models.Entry, models.Collection) *web.Response
+	Panel       *panel.Panel
+	RenderEntry func(*web.Request, models.Entry, models.Collection) *web.Response
+	// Templates and Layouts can be chosen for collections and entries.
+	Templates      []frontend.View
+	Layouts        []frontend.View
 	CPPrefix       string
 	APIPrefix      string
 	DefaultSite    string
@@ -235,6 +239,8 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 		Dated          bool   `json:"dated"`
 		DefaultPublish bool   `json:"default_publish"`
 		Configure      bool   `json:"configure"`
+		// Blank values arrive as null, so a map tells "Default" from "not on the form".
+		Views formValues `json:"view"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
@@ -255,6 +261,17 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 		}
 		settings.Dated = form.Dated
 		settings.DefaultPublishState = form.DefaultPublish
+		for key, name := range form.Views.strings() {
+			picker, ok := findPicker(c.collectionViews(r, col), key)
+			if !ok || !picker.allows(name) {
+				return web.Abort(422)
+			}
+			if key == "template" {
+				settings.Template = name
+			} else {
+				settings.Layout = name
+			}
+		}
 	}
 	if err := models.UpdateCollection(r, &col, title, settings); err != nil {
 		if !errors.Is(err, models.ErrRouteConflict) && !errors.Is(err, models.ErrInvalidRoute) {
@@ -273,6 +290,7 @@ type EntriesPage struct {
 	Collection models.Collection
 	Entries    []models.Entry
 	Blueprints []models.Blueprint
+	Views      []viewPicker
 }
 
 func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
@@ -301,6 +319,9 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 		LayoutData: c.layout(r, col.Title),
 		Collection: col,
 		Entries:    entries,
+	}
+	if page.Configure {
+		page.Views = c.collectionViews(r, col)
 	}
 	return web.View("cms::cp.entries", page)
 }
@@ -339,6 +360,7 @@ type EntryFormPage struct {
 	Active     int
 	Errors     blueprint.ValidationErrors
 	DateString string
+	Views      []viewPicker
 }
 
 func (c *Controller) EntryCreate(r *web.Request) *web.Response {
@@ -589,6 +611,7 @@ tabs:
 		Tabs:       schema.Tabs,
 		Active:     active,
 		Errors:     errs,
+		Views:      c.entryViews(r, entry, schema),
 	})
 	if errs.HasErrors() {
 		return response.WithStatus(422)
@@ -640,6 +663,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		BoolFields  formValues `json:"bool_field"`
 		ListFields  formValues `json:"list_field"`
 		SEO         formValues `json:"seo"`
+		Views       formValues `json:"view"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		// Avoid flashing the full editor payload into a cookie on malformed submissions.
@@ -791,6 +815,17 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 				continue
 			}
 			errs[f.Handle] = []string{"Enter a valid number."}
+		}
+	}
+	for key, name := range form.Views.strings() {
+		picker, ok := findPicker(c.entryViews(r, existing, schema), key)
+		if !ok || !picker.allows(name) {
+			return web.Abort(422)
+		}
+		if name == "" {
+			delete(data, key)
+		} else {
+			data[key] = name
 		}
 	}
 	entry := existing

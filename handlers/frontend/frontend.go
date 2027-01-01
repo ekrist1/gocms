@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
@@ -25,14 +26,20 @@ type Controller struct {
 	UISDKScriptURL string
 	UISDKStyleURL  string
 	SetRenderers   map[string]bard.SetRenderer
+	// Layout is used where neither the entry or term nor its collection or taxonomy chooses one.
+	Layout string
 }
 
 // EntryPageData is passed to entry frontend views (`cms::frontend.entry` or app overrides).
 type EntryPageData struct {
-	Entry          models.Entry
-	Collection     models.Collection
-	Data           map[string]any
-	ContentHTML    template.HTML
+	Entry      models.Entry
+	Collection models.Collection
+	// Data holds the values as they are stored. Fields holds them prepared by field type.
+	Data        map[string]any
+	Fields      map[string]any
+	ContentHTML template.HTML
+	// Content is the rendered template, for a layout chosen in the Control Panel.
+	Content        template.HTML
 	Title          string
 	SiteName       string
 	UISDK          bool
@@ -42,9 +49,13 @@ type EntryPageData struct {
 
 // TermPageData is passed to taxonomy term frontend views (`cms::frontend.term` or app overrides).
 type TermPageData struct {
-	Term           models.Term
-	Taxonomy       models.Taxonomy
-	Entries        []models.Entry
+	Term     models.Term
+	Taxonomy models.Taxonomy
+	Entries  []*Entry
+	// Fields holds the term's values, prepared by field type.
+	Fields map[string]any
+	// Content is the rendered template, for a layout chosen in the Control Panel.
+	Content        template.HTML
 	Title          string
 	SiteName       string
 	UISDK          bool
@@ -79,25 +90,33 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 		seo.ApplyHead(r, meta)
 
 		// Fetch published entries tagged with this term slug
-		entries := findEntriesForTerm(r, &term)
-
-		viewName := "cms::frontend.term"
-		if tax.Settings.V.TermTemplate != "" && view.Exists(r, tax.Settings.V.TermTemplate) {
-			viewName = tax.Settings.V.TermTemplate
-		} else if view.Exists(r, term.Taxonomy+".show") {
-			viewName = term.Taxonomy + ".show"
+		res := c.resolver(r)
+		entries, err := res.entries("*", "sort", "-date,-created_at", term.Taxonomy, term.Slug)
+		if err != nil {
+			return web.Fail(err)
 		}
 
-		return web.View(viewName, TermPageData{
+		chosen := func(key string) string { s, _ := term.Data.V[key].(string); return s }
+		viewName := pickView(r, "template", chosen("template"), tax.Settings.V.TermTemplate)
+		if viewName == "" {
+			viewName = "cms::frontend.term"
+			if view.Exists(r, term.Taxonomy+".show") {
+				viewName = term.Taxonomy + ".show"
+			}
+		}
+		layout := pickView(r, "layout", chosen("layout"), tax.Settings.V.Layout, c.Layout)
+
+		return renderPage(viewName, layout, TermPageData{
 			Term:           term,
 			Taxonomy:       tax,
 			Entries:        entries,
+			Fields:         (&Term{Term: term, s: res}).Fields(),
 			Title:          term.Title(),
 			SiteName:       c.SiteName,
 			UISDK:          c.UISDK,
 			UISDKScriptURL: c.UISDKScriptURL,
 			UISDKStyleURL:  c.UISDKStyleURL,
-		})
+		}, func(d *TermPageData, html template.HTML) { d.Content = html })
 	}
 
 	return web.Abort(http.StatusNotFound)
@@ -125,18 +144,26 @@ func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.
 		})
 	}
 
-	viewName := pickEntryView(r, &entry, &col)
-	return web.View(viewName, EntryPageData{
+	// Read from the resolved data, so that a translation follows its original.
+	chosen := func(key string) string { s, _ := resolvedData[key].(string); return s }
+	fields, err := c.resolver(r).entry(entry).Fields()
+	if err != nil {
+		return web.Fail(err)
+	}
+	viewName := pickEntryView(r, chosen("template"), &entry, &col)
+	layout := pickView(r, "layout", chosen("layout"), col.Settings.V.Layout, c.Layout)
+	return renderPage(viewName, layout, EntryPageData{
 		Entry:          entry,
 		Collection:     col,
 		Data:           resolvedData,
+		Fields:         fields,
 		ContentHTML:    contentHTML,
 		Title:          entry.Title(),
 		SiteName:       c.SiteName,
 		UISDK:          c.UISDK,
 		UISDKScriptURL: c.UISDKScriptURL,
 		UISDKStyleURL:  c.UISDKStyleURL,
-	})
+	}, func(d *EntryPageData, html template.HTML) { d.Content = html })
 }
 
 // Sitemap renders /sitemap.xml dynamically from all published entries and terms.
@@ -156,29 +183,36 @@ func (c *Controller) Robots(r *web.Request) *web.Response {
 
 // ViewFuncs exposes Statamic-like template helpers to every Go html/template in the host app.
 func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
+	s := c.resolver(ctx)
 	return template.FuncMap{
-		"cmsCollection": func(handle string) []models.Entry {
-			entries, err := model.Query[models.Entry]().
-				WhereEq("collection", handle).
-				WhereEq("published", true).
-				OrderByDesc("date").
-				OrderByDesc("created_at").
-				Get(ctx)
+		"cmsEntries": func(collection string, args ...any) ([]*Entry, error) {
+			return s.entries(collection, args...)
+		},
+		"cmsPaginate": func(collection string, args ...any) (*pagination.Paginator[*Entry], error) {
+			return s.paginate(collection, args...)
+		},
+		"cmsCollection": func(handle string) []*Entry {
+			entries, err := s.entries(handle, "sort", "-date,-created_at")
 			if err != nil {
 				return nil
 			}
 			return entries
 		},
-		"cmsEntry": func(collection, slug string) *models.Entry {
-			e, err := model.Query[models.Entry]().
-				WhereEq("collection", collection).
-				WhereEq("slug", slug).
-				WhereEq("published", true).
-				First(ctx)
-			if err != nil {
+		"cmsEntry": func(collection, slug string) *Entry {
+			entries, err := s.entries(collection, "slug", slug, "limit", 1)
+			if err != nil || len(entries) == 0 {
 				return nil
 			}
-			return &e
+			return entries[0]
+		},
+		"cmsMarkdown": func(value any) template.HTML {
+			return markdown(value)
+		},
+		"cmsExcerpt": func(words int, value any) string {
+			return excerpt(words, value)
+		},
+		"cmsReadingTime": func(value any) int {
+			return readingTime(value)
 		},
 		"cmsTaxonomy": func(handle string) []models.Term {
 			terms, err := model.Query[models.Term]().
@@ -255,12 +289,15 @@ func ResolveAssetRef(ctx context.Context, ref string) string {
 	return assets.ResolveRef(ctx, ref)
 }
 
-func pickEntryView(r *web.Request, entry *models.Entry, col *models.Collection) string {
-	if tpl := entry.StringField("template"); tpl != "" && view.Exists(r, tpl) {
-		return tpl
+func pickEntryView(r *web.Request, chosen string, entry *models.Entry, col *models.Collection) string {
+	byBlueprint := func(name string) string {
+		if name == BlueprintTemplate {
+			return entry.Collection + "." + entry.Blueprint
+		}
+		return name
 	}
-	if col != nil && col.Settings.V.Template != "" && view.Exists(r, col.Settings.V.Template) {
-		return col.Settings.V.Template
+	if name := pickView(r, "template", byBlueprint(chosen), byBlueprint(col.Settings.V.Template)); name != "" {
+		return name
 	}
 	if view.Exists(r, entry.Collection+".show") {
 		return entry.Collection + ".show"
@@ -269,41 +306,6 @@ func pickEntryView(r *web.Request, entry *models.Entry, col *models.Collection) 
 		return "cms.entry"
 	}
 	return "cms::frontend.entry"
-}
-
-func findEntriesForTerm(ctx context.Context, term *models.Term) []models.Entry {
-	all, err := model.Query[models.Entry]().
-		WhereEq("published", true).
-		OrderByDesc("date").
-		OrderByDesc("created_at").
-		Get(ctx)
-	if err != nil {
-		return nil
-	}
-	var matched []models.Entry
-	for _, e := range all {
-		if e.Data.V == nil {
-			continue
-		}
-		raw, ok := e.Data.V[term.Taxonomy]
-		if !ok {
-			continue
-		}
-		switch v := raw.(type) {
-		case string:
-			if v == term.Slug {
-				matched = append(matched, e)
-			}
-		case []any:
-			for _, item := range v {
-				if s, ok := item.(string); ok && s == term.Slug {
-					matched = append(matched, e)
-					break
-				}
-			}
-		}
-	}
-	return matched
 }
 
 func normalizeURI(p string) string {

@@ -10,12 +10,12 @@ import (
 
 // TaxonomySettings mirrors Statamic's taxonomy YAML/JSON settings.
 type TaxonomySettings struct {
-	Collections []string          `json:"collections,omitempty" yaml:"collections,omitempty"`
-	Sites       []string          `json:"sites,omitempty" yaml:"sites,omitempty"`
-	Routes      map[string]string `json:"routes,omitempty" yaml:"routes,omitempty"`
-	Template    string            `json:"template,omitempty" yaml:"template,omitempty"`
-	TermTemplate string           `json:"term_template,omitempty" yaml:"term_template,omitempty"`
-	Layout      string            `json:"layout,omitempty" yaml:"layout,omitempty"`
+	Collections  []string          `json:"collections,omitempty" yaml:"collections,omitempty"`
+	Sites        []string          `json:"sites,omitempty" yaml:"sites,omitempty"`
+	Routes       map[string]string `json:"routes,omitempty" yaml:"routes,omitempty"`
+	Template     string            `json:"template,omitempty" yaml:"template,omitempty"`
+	TermTemplate string            `json:"term_template,omitempty" yaml:"term_template,omitempty"`
+	Layout       string            `json:"layout,omitempty" yaml:"layout,omitempty"`
 }
 
 // Taxonomy represents a Statamic taxonomy stored in the taxonomies table.

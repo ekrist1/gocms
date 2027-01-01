@@ -43,3 +43,13 @@ Before this version, changing the slug, date, order, blueprint or publish state 
 ### Asset and blueprint screens
 
 The asset browser, asset field and blueprint builder are now custom elements. If you copied `assets.html`, `blueprints.html` or `entry_form.html`, start again from the new versions. The Alpine components `assetManager`, `assetBrowser`, `assetField` and `builder` are gone.
+
+### Template and layout selection
+
+- A collection's or taxonomy's `layout` setting is now used. It was stored but ignored before, also for content imported from Statamic. If a view with that name exists and shows `.Content`, pages will use it.
+- To choose a template and layout in the control panel, [list them](templates.md#let-people-choose). If you copied `entries.html`, `entry_form.html` or `frontend/layout.html`, add the changes to your copies.
+
+### Entries in templates
+
+- `cmsCollection`, `cmsEntry`, term pages and the sitemap no longer include entries that their collection hides as scheduled or expired.
+- Entries in templates now have `.Fields`. Everything they had before still works. If your own template functions take entries from these lists, they now receive `*frontend.Entry`, which contains the `models.Entry`.

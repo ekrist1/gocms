@@ -23,6 +23,7 @@ gocms.New(func(cfg *gocms.Config) {
 | `CMS_ASSET_DISK` | `AssetDisk` | `s3` | Disk for containers that don't name one |
 | `CMS_MAX_UPLOAD_MB` | `MaxUploadSize` | `64` | Largest asset upload request. The field is in bytes |
 | `CMS_REGISTER_AUTH` | `RegisterAuth` | `true` | Add session and token authentication |
+| `CMS_LAYOUT` | `Layout` | none | Layout for pages that [don't choose one](templates.md#layouts) |
 | `CMS_TOKEN_PREFIX` | `TokenPrefix` | `cms_` | Start of each API token |
 | `CMS_UI_SDK` | `UISDK` | `true` | Load UI-SDK web components from their CDN |
 | `CMS_UI_SDK_SCRIPT_URL` | `UISDKScriptURL` | `https://ui-sdk.dev/web.js` | Script address |

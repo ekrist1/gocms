@@ -104,6 +104,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		UISDKScriptURL: cfg.UISDKScriptURL,
 		UISDKStyleURL:  cfg.UISDKStyleURL,
 		SetRenderers:   c.setRenderers,
+		Layout:         cfg.Layout,
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
@@ -121,6 +122,8 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	cpCtrl := &cp.Controller{
 		Panel:          cpPanel,
 		RenderEntry:    frontCtrl.RenderEntry,
+		Templates:      cfg.Templates,
+		Layouts:        cfg.Layouts,
 		CPPrefix:       cfg.CPPrefix,
 		APIPrefix:      cfg.APIPrefix,
 		DefaultSite:    cfg.DefaultSite,
@@ -138,6 +141,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 			m.Tokens = true
 			m.TokenPrefix = cfg.TokenPrefix
 		}
+		m.Web.Append(frontend.RememberRequest{})
 		if cfg.EnableRedirects {
 			skip := []string{"/api", "/vendor"}
 			if cfg.CPPrefix != "" {

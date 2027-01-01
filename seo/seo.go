@@ -128,8 +128,11 @@ func BuildSitemapXML(ctx context.Context, rootURL, site string) ([]byte, error) 
 		defaultPriority = "0.5"
 	}
 
-	entries, err := model.Query[models.Entry]().
-		WhereEq("published", true).
+	public, err := models.PublicEntries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := public.
 		WhereNotNull("uri").
 		Latest("updated_at").
 		Get(ctx)

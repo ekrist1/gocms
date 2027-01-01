@@ -27,6 +27,15 @@
     </label>
   </section>
   <section class="setting-group">
+    <h2>Appearance</h2>
+    {{range .Views}}
+    <label class="setting">
+      <span>{{.Label}}<small>{{.Hint}}</small></span>
+      <span><select class="control" name="view[{{.Name}}]"><option value="">Default</option>{{$current := .Current}}{{range .Choices}}<option value="{{.Name}}" {{if eq .Name $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .Missing}}<small class="text-rose-700">The view “{{.Current}}” doesn’t exist, so the default is used.</small>{{end}}</span>
+    </label>
+    {{end}}
+  </section>
+  <section class="setting-group">
     <h2>Publishing</h2>
     <label class="setting">
       <span>Publish dates<small>Assign a date automatically to new entries.</small></span>

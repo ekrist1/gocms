@@ -1,6 +1,7 @@
 package gocms
 
 import (
+	"github.com/ekrist1/gocms/handlers/frontend"
 	"strings"
 
 	"go.laravel.com/config"
@@ -13,6 +14,9 @@ type Site struct {
 	Locale string `json:"locale"`
 	URL    string `json:"url"`
 }
+
+// View is a template or layout that people can choose in the Control Panel.
+type View = frontend.View
 
 // Config holds the runtime settings for the gocms Laravel Go package.
 // Every setting can be driven by environment variables (CMS_*) or overridden
@@ -79,6 +83,15 @@ type Config struct {
 	// TokenPrefix is the prefix for issued API personal access tokens (CMS_TOKEN_PREFIX, default "cms_").
 	TokenPrefix string
 
+	// Templates and Layouts are the views people can choose for a collection or
+	// an entry in the Control Panel.
+	Templates []View
+	Layouts   []View
+
+	// Layout is the layout for entries and terms that don't choose one (CMS_LAYOUT).
+	// Without it, each template names its own layout.
+	Layout string
+
 	// SiteName is the brand title shown in the Control Panel and SEO defaults.
 	SiteName string
 }
@@ -128,6 +141,7 @@ func configFromEnv(env *config.Env, appCfg *config.Config) Config {
 		RegisterAuth:   env.Bool("CMS_REGISTER_AUTH", true),
 		TokenPrefix:    env.String("CMS_TOKEN_PREFIX", "cms_"),
 		SiteName:       siteName,
+		Layout:         env.String("CMS_LAYOUT", ""),
 	}
 }
 

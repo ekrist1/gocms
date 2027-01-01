@@ -190,6 +190,11 @@ func resolveSection(ctx context.Context, tabHandle string, secMap map[string]any
 	return rsec
 }
 
+// ResolveFields resolves the fields inside a grid, group or set.
+func ResolveFields(ctx context.Context, items []any) []ResolvedField {
+	return resolveFieldList(ctx, "", "", items, "", nil)
+}
+
 func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items []any, prefix string, stack []string) []ResolvedField {
 	var fields []ResolvedField
 	for _, itemAny := range items {

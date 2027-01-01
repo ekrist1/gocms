@@ -1,102 +1,147 @@
 {{template "cms::cp.layout" .}}
 {{define "content"}}
-<div x-data="builder" data-catalog="{{.Catalog}}" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" x-cloak>
+<div x-data="builder" data-kind="{{if eq .ActiveNav "fieldsets"}}Fieldset{{else}}Blueprint{{end}}" data-catalog="{{.Catalog}}" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" x-cloak>
   <div x-show="!item">
-    <div class="flex flex-wrap gap-3 mb-7">
-      <input class="control flex-1" type="search" placeholder="Search by title or handle…" x-model="query">
-      <button class="secondary" @click="create('Fieldset')">+ New fieldset</button>
-      <button class="primary" @click="create('Blueprint')">+ New blueprint</button>
+    <div class="page-heading">
+      <h1><cms-icon :name="kind==='Blueprint'?'Columns3':'ListTree'"></cms-icon>{{.Title}}</h1>
+      <button class="primary" @click="create(kind)"><cms-icon name="Plus"></cms-icon><span x-text="'Create '+kind.toLowerCase()"></span></button>
     </div>
-    <template x-for="kind in ['Blueprint','Fieldset']">
-      <section class="panel mb-6">
-        <h2 class="font-semibold" x-text="kind+'s'"></h2>
-        <p class="hint mb-4" x-text="kind==='Blueprint'?'Choose a form to edit its tabs, sections and fields.':'Group fields once and reuse them across blueprints.'"></p>
-        <template x-for="row in items.filter(i=>i.Kind===kind && [i.Title,i.Handle,i.Namespace].join(' ').toLowerCase().includes(query.toLowerCase()))">
-          <button class="flex w-full items-center gap-4 text-left py-4 border-t border-slate-200 hover:text-indigo-600" @click="open(row)">
-            <span class="rounded-lg bg-indigo-50 text-indigo-700 px-3 py-2 font-semibold" x-text="row.Title.slice(0,1).toUpperCase()"></span>
-            <span class="flex-1 font-medium"><span x-text="row.Title"></span> <small class="hint" x-show="!row.ID">Built-in</small>
-              <code class="block hint" x-text="[row.Namespace,row.Handle].filter(Boolean).join('.')"></code>
-            </span>
-            <span class="hint" x-text="row.Data?.tabs ? Object.keys(row.Data.tabs).length+(Object.keys(row.Data.tabs).length===1?' tab':' tabs') : (row.Data?.fields||[]).length+' fields'"></span>
-            <span class="text-indigo-600 text-sm">Edit →</span>
-          </button>
-        </template>
-        <p class="hint" x-show="!items.some(i=>i.Kind===kind && [i.Title,i.Handle,i.Namespace].join(' ').toLowerCase().includes(query.toLowerCase()))" x-text="query?'No matches.':'No '+kind.toLowerCase()+'s yet.'"></p>
+    <div class="filter-bar">
+      <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search by name or handle" aria-label="Search by name or handle" x-model="query"></label>
+    </div>
+    <template x-for="group in groups" :key="group.name">
+      <section class="catalog-group">
+        <h2 x-text="group.name"></h2>
+        <div class="list-shell">
+          <div class="catalog-head"><span x-text="kind"></span><span x-text="kind==='Fieldset'?'Handle':group.name==='collections'?'Collection':group.name==='taxonomies'?'Taxonomy':'Owner'"></span></div>
+          <div class="catalog-body">
+            <template x-for="row in group.rows" :key="row.Namespace+'.'+row.Handle">
+              <button class="catalog-row" @click="open(row)">
+                <cms-icon :name="kind==='Fieldset'?'ListTree':'PanelsTopLeft'"></cms-icon>
+                <span class="dot" :class="!row.ID && 'built-in'"></span>
+                <span x-text="row.Title"></span>
+                <small class="hint" x-show="!row.ID">Built-in</small>
+                <code x-text="row.owner"></code><cms-icon name="ChevronRight"></cms-icon>
+              </button>
+            </template>
+          </div>
+        </div>
       </section>
     </template>
+    <div class="empty-list list-shell" x-show="!groups.length">
+      <p x-text="query?'No matches. Try a different search.':kind==='Fieldset'?'Create a fieldset to reuse fields across blueprints.':'Create a blueprint to define your first form.'"></p>
+    </div>
   </div>
   <template x-if="item">
-    <div @input="dirty=true" @change="dirty=true">
-      <div class="flex flex-wrap gap-3 items-center mb-5">
-        <button class="secondary" @click="close()">← Back</button>
-        <strong class="flex-1" x-text="item.Kind"></strong>
-        <button class="secondary" @click="if(raw===null) raw=JSON.stringify(item.Data,null,2); else {try {open({...item,Data:JSON.parse(raw)});dirty=true} catch(e){error=e.message}}" x-text="raw===null?'Advanced JSON':'Visual editor'"></button>
+    <div>
+      <div class="page-heading">
+        <button class="icon-action" aria-label="Back to list" @click="close()"><cms-icon name="ArrowLeft"></cms-icon></button>
+        <h1><cms-icon :name="isSet?'ListTree':'Columns3'"></cms-icon><span x-text="(item.Title?'Edit ':'Create ')+kind.toLowerCase()"></span></h1>
+        <button class="secondary" @click="if(raw===null) raw=JSON.stringify(item.Data,null,2); else {try {open({...item,Data:JSON.parse(raw)});dirty=true} catch(e){error=e.message}}">
+          <cms-icon name="CodeXml"></cms-icon><span x-text="raw===null?'JSON':'Visual editor'"></span>
+        </button>
         <button class="primary" form="definition" type="submit">Save changes</button>
       </div>
-      <p class="mb-3 text-rose-700" role="alert" x-text="error"></p>
-      <form id="definition" x-ref="form" method="post" action="{{.CPPrefix}}/blueprints" @submit.prevent="save()" class="panel grid md:grid-cols-3 gap-4 mb-5">
+      <p x-show="error" class="notice failure" role="alert" x-text="error"></p>
+      <form id="definition" x-ref="form" method="post" action="{{.CPPrefix}}/blueprints" @input="dirty=true" @submit.prevent="save()" class="setting-group">
         {{csrfField}}
         <input type="hidden" name="kind" :value="item.Kind"><input type="hidden" name="id" :value="item.ID">
-        <label>Title<input class="control" x-model="item.Data.title" :placeholder="item.Title || 'Article'" :readonly="raw!==null"></label>
-        <label>Handle<input class="control" required pattern="[a-zA-Z0-9_\-]+" name="handle" x-model="item.Handle" :readonly="!!item.ID" placeholder="article"></label>
-        <label x-show="!isSet">Namespace<input class="control" list="namespaces" name="namespace" :required="!isSet" x-model="item.Namespace" :readonly="!!item.ID" placeholder="collections.blog"></label>
+        <h2>Settings</h2>
+        <label class="setting"><span>Title<small>Use a singular name like Article or Product.</small></span><input class="control" x-model="item.Data.title" :placeholder="item.Title || 'Article'" :readonly="raw!==null"></label>
+        <label class="setting"><span>Handle<small>Used in templates and API requests.</small></span><input class="control font-mono" required pattern="[a-zA-Z0-9_\-]+" name="handle" x-model="item.Handle" :readonly="!!item.ID" placeholder="article"></label>
+        <label class="setting" x-show="!isSet"><span>Namespace<small>Choose the content this blueprint belongs to.</small></span><input class="control font-mono" list="namespaces" name="namespace" :required="!isSet" x-model="item.Namespace" :readonly="!!item.ID" placeholder="collections.blog"></label>
         <datalist id="namespaces">{{range .Collections}}<option value="collections.{{.Handle}}">{{.Title}}</option>{{end}}{{range .Taxonomies}}<option value="taxonomies.{{.Handle}}">{{.Title}}</option>{{end}}<option value="globals"></option></datalist>
       </form>
-      <textarea class="control font-mono" rows="24" x-show="raw!==null" x-model="raw"></textarea>
+      <textarea class="control font-mono" aria-label="Definition JSON" rows="24" x-show="raw!==null" x-model="raw" @input="dirty=true"></textarea>
       <div x-show="raw===null">
-        <div class="flex gap-2 mb-4 flex-wrap" x-show="!isSet">
-          <template x-for="(t,key) in item.Data.tabs||{}"><button :class="current===key?'primary':'secondary'" @click="current=key;selected=null" x-text="t.display||key"></button></template>
-          <button class="secondary" @click="addTab()">+ Tab</button>
+        <div class="builder-tabs" x-show="!isSet">
+          <template x-for="(t,key) in item.Data.tabs||{}" :key="key">
+            <button :class="current===key && 'active'" @click="current=key" x-text="t.display||key"></button>
+          </template>
+          <button class="icon-action" aria-label="Rename tab" title="Rename tab" @click="editTab(true)"><cms-icon name="Pencil"></cms-icon></button>
+          <button class="icon-action destructive" aria-label="Remove tab" title="Remove tab" x-show="Object.keys(item.Data.tabs||{}).length>1" @click="removeTab()"><cms-icon name="Trash2"></cms-icon></button>
+          <button class="icon-action add-tab" aria-label="Add tab" title="Add tab" @click="editTab()"><cms-icon name="Plus"></cms-icon></button>
         </div>
-        <div class="grid lg:grid-cols-3 gap-5 items-start">
-          <div class="lg:col-span-2 space-y-4">
-            <template x-if="!isSet"><div class="flex gap-2"><input class="control" aria-label="Tab name" x-model="item.Data.tabs[current].display"><button class="secondary" x-show="Object.keys(item.Data.tabs).length>1" @click="if(confirm('Remove tab and its fields?')){delete item.Data.tabs[current];current=Object.keys(item.Data.tabs)[0];selected=null;dirty=true}">Remove tab</button></div></template>
-            <template x-for="(s,n) in sections">
-              <section class="panel">
-                <div class="flex gap-2 mb-3" x-show="!isSet">
-                  <input class="control" placeholder="Section heading" x-model="s.display">
-                  <button title="Move section up" @click="move(sections,n,-1)">↑</button>
-                  <button title="Move section down" @click="move(sections,n,1)">↓</button>
-                  <button title="Remove section" x-show="sections.length>1" @click="remove(sections,n)">×</button>
-                </div>
-                <input x-show="!isSet" class="control mb-3" x-model="s.instructions" placeholder="Section instructions">
-                <template x-for="(f,i) in s.fields">
-                  <div class="field-row" :class="selected===f && 'chosen'">
-                    <button class="flex-1 text-left" @click="selected=f"><b x-text="f.import || f.field?.display || f.handle || 'New field'"></b>
-                      <span class="hint block" x-text="f.import?'Fieldset':(f.handle||'')+' · '+(f.field?.type||f.field)+' · '+(f.field?.width||100)+'%'"></span></button>
-                    <button title="Move up" @click="move(s.fields,i,-1)">↑</button>
-                    <button title="Move down" @click="move(s.fields,i,1)">↓</button>
-                    <button title="Remove field" @click="remove(s.fields,i)">×</button>
+        <template x-for="(s,n) in sections">
+          <section class="builder-section">
+            <header>
+              <h2 x-text="isSet?'Fields':s.display||'Section'"></h2>
+              <div class="row-actions" x-show="!isSet">
+                <button class="icon-action" title="Move section up" x-show="n>0" @click="move(sections,n,-1)"><cms-icon name="ArrowUp"></cms-icon></button>
+                <button class="icon-action" title="Move section down" x-show="n+1<sections.length" @click="move(sections,n,1)"><cms-icon name="ArrowDown"></cms-icon></button>
+                <button class="icon-action" title="Edit section" @click="editSection(n)"><cms-icon name="Pencil"></cms-icon></button>
+                <button class="icon-action destructive" title="Remove section" x-show="sections.length>1" @click="remove(sections,n)"><cms-icon name="Trash2"></cms-icon></button>
+              </div>
+            </header>
+            <p x-show="s.instructions" class="hint" x-text="s.instructions"></p>
+            <div class="field-grid">
+              <template x-for="(f,i) in s.fields">
+                <div class="field-tile" :style="{width:(f.field?.width||100)+'%'}" @dragover.prevent @drop.prevent="drop(s,i)">
+                  <div class="tile-body">
+                    <button class="grip" draggable="true" title="Drag to reorder or use the up and down arrow keys" @dragstart="dragSection=s;dragIndex=i;$event.dataTransfer.setData('text/plain',String(i))" @dragend="dragIndex=null" @keydown.up.prevent="move(s.fields,i,-1)" @keydown.down.prevent="move(s.fields,i,1)"><cms-icon name="GripVertical"></cms-icon></button>
+                    <button class="field-title" @click="editField(s,i)" :title="f.handle || f.import">
+                      <cms-icon :name="icon(f)"></cms-icon>
+                      <span x-text="f.import || f.field?.display || f.handle"></span>
+                      <small x-show="f.import">Fieldset</small>
+                    </button>
+                    <button class="width-pill" @click="editField(s,i)" x-show="!f.import" x-text="(f.field?.width||100)+'%'"></button>
+                    <button class="icon-action" title="Duplicate field" x-show="!f.import" @click="duplicate(s,i)"><cms-icon name="Copy"></cms-icon></button>
+                    <button class="icon-action destructive" title="Remove field" @click="remove(s.fields,i)"><cms-icon name="Trash2"></cms-icon></button>
                   </div>
-                </template>
-                <button class="secondary mt-3" @click="add(s,false)">+ Add field</button>
-                <button class="secondary mt-3" x-show="sets.length && !isSet" @click="add(s,true)">+ Link fieldset</button>
-              </section>
-            </template>
-            <button x-show="!isSet" class="secondary" @click="addSection()">+ Section</button>
-          </div>
-          <aside class="panel sticky top-4 space-y-3">
-            <h2 class="font-semibold">Field settings</h2>
-            <p x-show="!selected" class="hint">Select a field to configure it.</p>
-            <template x-if="selected?.import"><div class="space-y-3">
-              <label>Fieldset<select class="control" x-model="selected.import"><template x-for="fs in sets"><option :value="fs.Handle" x-text="fs.Title"></option></template></select></label>
-              <label>Handle prefix<input class="control" x-model="selected.prefix" placeholder="hero_"></label>
-            </div></template>
-            <template x-if="selected && !selected.import && typeof selected.field==='object'"><div class="space-y-3">
-              <label>Display name<input class="control" x-model="selected.field.display"></label>
-              <label>Handle<input class="control" x-model="selected.handle"></label>
-              <label>Type<select class="control" x-model="selected.field.type"><template x-for="t in types"><option :value="t" x-text="t"></option></template></select></label>
-              <label>Width (%)<input class="control" type="number" min="1" max="100" placeholder="100" x-model.number="selected.field.width"></label>
-              <label>Instructions<textarea class="control" x-model="selected.field.instructions"></textarea></label>
-              <label>Placeholder<input class="control" x-model="selected.field.placeholder"></label>
-              <label><input type="checkbox" :checked="rules(selected.field).split('|').includes('required')" @change="required(selected.field,$el.checked)"> Required</label>
-              <label>Validation rules<input class="control" :value="rules(selected.field)" @change="selected.field.validate=$el.value.split('|').filter(Boolean)" placeholder="required|max:120"></label>
-              <label x-show="['checkboxes','select','radio','button_group'].includes(selected.field.type)">Options, one key=label per line<textarea class="control" :value="options(selected.field)" @change="setOptions(selected.field,$el.value)"></textarea></label>
-            </div></template>
-            <p class="hint" x-show="typeof selected?.field==='string'">Edit this reference in Advanced JSON.</p>
-          </aside>
-        </div>
+                </div>
+              </template>
+            </div>
+            <div class="builder-tools">
+              <button @click="editField(s)"><cms-icon name="Plus"></cms-icon>Add field</button>
+              <button x-show="sets.length && !isSet" @click="editField(s,-1,true)"><cms-icon name="Link2"></cms-icon>Link fieldset</button>
+            </div>
+          </section>
+        </template>
+        <button x-show="!isSet" class="secondary" @click="editSection()"><cms-icon name="Plus"></cms-icon>Add section</button>
       </div>
+      <dialog x-ref="sectionEditor" class="cp-modal" aria-label="Section settings" @close="sectionDraft=null">
+        <template x-if="sectionDraft">
+          <form @submit.prevent="applySection()">
+            <header><cms-icon name="PanelsTopLeft"></cms-icon><h2 x-text="sectionIndex<0?'Add section':'Edit section'"></h2></header>
+            <div class="modal-body">
+              <label>Section name<input autofocus class="control" x-model="sectionDraft.display"></label>
+              <label>Instructions<textarea class="control" x-model="sectionDraft.instructions"></textarea></label>
+            </div>
+            <footer><button class="secondary" type="button" @click="$refs.sectionEditor.close()">Cancel</button><button class="primary">Apply</button></footer>
+          </form>
+        </template>
+      </dialog>
+      <dialog x-ref="fieldEditor" class="cp-modal field-modal" aria-label="Field settings" @close="selected=null">
+        <template x-if="selected">
+          <form @submit.prevent="applyField()">
+            <header><cms-icon :name="icon(selected)"></cms-icon><h2 x-text="selected.import?'Link fieldset':editingIndex<0?'Add field':'Edit field'"></h2>
+              <button type="button" class="icon-action" aria-label="Close" @click="$refs.fieldEditor.close()"><cms-icon name="X"></cms-icon></button>
+            </header>
+            <div class="modal-body">
+              <template x-if="selected.import"><div class="form-grid">
+                <label>Fieldset<select class="control" x-model="selected.import"><template x-for="fs in sets"><option :value="fs.Handle" x-text="fs.Title"></option></template></select></label>
+                <label>Handle prefix<input class="control" x-model="selected.prefix" placeholder="hero_"></label>
+              </div></template>
+              <template x-if="!selected.import && typeof selected.field==='object'">
+                <div class="form-grid">
+                  <label>Display name<input autofocus class="control" x-model="selected.field.display"></label>
+                  <label>Handle<input class="control" x-model="selected.handle" placeholder="From display name"></label>
+                  <label>Type<select class="control" x-model="selected.field.type"><template x-for="t in types"><option :value="t" x-text="t"></option></template></select></label>
+                  <label>Width (%)<input class="control" type="number" min="1" max="100" placeholder="100" x-model.number="selected.field.width"></label>
+                  <label class="full">Instructions<textarea class="control" x-model="selected.field.instructions"></textarea></label>
+                  <label class="full" x-show="['checkboxes','select','radio','button_group'].includes(selected.field.type)">Options, one key=label per line<textarea class="control" :value="options(selected.field)" @change="setOptions(selected.field,$el.value)"></textarea></label>
+                  <label>Placeholder<input class="control" x-model="selected.field.placeholder"></label>
+                  <label>Validation rules<input class="control" :value="rules(selected.field)" @change="selected.field.validate=$el.value.split('|').filter(Boolean)" placeholder="required|max:120"></label>
+                  <label class="toggle-label"><input type="checkbox" class="switch" role="switch" :checked="rules(selected.field).split('|').includes('required')" @change="required(selected.field,$el.checked)">Required</label>
+                </div>
+              </template>
+              <p class="hint" x-show="typeof selected.field==='string'">Edit this field reference in JSON.</p>
+              <p class="field-error" role="alert" x-text="fieldError"></p>
+            </div>
+            <footer><button type="button" class="secondary" @click="$refs.fieldEditor.close()">Cancel</button><button class="primary">Apply</button></footer>
+          </form>
+        </template>
+      </dialog>
     </div>
   </template>
 </div>

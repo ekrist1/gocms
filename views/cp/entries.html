@@ -1,84 +1,90 @@
 {{template "cms::cp.layout" .}}
-
 {{define "content"}}
-<div class="mb-6 flex flex-wrap gap-3 items-center justify-between">
-    <div>
-        <p class="text-sm text-slate-500">Collection <code>{{.Collection.Handle}}</code> · Route <code>{{.Collection.RoutePattern .DefaultSite | default "none"}}</code></p>
-    </div>
-    {{if .Can "create entries"}}{{if gt (len .Blueprints) 1}}
-    <form action="{{.CPPrefix}}/collections/{{.Collection.Handle}}/create" class="flex gap-2">
-      <select class="control" aria-label="Blueprint" name="blueprint">{{range .Blueprints}}<option value="{{.Handle}}">{{.Title}}</option>{{end}}</select>
-      <button class="primary">+ Create entry</button>
-    </form>
-    {{else}}
-    <a href="{{.CPPrefix}}/collections/{{.Collection.Handle}}/create" class="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">
-        + Create Entry
-    </a>{{end}}{{end}}
-</div>
-
-{{if .Can "configure collections"}}
-<details class="panel mb-5" x-init="$el.open = new URLSearchParams(location.search).has('settings')">
-  <summary class="cursor-pointer font-medium">Collection settings · Routes &amp; revisions</summary>
-  <form class="mt-4 space-y-4" method="post" action="{{.CPPrefix}}/collections/{{.Collection.Handle}}/settings">
-    {{csrfField}}
-    <label>Route for {{.DefaultSite}}
-      <input class="control font-mono" name="route" placeholder="/articles/{slug}" value="{{.Collection.RoutePattern .DefaultSite}}">
+{{$url := print .CPPrefix "/collections/" .Collection.Handle}}
+{{if and .Configure (.Can "configure collections")}}
+<form method="post" action="{{$url}}/settings" class="settings-form">
+  {{csrfField}}
+  <input type="hidden" name="configure" value="true">
+  <div class="page-heading">
+    <a href="{{$url}}" class="icon-action" aria-label="Back to entries"><cms-icon name="ArrowLeft"></cms-icon></a>
+    <h1><cms-icon name="Settings"></cms-icon>Configure collection</h1>
+    <button class="primary" type="submit">Save changes</button>
+  </div>
+  <section class="setting-group">
+    <h2>Collection</h2>
+    <label class="setting">
+      <span>Title <b class="required">*</b><small>Use a plural name like Articles or Products.</small></span>
+      <input class="control" name="title" value="{{.Collection.Title}}" required>
     </label>
-    <p class="hint">Use {slug}, {id}, {collection}, {mount}, {year}, {month}, {day} or a text field such as {category}. Changing the route updates existing URLs. Leave blank to remove public URLs.</p>
-    <label><input type="checkbox" name="revisions" value="true" {{if .Collection.Settings.V.Revisions}}checked{{end}}> Enable revisions and working copies</label>
-    <p class="hint">Keep a history of saved versions. Turning this off preserves existing history.</p>
-    <button type="submit" class="primary">Save settings</button>
-  </form>
-</details>
-{{end}}
-<div x-data="{q:'',status:''}">
-<div class="flex gap-3 mb-4">
-<input class="control flex-1" type="search" placeholder="Search titles and URLs…" x-model="q">
-<select class="secondary" aria-label="Status" x-model="status"><option value="">All statuses</option><option>published</option><option>draft</option><option>scheduled</option><option>expired</option></select>
+    <div class="setting"><span>Handle<small>Identifies this collection in templates and the API.</small></span><code>{{.Collection.Handle}}</code></div>
+  </section>
+  <section class="setting-group">
+    <h2>Routing</h2>
+    <label class="setting">
+      <span>Route <code>{{.DefaultSite}}</code><small>Changing the route updates existing URLs. Leave it blank to remove public URLs.</small></span>
+      <span><input class="control font-mono" name="route" placeholder="/articles/{slug}" value="{{.Collection.RoutePattern .DefaultSite}}">
+        <small>Use {slug}, {id}, {collection}, {mount}, {year}, {month}, {day} or a text field like {category}.</small></span>
+    </label>
+  </section>
+  <section class="setting-group">
+    <h2>Publishing</h2>
+    <label class="setting">
+      <span>Publish dates<small>Assign a date automatically to new entries.</small></span>
+      <input class="switch" type="checkbox" role="switch" name="dated" value="true" {{if .Collection.Settings.V.Dated}}checked{{end}}>
+    </label>
+    <label class="setting">
+      <span>Published by default<small>Start new entries with Published switched on.</small></span>
+      <input class="switch" type="checkbox" role="switch" name="default_publish" value="true" {{if .Collection.Settings.V.DefaultPublishState}}checked{{end}}>
+    </label>
+    <label class="setting">
+      <span>Enable revisions<small>Save working copies and restore older versions. Turning this off keeps the history.</small></span>
+      <input class="switch" type="checkbox" role="switch" name="revisions" value="true" {{if .Collection.Settings.V.Revisions}}checked{{end}}>
+    </label>
+  </section>
+</form>
+{{else}}
+<div class="page-heading">
+  <h1><cms-icon name="Layers"></cms-icon>{{.Collection.Title}}</h1>
+  {{if .Can "configure collections"}}<a class="secondary" href="?settings=1"><cms-icon name="Settings"></cms-icon>Configure</a>{{end}}
+  {{if .Can "create entries"}}
+    {{if gt (len .Blueprints) 1}}
+      <form action="{{$url}}/create" class="flex gap-2">
+        <select class="control" aria-label="Blueprint" name="blueprint">{{range .Blueprints}}<option value="{{.Handle}}">{{.Title}}</option>{{end}}</select>
+        <button class="primary"><cms-icon name="Plus"></cms-icon>Create entry</button>
+      </form>
+    {{else}}
+      <a href="{{$url}}/create" class="primary"><cms-icon name="Plus"></cms-icon>Create entry</a>
+    {{end}}
+  {{end}}
 </div>
-<div class="bg-white rounded-xl border border-slate-200 overflow-auto">
-    <table class="w-full text-sm text-left">
-        <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-            <tr>
-                <th class="px-6 py-3">Title</th>
-                <th class="px-6 py-3">URI</th>
-                <th class="px-6 py-3">Status</th>
-                <th class="px-6 py-3">Updated</th>
-                <th class="px-6 py-3 text-right">Actions</th>
-            </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-            {{range .Entries}}
-            <tr class="hover:bg-slate-50" data-search="{{.Title}} {{.Slug}} {{with .URI}}{{.}}{{end}}" data-status="{{.Status}}" x-show="(!status || status===$el.dataset.status) && $el.dataset.search.toLowerCase().includes(q.toLowerCase())">
-                <td class="px-6 py-3.5 font-medium text-slate-900">
-                    <a href="{{$.CPPrefix}}/collections/{{$.Collection.Handle}}/entries/{{.ID}}" class="hover:text-indigo-600">{{.Title}}</a>
-                </td>
-                <td class="px-6 py-3.5 font-mono text-xs text-slate-500">
-                    {{with .URI}}<a href="{{.}}" target="_blank" class="hover:underline">{{.}}</a>{{else}}—{{end}}
-                </td>
-                <td class="px-6 py-3.5">
-                    {{if eq .Status "published"}}
-                    <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-700">Published</span>
-                    {{else}}
-                    <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-amber-50 text-amber-700">{{.Status}}</span>
-                    {{end}}
-                </td>
-                <td class="px-6 py-3.5 text-xs text-slate-500">{{.UpdatedAt.Format "Jan 2, 2006 15:04"}}</td>
-                <td class="px-6 py-3.5 text-right flex items-center justify-end gap-2">
-                    <a href="{{$.CPPrefix}}/collections/{{$.Collection.Handle}}/entries/{{.ID}}" class="text-xs text-indigo-600 hover:underline">Edit</a>
-                    {{if $.Can "delete entries"}}<form method="POST" action="{{$.CPPrefix}}/collections/{{$.Collection.Handle}}/entries/{{.ID}}/delete" onsubmit="return confirm('Delete this entry?')">
-                        {{csrfField}}
-                        <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
-                    </form>{{end}}
-                </td>
-            </tr>
-            {{else}}
-            <tr>
-                <td colspan="5" class="px-6 py-10 text-center text-slate-500">No entries in {{.Collection.Title}} yet.</td>
-            </tr>
-            {{end}}
-        </tbody>
+<div x-data="{q:'',status:'', matches(el){return (!this.status || this.status===el.dataset.status) && el.dataset.search.toLowerCase().includes(this.q.trim().toLowerCase())}}">
+  <div class="filter-bar">
+    <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search titles and URLs" x-model="q" aria-label="Search entries"></label>
+    <select class="control" x-model="status" aria-label="Status"><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option><option value="scheduled">Scheduled</option><option value="expired">Expired</option></select>
+  </div>
+  <div class="list-shell">
+    <table class="entry-table">
+      <thead><tr><th>Title</th><th>URL</th><th>Status</th><th>Updated</th><th aria-label="Actions"></th></tr></thead>
+      <tbody>
+      {{range .Entries}}
+        <tr data-search="{{.Title}} {{.Slug}} {{with .URI}}{{.}}{{end}}" data-status="{{.Status}}" x-show="matches($el)">
+          <td><a class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="FileText"></cms-icon>{{.Title}}</a></td>
+          <td>{{with .URI}}<a class="entry-url" href="{{.}}" target="_blank" rel="noopener">{{.}} <cms-icon name="ExternalLink"></cms-icon></a>{{else}}—{{end}}</td>
+          <td><span class="status" data-state="{{.Status}}">{{.Status}}</span></td>
+          <td class="hint">{{.UpdatedAt.Format "Jan 2, 2006 · 15:04"}}</td>
+          <td><div class="row-actions">
+            <a class="icon-action" href="{{$url}}/entries/{{.ID}}" aria-label="Edit {{.Title}}" title="Edit entry"><cms-icon name="Pencil"></cms-icon></a>
+            {{if $.Can "delete entries"}}<form method="POST" action="{{$url}}/entries/{{.ID}}/delete" data-confirm="Delete “{{.Title}}”?">
+              {{csrfField}}<button class="icon-action destructive" title="Delete entry" aria-label="Delete {{.Title}}"><cms-icon name="Trash2"></cms-icon></button>
+            </form>{{end}}
+          </div></td>
+        </tr>
+      {{else}}<tr><td class="empty-list" colspan="5">No entries in {{.Collection.Title}} yet.</td></tr>{{end}}
+      </tbody>
     </table>
+    {{if .Entries}}<p class="empty-list" x-cloak x-show="!Array.from($el.parentElement.querySelectorAll('tr[data-search]')).some(el=>matches(el))">No entries match your filters.</p>{{end}}
+  </div>
+  <div class="list-caption"><span>{{len .Entries}} {{if eq (len .Entries) 1}}entry{{else}}entries{{end}}</span><code>{{.Collection.RoutePattern .DefaultSite | default "No route"}}</code></div>
 </div>
-</div>
+{{end}}
 {{end}}

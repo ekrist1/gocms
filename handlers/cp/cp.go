@@ -273,8 +273,12 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	var form struct {
-		Route     string `json:"route"`
-		Revisions bool   `json:"revisions"`
+		Route          string `json:"route"`
+		Revisions      bool   `json:"revisions"`
+		Title          string `json:"title"`
+		Dated          bool   `json:"dated"`
+		DefaultPublish bool   `json:"default_publish"`
+		Configure      bool   `json:"configure"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
@@ -286,7 +290,17 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 	}
 	settings.Routes[c.DefaultSite] = strings.TrimSpace(form.Route)
 	settings.Revisions = form.Revisions
-	if err := models.UpdateCollection(r, &col, col.Title, settings); err != nil {
+	title := col.Title
+	if form.Configure {
+		title = strings.TrimSpace(form.Title)
+		if title == "" {
+			c.flashError(r, "Enter a collection title.")
+			return web.Redirect(c.CPPrefix + "/collections/" + handle + "?settings=1")
+		}
+		settings.Dated = form.Dated
+		settings.DefaultPublishState = form.DefaultPublish
+	}
+	if err := models.UpdateCollection(r, &col, title, settings); err != nil {
 		if !errors.Is(err, models.ErrRouteConflict) && !errors.Is(err, models.ErrInvalidRoute) {
 			return web.Fail(err)
 		}
@@ -298,6 +312,7 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 }
 
 type EntriesPage struct {
+	Configure bool
 	LayoutData
 	Collection models.Collection
 	Entries    []models.Entry
@@ -325,6 +340,7 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 		entries[i].Status = entries[i].ComputeStatus(&col, time.Now())
 	}
 	page := EntriesPage{
+		Configure:  r.URL.Query().Get("settings") == "1",
 		Blueprints: bps,
 		LayoutData: c.layout(r, col.Title, "collection:"+handle),
 		Collection: col,

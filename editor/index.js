@@ -1,3 +1,5 @@
+import './panel.js'
+import { ask } from './dialog.js'
 import globals from './globals.js'
 import Alpine from 'alpinejs'
 import builder from './builder.js'
@@ -310,11 +312,18 @@ window.cmsBardEditor = function (root) {
   })) {
     tool(label, 'toggle' + key, undefined, key[0].toLowerCase() + key.slice(1))
   }
-  button(bar, 'Link', 'Edit link', () => {
-    const href = prompt(
-      'Link URL (clear to remove)',
-      editor.getAttributes('link').href || 'https://',
-    )
+  button(bar, 'Link', 'Edit link', async () => {
+    const href = await ask({
+      title: 'Edit link',
+      label: 'Link URL',
+      description: 'Clear the URL to remove the link.',
+      value: editor.getAttributes('link').href || 'https://',
+      action: 'Apply link',
+      validate: (url) =>
+        /^(?:javascript|data|vbscript):/i.test(url)
+          ? 'Enter a web address or relative path.'
+          : '',
+    })
     if (href === null) return
     const c = editor.chain().focus().extendMarkRange('link')
     if (href) c.setLink({ href }).run()

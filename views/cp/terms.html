@@ -12,7 +12,7 @@
                     <div class="text-xs text-slate-500 font-mono">{{with .URI}}{{.}}{{else}}/{{.Taxonomy}}/{{.Slug}}{{end}}</div>
                 </div>
                 <button type="button" class="text-xs text-indigo-600 mr-2" data-id="{{.ID}}" data-title="{{.Title}}" data-slug="{{.Slug}}" data-description="{{with index .Data.V "description"}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))">Edit</button>
-                {{if $.Can "delete terms"}}<form method="POST" action="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/terms/{{.ID}}/delete" onsubmit="return confirm('Delete term?')">
+                {{if $.Can "delete terms"}}<form method="POST" action="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/terms/{{.ID}}/delete" data-confirm="Delete term?">
                     {{csrfField}}
                     <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
                 </form>{{end}}

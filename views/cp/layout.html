@@ -12,119 +12,79 @@
     {{end}}
     <link rel="stylesheet" href="{{vendorAsset "cms" "cp.css"}}">
     <script defer src="{{vendorAsset "cms" "bard.js"}}"></script>
+    <link rel="stylesheet" href="{{vendorAsset "cms" "control.css"}}">
 </head>
-<body class="h-full text-slate-900 antialiased" x-data="{ mobileNav: false }">
-<div class="min-h-full flex">
-    <!-- Sidebar -->
-    <aside id="navigation" :class="mobileNav && 'open'" class="w-64 shrink-0 bg-slate-950 text-slate-200 flex flex-col border-r border-slate-800">
-        <div class="h-16 px-5 flex items-center justify-between border-b border-slate-800">
-            <a href="{{.CPPrefix}}" class="flex items-center gap-2.5 font-semibold text-white tracking-tight">
-                <span class="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-sm font-bold">G</span>
-                <span>{{.SiteName}}</span>
-            </a>
-            <span class="text-[11px] uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-400">CMS</span>
-        </div>
-
-        <nav class="flex-1 px-3 py-4 space-y-6 overflow-y-auto text-sm">
-            <div class="space-y-1">
-                <a href="{{.CPPrefix}}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg {{if eq .ActiveNav "dashboard"}}bg-indigo-600 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">
-                    <span>Dashboard</span>
-                </a>
-                <a href="/" target="_blank" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-400 hover:bg-slate-900 hover:text-white">
-                    <span>View Site ↗</span>
-                </a>
-            </div>
-
-            <div>
-                <div class="px-3 mb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    <a href="{{.CPPrefix}}/collections" class="hover:text-slate-300">Collections</a>
-                </div>
-                <div class="space-y-0.5">
-                    {{range .Collections}}
-                    <a href="{{$.CPPrefix}}/collections/{{.Handle}}" class="block px-3 py-1.5 rounded-lg {{if eq $.ActiveNav (print "collection:" .Handle)}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">
-                        {{.Title}}
-                    </a>
-                    {{else}}
-                    <a href="{{.CPPrefix}}/collections" class="block px-3 py-1.5 text-xs text-slate-500 hover:text-slate-300">+ New Collection</a>
-                    {{end}}
-                </div>
-            </div>
-
-            <div>
-                <div class="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    <a href="{{.CPPrefix}}/taxonomies" class="hover:text-slate-300">Taxonomies</a>
-                </div>
-                <div class="space-y-0.5">
-                    {{range .Taxonomies}}
-                    <a href="{{$.CPPrefix}}/taxonomies/{{.Handle}}" class="block px-3 py-1.5 rounded-lg {{if eq $.ActiveNav (print "taxonomy:" .Handle)}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">
-                        {{.Title}}
-                    </a>
-                    {{else}}
-                    <a href="{{.CPPrefix}}/taxonomies" class="block px-3 py-1.5 text-xs text-slate-500 hover:text-slate-300">+ New Taxonomy</a>
-                    {{end}}
-                </div>
-            </div>
-
-            <div>
-                <div class="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Content &amp; Structure</div>
-                <div class="space-y-0.5">
-                    <a href="{{.CPPrefix}}/globals" class="block px-3 py-1.5 rounded-lg {{if eq .ActiveNav "globals"}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">Globals</a>
-                    <a href="{{.CPPrefix}}/assets" class="block px-3 py-1.5 rounded-lg {{if eq .ActiveNav "assets"}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">Assets</a>
-                    {{if .Can "configure blueprints"}}<a href="{{.CPPrefix}}/blueprints" class="block px-3 py-1.5 rounded-lg {{if eq .ActiveNav "blueprints"}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">Blueprints</a>{{end}}
-                </div>
-            </div>
-
-            <div>
-                <div class="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Tools &amp; Access</div>
-                <div class="space-y-0.5">
-                    {{if .Can "manage seo"}}<a href="{{.CPPrefix}}/seo" class="block px-3 py-1.5 rounded-lg {{if eq .ActiveNav "seo"}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">SEO Defaults</a>{{end}}
-                    {{if .Can "manage redirects"}}<a href="{{.CPPrefix}}/redirects" class="block px-3 py-1.5 rounded-lg {{if eq .ActiveNav "redirects"}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">Redirects</a>{{end}}
-                    {{if .Can "view users"}}<a href="{{.CPPrefix}}/users" class="block px-3 py-1.5 rounded-lg {{if eq .ActiveNav "users"}}bg-slate-800 text-white font-medium{{else}}text-slate-300 hover:bg-slate-900 hover:text-white{{end}}">Users &amp; API Tokens</a>{{end}}
-                </div>
-            </div>
-        </nav>
-
-        <label class="flex items-center gap-2 mx-4 mb-4 text-sm">Theme
-            <select class="control" data-theme-picker><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-        </label>
+<body class="cp-shell" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
+<header class="cp-bar">
+    <button class="icon-action" @click="nav=!nav" aria-label="Toggle navigation" aria-controls="navigation"><cms-icon name="PanelLeft"></cms-icon></button>
+    <a class="brand" href="{{.CPPrefix}}"><span class="brand-mark">G</span><span>{{.SiteName}}</span></a>
+    <span class="crumb-divider">/</span><span class="crumb">{{.Title}}</span>
+    <div class="bar-tools">
+        <button class="jump" @click="document.getElementById('cp-search').showModal()" @keydown.window.prevent.ctrl.k="if(!document.querySelector('dialog[open]')) $el.click()" @keydown.window.prevent.meta.k="if(!document.querySelector('dialog[open]')) $el.click()" aria-label="Search control panel">
+          <cms-icon name="Search"></cms-icon><span>Search</span><kbd>⌘ K</kbd>
+        </button>
+        <a class="icon-action" title="View site" href="/" target="_blank" rel="noopener"><cms-icon name="ExternalLink"></cms-icon></a>
         {{with .User}}
-        <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-2 text-xs">
-            <div class="truncate">
-                <div class="font-medium text-white truncate">{{.Name}}</div>
-                <div class="text-slate-400 truncate">{{.Email}}</div>
+        <div class="account" x-data="{open:false}" @click.outside="open=false" @keydown.escape="open=false">
+            <button class="avatar" data-name="{{.Name}}" x-text="$el.dataset.name.split(' ').map(word=>word[0]).join('').slice(0,2).toUpperCase() || 'G'" @click="open=!open" aria-label="User menu" :aria-expanded="open"></button>
+            <div class="account-menu" x-cloak x-show="open">
+                <strong>{{.Name}}</strong><small>{{.Email}}</small>
+                <form method="POST" action="{{$.CPPrefix}}/logout">{{csrfField}}
+                  <button type="submit"><cms-icon name="LogOut"></cms-icon>Log out</button>
+                </form>
             </div>
-            <form method="POST" action="{{$.CPPrefix}}/logout">
-                {{csrfField}}
-                <button type="submit" class="px-2.5 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white">Logout</button>
-            </form>
         </div>
         {{end}}
-    </aside>
-
-    <!-- Main Content -->
-    <div class="flex-1 flex flex-col min-w-0">
-        <header class="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between">
-            <button class="md:hidden" @click="mobileNav = !mobileNav" aria-label="Toggle menu">☰</button>
-            <h1 class="truncate text-lg font-semibold text-slate-900">{{.Title}}</h1>
-            {{if not .UISDK}}<span class="hint hidden md:block">UI-SDK Off</span>{{end}}
-            <button type="button" class="secondary" @click="$refs.jump.showModal(); $refs.search.focus()" @keydown.window.prevent.ctrl.k="$el.click()" @keydown.window.prevent.meta.k="$el.click()">Jump to… <kbd>⌘ K</kbd></button>
-            <dialog x-ref="jump" class="m-auto rounded-xl p-5 w-96 shadow-xl backdrop:bg-slate-950/40" x-data="{ q: '', links: [] }" x-init="links = Array.from(document.querySelectorAll('#navigation a'), a => ({name:a.textContent.trim(), href:a.href}))" @click.self="$el.close()">
-                <input type="search" x-ref="search" x-model="q" class="control mb-3" placeholder="Find a collection or page…" @keydown.enter.prevent="$el.nextElementSibling.querySelector('a')?.click()">
-                <div><template x-for="link in links.filter(l => l.name.toLowerCase().includes(q.toLowerCase()))"><a class="block p-2 rounded-lg hover:bg-indigo-50" :href="link.href" x-text="link.name"></a></template></div>
-            </dialog>
-        </header>
-
-        <main class="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto">
-            {{if .Flash}}
-            <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{.Flash}}</div>
-            {{end}}
-            {{if .ErrorMsg}}
-            <div class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{.ErrorMsg}}</div>
-            {{end}}
-
-            {{block "content" .}}{{end}}
-        </main>
     </div>
+</header>
+<button class="nav-cover" aria-label="Close navigation" @click="nav=false"></button>
+<div class="cp-frame">
+  <aside id="navigation">
+    <nav aria-label="Control panel">
+      <a href="{{.CPPrefix}}" {{if eq .ActiveNav "dashboard"}}aria-current="page"{{end}}><cms-icon name="House"></cms-icon>Dashboard</a>
+      <h2>Content</h2>
+      <a href="{{.CPPrefix}}/collections" {{if eq .ActiveNav "collections"}}aria-current="page"{{end}}><cms-icon name="Layers"></cms-icon>Collections</a>
+      <div class="nav-tree">
+        {{range .Collections}}<a href="{{$.CPPrefix}}/collections/{{.Handle}}" {{if eq $.ActiveNav (print "collection:" .Handle)}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+      </div>
+      <a href="{{.CPPrefix}}/taxonomies" {{if eq .ActiveNav "taxonomies"}}aria-current="page"{{end}}><cms-icon name="Tags"></cms-icon>Taxonomies</a>
+      <div class="nav-tree">
+        {{range .Taxonomies}}<a href="{{$.CPPrefix}}/taxonomies/{{.Handle}}" {{if eq $.ActiveNav (print "taxonomy:" .Handle)}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+      </div>
+      <a href="{{.CPPrefix}}/assets" {{if eq .ActiveNav "assets"}}aria-current="page"{{end}}><cms-icon name="Images"></cms-icon>Assets</a>
+      <a href="{{.CPPrefix}}/globals" {{if eq .ActiveNav "globals"}}aria-current="page"{{end}}><cms-icon name="Globe"></cms-icon>Globals</a>
+      {{if .Can "configure blueprints"}}
+      <h2>Fields</h2>
+      <a href="{{.CPPrefix}}/blueprints" {{if eq .ActiveNav "blueprints"}}aria-current="page"{{end}}><cms-icon name="Columns3"></cms-icon>Blueprints</a>
+      <a href="{{.CPPrefix}}/blueprints?kind=fieldset" {{if eq .ActiveNav "fieldsets"}}aria-current="page"{{end}}><cms-icon name="ListTree"></cms-icon>Fieldsets</a>
+      {{end}}
+      {{if or (.Can "manage seo") (.Can "manage redirects") (.Can "view users")}}<h2>Tools</h2>{{end}}
+      {{if .Can "manage seo"}}<a href="{{.CPPrefix}}/seo" {{if eq .ActiveNav "seo"}}aria-current="page"{{end}}><cms-icon name="Search"></cms-icon>SEO defaults</a>{{end}}
+      {{if .Can "manage redirects"}}<a href="{{.CPPrefix}}/redirects" {{if eq .ActiveNav "redirects"}}aria-current="page"{{end}}><cms-icon name="ArrowRightLeft"></cms-icon>Redirects</a>{{end}}
+      {{if .Can "view users"}}<a href="{{.CPPrefix}}/users" {{if eq .ActiveNav "users"}}aria-current="page"{{end}}><cms-icon name="Users"></cms-icon>Users &amp; tokens</a>{{end}}
+    </nav>
+    <label class="theme-picker"><cms-icon name="SunMoon"></cms-icon>Theme
+      <select aria-label="Color theme" data-theme-picker><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    </label>
+    {{if not .UISDK}}<small class="sr-only">UI-SDK Off</small>{{end}}
+  </aside>
+  <main>
+    <div class="cp-page">
+      {{if .Flash}}<div role="status" class="notice success"><cms-icon name="Check"></cms-icon>{{.Flash}}</div>{{end}}
+      {{if .ErrorMsg}}<div role="alert" class="notice failure"><cms-icon name="CircleAlert"></cms-icon>{{.ErrorMsg}}</div>{{end}}
+      <div class="page-heading fallback-heading"><h1><cms-icon name="PanelsTopLeft"></cms-icon>{{.Title}}</h1></div>
+      {{block "content" .}}{{end}}
+    </div>
+  </main>
 </div>
+<dialog id="cp-search" class="cp-modal finder" aria-label="Search control panel" x-ref="jump" x-data="{q:'', links:[]}" x-init="links=Array.from(document.querySelectorAll('#navigation a'),a=>({name:a.textContent.trim(),href:a.href}))" @close="q=''">
+  <header><cms-icon name="Search"></cms-icon><input type="search" autofocus x-ref="search" x-model="q" placeholder="Find a collection or page…" @keydown.enter.prevent="$refs.results.querySelector('a')?.click()"><button class="icon-action" aria-label="Close" @click="$refs.jump.close()"><cms-icon name="X"></cms-icon></button></header>
+  <div x-ref="results" class="results">
+    <template x-for="link in links.filter(l=>l.name.toLowerCase().includes(q.toLowerCase()))">
+      <a :href="link.href"><span x-text="link.name"></span><cms-icon name="CornerDownLeft"></cms-icon></a>
+    </template>
+    <p class="hint" x-show="!links.some(l=>l.name.toLowerCase().includes(q.toLowerCase()))">No matching pages</p>
+  </div>
+</dialog>
 </body>
 </html>

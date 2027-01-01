@@ -52,7 +52,10 @@ test('blueprint editing preserves custom field metadata and leaves the original 
   const form = builder()
   form.open(original)
   const group = form.sections[0]
-  form.add(group, false)
+  form.editingSection = group
+  form.selected = { handle: 'extra', field: { type: 'text' } }
+  form.$refs = { fieldEditor: { close() {} } }
+  form.applyField()
   form.move(group.fields, 1, -1)
   assert.equal(group.fields[1].field.custom, true)
   assert.equal(original.Data.fields.length, 1)
@@ -111,4 +114,35 @@ test('theme selection persists and a live preview posts blank fields without sav
   picker.dispatchEvent(new window.Event('change'))
   await new Promise((resolve) => setTimeout(resolve, 10))
   assert.match(doc.querySelector('iframe').srcdoc, /data-theme="light"/)
+})
+
+test('delete waits for modal confirmation and respects cancel', async (t) => {
+  const { window } = new JSDOM(
+    '<form data-confirm="Delete article?"><button>Delete</button></form>',
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  const doc = window.document
+  let submissions = 0
+  window.HTMLFormElement.prototype.submit = () => submissions++
+  window.HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  window.HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new window.Event('close'))
+  }
+  window.eval(bundle)
+  const button = doc.querySelector('button')
+  button.click()
+  assert.equal(doc.querySelector('dialog h2').textContent, 'Delete article?')
+  assert.equal(doc.activeElement.textContent, 'Cancel')
+  doc.activeElement.click()
+  await Promise.resolve()
+  assert.equal(doc.querySelector('dialog'), null)
+  assert.equal(submissions, 0)
+  button.click()
+  doc.querySelector('dialog [type=submit]').click()
+  await Promise.resolve()
+  assert.equal(submissions, 1)
 })

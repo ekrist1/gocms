@@ -40,7 +40,7 @@
                 </details>
                 <div class="pt-2 flex items-center justify-between border-t border-slate-100">
                     <span class="font-mono text-[10px] text-slate-400 truncate">{{.Container}}::{{.Path}}</span>
-                    {{if $.Can "delete assets"}}<form method="POST" action="{{$.CPPrefix}}/assets/{{.ID}}/delete" onsubmit="return confirm('Delete asset from storage?')">
+                    {{if $.Can "delete assets"}}<form method="POST" action="{{$.CPPrefix}}/assets/{{.ID}}/delete" data-confirm="Delete asset from storage?">
                         {{csrfField}}
                         <button type="submit" class="text-rose-600 hover:underline">Delete</button>
                     </form>{{end}}

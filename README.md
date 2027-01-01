@@ -74,13 +74,13 @@ Then visit:
 ## Editing content
 
 1. Open **Blueprints**. Collections without a stored blueprint show their built-in form. Save that form to customize it in SQL. For another entry type, create a blueprint with the same namespace, such as `collections.blog`, and a unique handle.
-2. Add fields to a section or link a fieldset. Give imports distinct prefixes when reusing them. Validation rules include `required`, `email`, `url`, `integer`, `numeric`, `min`, `max` and `in`. Separate rules with a pipe, as in `required|max:120`.
+2. Add fields to a section or link a reusable group created under **Fieldsets**. Choose **Apply** to stage field edits, then **Save changes** to save the blueprint. Give imports distinct prefixes when reusing them. Validation rules include `required`, `email`, `url`, `integer`, `numeric`, `min`, `max` and `in`. Separate rules with a pipe, as in `required|max:120`.
 3. Open the collection and choose a blueprint when creating an entry. The publishing sidebar controls slug, publication date and published state. The default frontend displays title, excerpt and content. Use a custom Go template to display additional fields.
 4. In rich text, use **Image** to pick an image from the 100 most recently updated assets or enter a URL. **+ Set** inserts structured content. **Live preview** refreshes while you type. Save with Ctrl/⌘ S. Jump between pages with Ctrl/⌘ K.
 
 ### Routes, revisions and themes
 
-Open a collection and expand **Collection settings**. Editing its route rebuilds existing entry URLs for the affected site. Use a local pattern like `/news/{year}/{slug}` or `/catalog/{category}/{slug}`. Scalar entry fields and single or double braces are supported. Full Antlers expressions are outside the route parser. Clearing the route removes public URLs. Add redirects separately when moving existing pages.
+Open a collection and choose **Configure**. Editing its route rebuilds existing entry URLs for the affected site. Use a local pattern like `/news/{year}/{slug}` or `/catalog/{category}/{slug}`. Scalar entry fields and single or double braces are supported. Full Antlers expressions are outside the route parser. Clearing the route removes public URLs. Add redirects separately when moving existing pages.
 
 Enable **Revisions** per collection. On an existing entry, **Save working copy** (Ctrl/⌘ S) saves a separate version without changing the current entry. **Publish changes** applies the form to the live page. Unchecking Published and saving as a draft takes it offline. Use **Revision history → Load version** to bring an older snapshot into the editor. Preview and save to apply it. Loading a version keeps the current publication switch. API saves also record versions. Turning revisions off keeps history, while deleting an entry deletes its versions.
 

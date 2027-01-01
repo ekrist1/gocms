@@ -35,6 +35,12 @@ const packages = new Set(
     .map((file) => file.match(/^node_modules\/(?:@[^/]+\/)?[^/]+/g)?.[0])
     .filter(Boolean),
 )
+const font = 'node_modules/@fontsource-variable/geist'
+fs.copyFileSync(
+  font + '/files/geist-latin-wght-normal.woff2',
+  '../public/geist.woff2',
+)
+packages.add(font)
 let licenses = ''
 for (const dir of packages) {
   const file = fs

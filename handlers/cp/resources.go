@@ -263,7 +263,11 @@ type BlueprintsPage struct {
 }
 
 func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
-	layout := c.layout(r, "Blueprints & Fieldsets", "blueprints")
+	layout := c.layout(r, "Blueprints", "blueprints")
+	if r.URL.Query().Get("kind") == "fieldset" {
+		layout.Title = "Fieldsets"
+		layout.ActiveNav = "fieldsets"
+	}
 	bps, err := model.Query[models.Blueprint]().OrderBy("namespace").OrderBy("handle").Get(r)
 	if err != nil {
 		return web.Fail(err)

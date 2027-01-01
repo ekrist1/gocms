@@ -23,7 +23,7 @@
                     <td class="px-4 py-3 text-xs text-slate-500">{{.Hits}}</td>
                     <td class="px-4 py-3 text-right">
                         <button type="button" class="text-xs text-indigo-600 mr-2" data-id="{{.ID}}" data-source="{{.Source}}" data-destination="{{.Destination}}" data-type="{{.Type}}" data-match_type="{{.MatchType}}" data-description="{{with .Description}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))">Edit</button>
-                        <form method="POST" action="{{$.CPPrefix}}/redirects/{{.ID}}/delete" onsubmit="return confirm('Delete redirect?')">
+                        <form method="POST" action="{{$.CPPrefix}}/redirects/{{.ID}}/delete" data-confirm="Delete redirect?">
                             {{csrfField}}
                             <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
                         </form>

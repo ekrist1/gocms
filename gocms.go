@@ -11,7 +11,9 @@ package gocms
 import (
 	"context"
 	"embed"
+	"fmt"
 	"io/fs"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -84,6 +86,9 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	if err := cfg.Images.Check(); err != nil {
 		return err
 	}
+	if _, ok := cfg.Images[cfg.RichTextImage]; !ok && cfg.RichTextImage != "" {
+		return fmt.Errorf("RichTextImage names the image preset %q, which isn't in Images", cfg.RichTextImage)
+	}
 	c.cfg = cfg
 
 	app.Services(c)
@@ -111,6 +116,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		Layout:         cfg.Layout,
 		Images:         cfg.Images,
 		ImageDriver:    cfg.ImageDriver,
+		RichTextImage:  cfg.RichTextImage,
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
@@ -129,6 +135,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	cpCtrl := &cp.Controller{
 		Panel:          cpPanel,
 		RenderEntry:    frontCtrl.RenderEntry,
+		AssetImage:     frontCtrl.AssetImage,
 		Templates:      cfg.Templates,
 		Layouts:        cfg.Layouts,
 		SetRenderers:   c.setRenderers,
@@ -161,7 +168,8 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 
 	// Without sessions and cookies, so that a CDN can keep the images.
 	app.Bare(func(route *routing.Router, _ *config.Config) {
-		route.Get(frontend.ImagePath+"/{signature}/{asset}/{preset}/{width}/{name}", frontCtrl.Image).Name("cms.image")
+		// Many can be asked for at once, and then wait for each other.
+		route.Timeout(2*time.Minute).Get(frontend.ImagePath+"/{signature}/{asset}/{preset}/{width}/{name}", frontCtrl.Image).Name("cms.image")
 	})
 
 	app.Web(func(route *routing.Router, _ *config.Config) {

@@ -97,6 +97,10 @@ type Config struct {
 	// Images are the sizes that templates can show images in, by name.
 	Images images.Presets
 
+	// RichTextImage names the one for images in rich text and the built-in image
+	// set. Without it, they show the files themselves.
+	RichTextImage string
+
 	// ImageDriver makes them. The default makes WebP and needs nothing installed.
 	ImageDriver images.Driver
 

@@ -2,6 +2,7 @@ package gocms_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"html"
 	"image"
@@ -217,5 +218,88 @@ func TestImages(t *testing.T) {
 	}
 	if err := model.Delete(ctx, &row); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// richTextApp has a page with images in rich text, at /doc.
+func richTextApp(t *testing.T, change func(*gocms.Config)) *laraveltest.Client {
+	t.Helper()
+	client := laraveltest.New(t, laravel.Options{
+		Drivers: testDrivers,
+		Views:   fstest.MapFS{"doc.html": {Data: []byte(`{{cmsBard (cmsGlobal "page").doc}}`)}},
+		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) {
+			cfg.AssetDisk = "public"
+			change(cfg)
+		})},
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/doc", func(r *web.Request) *web.Response { return web.View("doc", nil) })
+		}},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
+	picture := func(src string) map[string]any {
+		return map[string]any{"type": "image", "attrs": map[string]any{"src": src, "alt": `"A"`, "title": "Caption"}}
+	}
+	doc := []any{
+		picture("asset::assets::a.jpg"),
+		picture("https://example.com/b.jpg"),
+		picture("javascript:alert(1)"),
+		picture("assets::gone.jpg"),
+		setIn("image", map[string]any{"type": "image", "image": "assets::a.jpg", "caption": "In a set"}),
+	}
+	c := models.AssetContainer{Handle: "assets", Title: "Assets", Disk: "public", Settings: db.NewJSON(models.AssetContainerSettings{AllowUploads: true})}
+	create(t, client, c)
+	for name, data := range map[string][]byte{"a.jpg": photo(1000, 500), "logo.svg": []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)} {
+		if _, err := assets.Upload(client.Context(), &c, "", name, bytes.NewReader(data), "", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create(t, client, models.GlobalVariables{Handle: "page", Site: "default", Data: db.NewJSON(map[string]any{"doc": doc})})
+	return client
+}
+
+func TestRichTextShowsFilesWithoutAPreset(t *testing.T) {
+	client := richTextApp(t, func(*gocms.Config) {})
+	body := client.Get("/doc").AssertOK().Body
+	if strings.Contains(body, "cms-images") || strings.Count(body, "a.jpg\"") != 2 || strings.Contains(body, "javascript") {
+		t.Errorf("rendered %s", body)
+	}
+	if !strings.Contains(body, `<img src="https://example.com/b.jpg" alt="&#34;A&#34;" title="Caption" class="rounded-lg max-w-full h-auto"><figcaption`) {
+		t.Errorf("another site's image changed: %s", body)
+	}
+}
+
+func TestRichTextAndPanelShowSmallerImages(t *testing.T) {
+	client := richTextApp(t, func(cfg *gocms.Config) {
+		cfg.Images = images.Presets{"content": {Width: 400}}
+		cfg.RichTextImage = "content"
+	})
+	body := client.Get("/doc").AssertOK().Body
+	if strings.Count(body, "srcset=") != 2 || strings.Count(body, `width="400" height="200"`) != 2 || !strings.Contains(body, `src="https://example.com/b.jpg"`) || strings.Contains(body, "javascript") {
+		t.Errorf("rendered %s", body)
+	}
+	if !strings.Contains(body, `alt="&#34;A&#34;"`) || !strings.Contains(body, `alt="In a set"`) {
+		t.Errorf("the alternative text is lost: %s", body)
+	}
+
+	// The panel's own sizes need no preset.
+	admin, _ := seedAdminAndToken(t, client)
+	var listing struct {
+		Assets []struct{ Name, URL, Thumb, Preview string }
+	}
+	if err := json.Unmarshal([]byte(client.ActingAs(&admin).Get("/cp/assets/browse?container=assets").AssertOK().Body), &listing); err != nil || len(listing.Assets) != 2 {
+		t.Fatalf("listed %v, %v", listing, err)
+	}
+	for _, a := range listing.Assets {
+		if a.Name == "logo.svg" {
+			if a.Thumb != a.URL || a.Preview != a.URL {
+				t.Errorf("SVG: %+v", a)
+			}
+			continue
+		}
+		for address, want := range map[string]image.Point{a.Thumb: {480, 360}, a.Preview: {1000, 500}} {
+			m, _, err := image.DecodeConfig(strings.NewReader(client.Get(address).AssertOK().Body))
+			if err != nil || image.Pt(m.Width, m.Height) != want {
+				t.Errorf("%s is %dx%d, %v", address, m.Width, m.Height, err)
+			}
+		}
 	}
 }

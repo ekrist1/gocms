@@ -87,15 +87,26 @@ Then print an image in one of them:
 
 Use `"sizes"` if the image is much narrower than the screen on phones, and `{{.ImageURL "card"}}` if you only need the address. A preset that doesn't exist is an error.
 
-What to expect:
+### In rich text
+
+Name a preset for the images in rich text and in the built-in `image` set. Without it, they show the original files:
+
+```go
+cfg.RichTextImage = "content"
+```
+
+Choose one without cropping that is as wide as your text, such as `"content": {Width: 800}`. In the view of a set of your own, use `.Picture` on its fields: `{{with .Fields.photo}}{{.Picture "card"}}{{end}}`.
+
+### What to expect
 
 - **JPEG, PNG and WebP** become WebP. SVG, GIF and animated WebP files are used as they are. Images are never enlarged.
 - **Photos** are turned the right way up and keep their colours. Hidden details, such as where a photo was taken, are left out. The original file still has them.
 - **Each size is made the first time someone asks for it**, and kept in the `.gocms` folder on the container's disk. Changing the image, its focal point or the preset gives it a new address.
 - **Images in private containers** get addresses that stop working after one to two hours.
 - **Images over 50 megapixels or 100 MB** aren't resized. The page shows the original, and the error is reported. Two images are resized at a time, and each can take about 300 MB of memory if the photo is very large.
+- **The control panel** uses smaller versions of its own in the asset library, fields and editor, also if you have no presets.
 
-Deleting an asset doesn't yet delete the sizes made from it. They stay in `.gocms/images`, which you can empty at any time.
+Deleting an asset doesn't yet delete the sizes made from it. They stay in `.gocms/images` on the disk, which you can empty at any time.
 
 To make images in another way, such as with libvips, set `cfg.ImageDriver` to your own `images.Driver`.
 

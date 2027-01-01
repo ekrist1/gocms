@@ -195,7 +195,7 @@ export function seo(
       const image = this.v.og_image || ''
       if (/^(https?:\/)?\//.test(image)) return image
       const { image: stored, imageUrl = '' } = this.$root.dataset
-      return lookup(image)?.url || (image && image === stored ? imageUrl : '')
+      return lookup(image)?.preview || (image && image === stored ? imageUrl : '')
     },
   }
 }

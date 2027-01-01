@@ -33,6 +33,8 @@ type Controller struct {
 	// Images are the sizes that templates can show images in, made by ImageDriver.
 	Images      images.Presets
 	ImageDriver images.Driver
+	// RichTextImage is the size for images in rich text, or "" to show the files themselves.
+	RichTextImage string
 }
 
 // EntryPageData is passed to entry frontend views (`cms::frontend.entry` or app overrides).

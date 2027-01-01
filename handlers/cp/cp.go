@@ -1,6 +1,7 @@
 package cp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -28,6 +29,8 @@ import (
 type Controller struct {
 	Panel       *panel.Panel
 	RenderEntry func(*web.Request, models.Entry, models.Collection) *web.Response
+	// AssetImage gives the address of an asset in a smaller size.
+	AssetImage func(ctx context.Context, container *models.AssetContainer, asset *models.AssetMeta, preset string) string
 	// Templates and Layouts can be chosen for collections and entries.
 	Templates []frontend.View
 	Layouts   []frontend.View

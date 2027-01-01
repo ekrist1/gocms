@@ -58,7 +58,7 @@ func (c *Controller) fieldForm(r *web.Request, schema *blueprint.ResolvedSchema,
 		return FieldForm{}, err
 	}
 	formFields := map[string]EntryFormField{}
-	library, err := assetLibrary(r, data)
+	library, err := c.assetLibrary(r, data)
 	if err != nil {
 		return FieldForm{}, err
 	}

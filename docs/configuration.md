@@ -29,6 +29,8 @@ gocms.New(func(cfg *gocms.Config) {
 | `CMS_UI_SDK_SCRIPT_URL` | `UISDKScriptURL` | `https://ui-sdk.dev/web.js` | Script address |
 | `CMS_UI_SDK_STYLE_URL` | `UISDKStyleURL` | `https://ui-sdk.dev/web.css` | Stylesheet address |
 
+Image sizes are set in code, with `Images` and `RichTextImage`. See [Image sizes](assets.md#image-sizes).
+
 Uploads are held in memory while they are stored. Choose `CMS_MAX_UPLOAD_MB` with the server's memory in mind, and allow the same size in any proxy in front of it.
 
 Storage disks, the database, sessions and caching use Laravel Go's own configuration.

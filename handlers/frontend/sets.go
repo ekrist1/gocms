@@ -46,6 +46,19 @@ func (s *resolver) bard(v any, sets map[string]any) template.HTML {
 		SetRenderers: s.c.SetRenderers,
 		AssetURL:     func(ref string) string { return assets.ResolveRef(s.ctx, ref) },
 	}
+	if s.c.RichTextImage != "" {
+		opt.Image = func(src string, attributes ...string) template.HTML {
+			a := s.asset(src)
+			if a == nil || a.ID == 0 {
+				return ""
+			}
+			img, err := a.Picture(s.c.RichTextImage, attributes...)
+			if err != nil {
+				laravel.Report(s.ctx, err)
+			}
+			return img
+		}
+	}
 	opt.DefaultSetRenderer = func(name string, values map[string]any) template.HTML {
 		page := SetView(s.ctx, name)
 		if page == "" {

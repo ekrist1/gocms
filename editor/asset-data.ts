@@ -15,6 +15,9 @@ export interface Asset {
   alt: string
   focus: string
   url: string
+  /** Smaller versions for the panel, or the same as url. */
+  thumb: string
+  preview: string
   image: boolean
   modified: string
 }

@@ -40,6 +40,34 @@ const maxImageFile = 100 << 20
 // Resizing takes memory and processor time, so visitors take turns.
 var resizing = make(chan struct{}, 2)
 
+// Sizes for the Control Panel. Presets of a site can't have these names.
+const (
+	PanelThumb   = "~thumb"
+	PanelPreview = "~preview"
+)
+
+var panelPresets = images.Presets{
+	PanelThumb:   {Width: 480, Height: 360, Fit: images.Crop},
+	PanelPreview: {Width: 1200, Height: 1200},
+}
+
+func (c *Controller) imagePreset(name string) (images.Preset, bool) {
+	if p, ok := panelPresets[name]; ok {
+		return p, true
+	}
+	p, ok := c.Images[name]
+	return p, ok
+}
+
+// AssetImage returns the address of an asset in a size for the Control Panel, or
+// its own address if it can't be resized.
+func (c *Controller) AssetImage(ctx context.Context, container *models.AssetContainer, a *models.AssetMeta, preset string) string {
+	if !canResize(a) {
+		return assets.URLFor(ctx, container, a.Path)
+	}
+	return c.imageURL(ctx, a, assets.IsPublic(ctx, container, a.Path), preset, 0)
+}
+
 // canResize leaves out SVG, which has no size, and GIF, which may be animated.
 func canResize(a *models.AssetMeta) bool {
 	return a.ID > 0 && (a.MimeType == "image/jpeg" || a.MimeType == "image/png" || a.MimeType == "image/webp")
@@ -58,13 +86,18 @@ func (c *Controller) imageKey(ctx context.Context, a *models.AssetMeta, p images
 	if a.LastModified != nil {
 		modified = a.LastModified.Unix()
 	}
-	return sign(ctx, "image", a.ID, a.Path, a.Size, modified, a.FocusCSS(), p.Width, p.Height, p.Fit, p.Quality, width, c.ImageDriver.Type())
+	focus := ""
+	if p.Fit == images.Crop {
+		focus = a.FocusCSS()
+	}
+	return sign(ctx, "image", a.ID, a.Path, a.Size, modified, focus, p.Width, p.Height, p.Fit, p.Quality, width, c.ImageDriver.Type())
 }
 
 // imageURL is the address of an image. Those in private containers work for one
 // to two hours, like the addresses of the files themselves.
 func (c *Controller) imageURL(ctx context.Context, a *models.AssetMeta, public bool, preset string, width int) string {
-	signature, query := c.imageKey(ctx, a, c.Images[preset], width), ""
+	p, _ := c.imagePreset(preset)
+	signature, query := c.imageKey(ctx, a, p, width), ""
 	if !public {
 		// On the hour, so that pages give the same address for a while.
 		expires := strconv.FormatInt(time.Now().Truncate(time.Hour).Add(2*time.Hour).Unix(), 10)
@@ -80,7 +113,7 @@ func (c *Controller) Image(r *web.Request) *web.Response {
 	id, err := strconv.ParseInt(r.PathValue("asset"), 10, 64)
 	width, widthErr := strconv.Atoi(r.PathValue("width"))
 	name := r.PathValue("preset")
-	preset, ok := c.Images[name]
+	preset, ok := c.imagePreset(name)
 	if err != nil || widthErr != nil || !ok || !preset.Allows(width) {
 		return notFound
 	}

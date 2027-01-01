@@ -207,6 +207,20 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			}
 			return assets.URLFor(ctx, &cont, assetPath)
 		},
+		"cmsAsset": func(ref any) string {
+			return assets.ResolveRef(ctx, firstRef(ref))
+		},
+		"cmsAssetMeta": func(ref any) *models.AssetMeta {
+			container, path, ok := assets.SplitRef(firstRef(ref))
+			if !ok {
+				return nil
+			}
+			meta, err := model.Query[models.AssetMeta]().WhereEq("container", container).WhereEq("path", path).First(ctx)
+			if err != nil {
+				return nil
+			}
+			return &meta
+		},
 		"cmsBard": func(val any) template.HTML {
 			return bard.Render(val, bard.RenderOptions{
 				SetRenderers: c.SetRenderers,
@@ -227,17 +241,18 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 	}
 }
 
+// firstRef reads an assets field, which holds one reference or a list of them.
+func firstRef(v any) string {
+	if list, ok := v.([]any); ok && len(list) > 0 {
+		v = list[0]
+	}
+	ref, _ := v.(string)
+	return ref
+}
+
 // ResolveAssetRef resolves Statamic's `container::path/to/file.jpg` references to a URL.
 func ResolveAssetRef(ctx context.Context, ref string) string {
-	containerHandle, assetPath, ok := strings.Cut(ref, "::")
-	if !ok {
-		return ref
-	}
-	cont, err := model.Query[models.AssetContainer]().WhereEq("handle", containerHandle).First(ctx)
-	if err != nil {
-		return ""
-	}
-	return assets.URLFor(ctx, &cont, assetPath)
+	return assets.ResolveRef(ctx, ref)
 }
 
 func pickEntryView(r *web.Request, entry *models.Entry, col *models.Collection) string {

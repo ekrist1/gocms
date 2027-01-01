@@ -1,0 +1,15 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+<style>.contact{max-width:34rem;display:grid;gap:1.1rem}.contact label{display:grid;gap:.3rem;font-weight:500}.contact :is(input,textarea){border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem .75rem;font:inherit;background:transparent}.contact p{color:#be123c;font-size:.875rem;font-weight:400}.contact button{justify-self:start;background:#4f46e5;color:#fff;border-radius:.5rem;padding:.6rem 1.1rem;font-weight:600}</style>
+<h1 class="text-4xl font-bold tracking-tight text-slate-950 mb-8">Contact</h1>
+{{if .Sent}}<p role="status">Thank you. We have received your message.</p>{{else}}
+<form class="contact" method="POST" action="{{route "forms.submit"}}">
+  {{csrfField}}
+  <label>Name<input name="name" value="{{old "name"}}" required maxlength="255">{{with error "name"}}<p role="alert">{{.}}</p>{{end}}</label>
+  <label>Email<input type="email" name="email" value="{{old "email"}}" required maxlength="255">{{with error "email"}}<p role="alert">{{.}}</p>{{end}}</label>
+  <label>Message<textarea name="message" rows="6" required maxlength="5000">{{old "message"}}</textarea>{{with error "message"}}<p role="alert">{{.}}</p>{{end}}</label>
+  <button>Send</button>
+</form>
+{{end}}
+{{end}}

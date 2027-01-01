@@ -59,30 +59,71 @@ func (u User) EffectiveRoles(ctx context.Context) ([]string, error) {
 	return slices.Compact(roles), nil
 }
 
+// Permissions returns everything the user's roles and groups allow. It doesn't
+// reflect Super, which allows everything.
+func (u User) Permissions(ctx context.Context) ([]string, error) {
+	handles, err := u.EffectiveRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return rolePermissions(ctx, handles)
+}
+
+func rolePermissions(ctx context.Context, handles []string) ([]string, error) {
+	if len(handles) == 0 {
+		return nil, nil
+	}
+	roles, err := model.Query[Role]().WhereIn("handle", handles).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var permissions []string
+	for _, r := range roles {
+		permissions = append(permissions, r.Permissions.V...)
+	}
+	return permissions, nil
+}
+
 // HasPermission checks whether the user is a super admin or holds a role granting permission.
 func (u User) HasPermission(ctx context.Context, permission string) (bool, error) {
+	return u.MayGrant(ctx, permission)
+}
+
+// MayGrant reports whether the user holds every one of the permissions. Nobody
+// can give others more access than they have themselves.
+func (u User) MayGrant(ctx context.Context, permissions ...string) (bool, error) {
 	if u.Super {
 		return true, nil
 	}
-	roleHandles, err := u.EffectiveRoles(ctx)
+	own, err := u.Permissions(ctx)
 	if err != nil {
 		return false, err
 	}
-	if len(roleHandles) == 0 {
-		return false, nil
+	if slices.Contains(own, "super") || slices.Contains(own, "*") {
+		return true, nil
 	}
-	roles, err := model.Query[Role]().WhereIn("handle", roleHandles).Get(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, r := range roles {
-		for _, p := range r.Permissions.V {
-			if p == "super" || p == "*" || p == permission {
-				return true, nil
-			}
+	for _, permission := range permissions {
+		if !slices.Contains(own, permission) {
+			return false, nil
 		}
 	}
-	return false, nil
+	return true, nil
+}
+
+// MayManage reports whether the user may create, change or delete an account
+// with other's access.
+func (u User) MayManage(ctx context.Context, other User) (bool, error) {
+	if u.Super {
+		return true, nil
+	}
+	if other.Super {
+		return false, nil
+	}
+	permissions, err := other.Permissions(ctx)
+	if err != nil {
+		return false, err
+	}
+	return u.MayGrant(ctx, permissions...)
 }
 
 // Role represents a Statamic-compatible CMS role with permission handles.

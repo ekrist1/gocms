@@ -56,6 +56,10 @@ type Config struct {
 	// under this disk name; in local dev, set CMS_ASSET_DISK=public or local.
 	AssetDisk string
 
+	// MaxUploadSize limits one asset upload request, in bytes (CMS_MAX_UPLOAD_MB, default 64 MB).
+	// Uploads are held in memory while they are stored.
+	MaxUploadSize int64
+
 	// UISDK toggles loading UI-SDK Web Components (https://ui-sdk.dev/docs/web-components)
 	// in the Control Panel and frontend views (CMS_UI_SDK, default true).
 	// When false, views render semantic HTML with Tailwind CSS and Alpine.js only.
@@ -117,6 +121,7 @@ func configFromEnv(env *config.Env, appCfg *config.Config) Config {
 			},
 		},
 		AssetDisk:      env.String("CMS_ASSET_DISK", "s3"),
+		MaxUploadSize:  int64(env.Int("CMS_MAX_UPLOAD_MB", 64)) << 20,
 		UISDK:          env.Bool("CMS_UI_SDK", true),
 		UISDKScriptURL: env.String("CMS_UI_SDK_SCRIPT_URL", "https://ui-sdk.dev/web.js"),
 		UISDKStyleURL:  env.String("CMS_UI_SDK_STYLE_URL", "https://ui-sdk.dev/web.css"),

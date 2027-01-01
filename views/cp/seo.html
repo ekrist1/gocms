@@ -35,8 +35,8 @@
                 <input name="robots" value="{{.SiteSEO.Robots | default "index, follow"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
             </div>
             <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Default OG Image URL</label>
-                <input name="og_image" value="{{.SiteSEO.OGImage}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <label for="og-image" class="block text-xs font-medium text-slate-700 mb-1">Default social sharing image</label>
+                <div class="input-action" x-data="assetInput"><input id="og-image" x-ref="input" name="og_image" value="{{.SiteSEO.OGImage}}" placeholder="Asset reference or https://…" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
             </div>
         </div>
         <div class="grid sm:grid-cols-2 gap-4">

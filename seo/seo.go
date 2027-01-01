@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/models"
 )
@@ -91,8 +92,8 @@ func ApplyHead(r *web.Request, m ResolvedMeta) {
 	} else {
 		h.Canonical = head.CurrentURL()
 	}
-	if m.OGImage != "" {
-		h.Images = []head.Image{{URL: m.OGImage, Alt: m.OGImageAlt}}
+	if image := assets.ResolveRef(r, m.OGImage); image != "" {
+		h.Images = []head.Image{{URL: image, Alt: m.OGImageAlt}}
 	}
 	if m.TwitterHandle != "" {
 		h.Meta = map[string]string{"twitter:site": m.TwitterHandle}

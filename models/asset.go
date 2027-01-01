@@ -1,6 +1,8 @@
 package models
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -10,12 +12,15 @@ import (
 
 // AssetContainerSettings mirrors Statamic's asset container YAML/JSON settings.
 type AssetContainerSettings struct {
-	AllowUploads     bool   `json:"allow_uploads" yaml:"allow_uploads"`
-	AllowDownloading bool   `json:"allow_downloading" yaml:"allow_downloading"`
-	AllowRenaming    bool   `json:"allow_renaming" yaml:"allow_renaming"`
-	AllowMoving      bool   `json:"allow_moving" yaml:"allow_moving"`
-	CreateFolders    bool   `json:"create_folders" yaml:"create_folders"`
-	SearchIndex      string `json:"search_index,omitempty" yaml:"search_index,omitempty"`
+	AllowUploads     bool `json:"allow_uploads" yaml:"allow_uploads"`
+	AllowDownloading bool `json:"allow_downloading" yaml:"allow_downloading"`
+	AllowRenaming    bool `json:"allow_renaming" yaml:"allow_renaming"`
+	AllowMoving      bool `json:"allow_moving" yaml:"allow_moving"`
+	CreateFolders    bool `json:"create_folders" yaml:"create_folders"`
+	// Root is the folder on the disk that holds this container's files. Give each
+	// container its own root when several share a disk. Asset paths are relative to it.
+	Root        string `json:"root,omitempty" yaml:"root,omitempty"`
+	SearchIndex string `json:"search_index,omitempty" yaml:"search_index,omitempty"`
 }
 
 // AssetContainer represents a Statamic asset container backed by a Laravel Go storage disk
@@ -58,6 +63,27 @@ type AssetMeta struct {
 
 func (AssetMeta) TableName() string { return "assets_meta" }
 
+// AssetFolder records a folder created in the control panel. Object storage has
+// no directories, so an empty folder exists only as this row. Folders that hold
+// assets are also derived from AssetMeta.Folder.
+type AssetFolder struct {
+	model.Model
+
+	ID        int64
+	Container string
+	Path      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (AssetFolder) TableName() string { return "asset_folders" }
+
+// Title returns the title from Data["title"].
+func (a AssetMeta) Title() string {
+	title, _ := a.Data.V["title"].(string)
+	return title
+}
+
 // IsImage reports whether the asset's MIME type is an image.
 func (a AssetMeta) IsImage() bool {
 	return strings.HasPrefix(a.MimeType, "image/")
@@ -81,4 +107,18 @@ func (a AssetMeta) Focus() string {
 		}
 	}
 	return ""
+}
+
+// FocusCSS returns the focal point as a CSS object-position value, such as "50% 25%".
+func (a AssetMeta) FocusCSS() string {
+	parts := strings.Split(a.Focus(), "-")
+	if len(parts) < 2 {
+		return "50% 50%"
+	}
+	x, errX := strconv.ParseFloat(parts[0], 64)
+	y, errY := strconv.ParseFloat(parts[1], 64)
+	if errX != nil || errY != nil {
+		return "50% 50%"
+	}
+	return fmt.Sprintf("%g%% %g%%", min(100, max(0, x)), min(100, max(0, y)))
 }

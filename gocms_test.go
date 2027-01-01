@@ -43,6 +43,7 @@ func newTestApp(t testing.TB, configure func(*gocms.Config), with ...laraveltest
 			"DATABASE_URL": "sqlite::memory:",
 		}),
 		laraveltest.RefreshDatabase,
+		laraveltest.FakeDisk("public"),
 	}, with...)
 
 	return laraveltest.New(t, laravel.Options{
@@ -592,4 +593,78 @@ func TestEditorPermissionsAndResourceUpdates(t *testing.T) {
 	cp.Get("/cp/taxonomies/tags").AssertOK().AssertSee("Updated term").AssertSee("A new description")
 	cp.Post("/cp/taxonomies/tags/terms/"+term.ID+"/delete", url.Values{}).AssertStatus(403)
 	cp.Post("/cp/collections/blog/entries", url.Values{"field[title]": {"Editor draft"}}).AssertStatus(302)
+}
+
+func TestDuplicateHandlesShowAMessage(t *testing.T) {
+	client := newTestApp(t, nil)
+	admin, _ := seedAdminAndToken(t, client)
+	cp := client.ActingAs(&admin).WithoutRedirects()
+	blueprint := url.Values{
+		"kind": {"Blueprint"}, "namespace": {"collections.news"}, "handle": {"article"},
+		"data_json": {`{"title":"Article","fields":[{"handle":"title","field":{"type":"text"}}]}`},
+	}
+	for path, form := range map[string]url.Values{
+		"/cp/collections": {"title": {"News"}},
+		"/cp/taxonomies":  {"title": {"Topics"}},
+		"/cp/globals":     {"title": {"Footer"}},
+		"/cp/blueprints":  blueprint,
+	} {
+		cp.Post(path, form).AssertStatus(302)
+		cp.Post(path, form).AssertStatus(302)
+		cp.Get(path).AssertOK().AssertSee("already exists")
+	}
+}
+
+func TestBardAlignmentAndSpans(t *testing.T) {
+	paragraph := func(align string) map[string]any {
+		return map[string]any{"type": "paragraph", "attrs": map[string]any{"textAlign": align}}
+	}
+	out := string(bard.Render([]any{
+		paragraph("center"),
+		paragraph(`left" onclick="x`),
+		map[string]any{"type": "table", "content": []any{map[string]any{"type": "tableRow", "content": []any{
+			map[string]any{"type": "tableCell", "attrs": map[string]any{"colspan": float64(2), "rowspan": float64(1)}},
+		}}}},
+	}, bard.RenderOptions{}))
+	for _, want := range []string{`<p style="text-align:center">`, `<td colspan="2">`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
+	}
+	if strings.Contains(out, "onclick") || strings.Contains(out, "rowspan") {
+		t.Errorf("unexpected attributes in %s", out)
+	}
+}
+
+func TestAssetFocusCSS(t *testing.T) {
+	for focus, want := range map[string]string{"25-30-1": "25% 30%", "": "50% 50%", "x-y": "50% 50%", "200-10": "100% 10%"} {
+		asset := models.AssetMeta{Data: db.NewJSON(map[string]any{"focus": focus})}
+		if got := asset.FocusCSS(); got != want {
+			t.Errorf("focus %q: got %q, want %q", focus, got, want)
+		}
+	}
+}
+
+func TestEmptyAssetFieldAllowsSeveralFiles(t *testing.T) {
+	client := newTestApp(t, nil)
+	admin, _ := seedAdminAndToken(t, client)
+	ctx := client.Context()
+	if err := commands.SeedDemoData(ctx, "default", "public"); err != nil {
+		t.Fatal(err)
+	}
+	bp := models.Blueprint{Namespace: "collections.blog", Handle: "gallery", Data: db.NewJSON(map[string]any{
+		"fields": []any{map[string]any{"handle": "photos", "field": map[string]any{"type": "assets"}}},
+	})}
+	if err := model.Create(ctx, &bp); err != nil {
+		t.Fatal(err)
+	}
+	for id, value := range map[string]any{"empty": "", "single": "assets::a.jpg"} {
+		entry := models.Entry{ID: id, Site: "default", Collection: "blog", Slug: id, Blueprint: "gallery",
+			Data: db.NewJSON(map[string]any{"title": id, "photos": value})}
+		if err := model.Create(ctx, &entry); err != nil {
+			t.Fatal(err)
+		}
+		want := `data-multiple="` + map[string]string{"empty": "true", "single": "false"}[id] + `"`
+		client.ActingAs(&admin).Get("/cp/collections/blog/entries/" + id).AssertOK().AssertSee(want)
+	}
 }

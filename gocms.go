@@ -26,6 +26,7 @@ import (
 	"github.com/ekrist1/gocms/middleware"
 	"github.com/ekrist1/gocms/migrations"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/panel"
 )
 
 //go:embed views
@@ -106,12 +107,25 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
+	cpPanel := panel.For(app)
+	cpPanel.Configure(panel.Settings{
+		SiteName:       cfg.SiteName,
+		DefaultSite:    cfg.DefaultSite,
+		CPPrefix:       cfg.CPPrefix,
+		APIPrefix:      cfg.APIPrefix,
+		UISDK:          cfg.UISDK,
+		UISDKScriptURL: cfg.UISDKScriptURL,
+		UISDKStyleURL:  cfg.UISDKStyleURL,
+	})
+	cp.RegisterNav(cpPanel)
 	cpCtrl := &cp.Controller{
+		Panel:          cpPanel,
 		RenderEntry:    frontCtrl.RenderEntry,
 		CPPrefix:       cfg.CPPrefix,
 		APIPrefix:      cfg.APIPrefix,
 		DefaultSite:    cfg.DefaultSite,
 		DefaultDisk:    cfg.AssetDisk,
+		MaxUpload:      cfg.MaxUploadSize,
 		SiteName:       cfg.SiteName,
 		UISDK:          cfg.UISDK,
 		UISDKScriptURL: cfg.UISDKScriptURL,
@@ -151,6 +165,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 				DefaultSite: cfg.DefaultSite,
 				DefaultDisk: cfg.AssetDisk,
 				PublicRead:  cfg.APIPublicRead,
+				MaxUpload:   cfg.MaxUploadSize,
 			})
 		})
 	}

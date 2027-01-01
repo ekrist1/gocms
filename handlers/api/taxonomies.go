@@ -200,6 +200,8 @@ func (c *TaxonomiesController) UpdateTerm(r *web.Request) *web.Response {
 			maps.Copy(merged, in.Data)
 		}
 	}
+	// Update writes what differs from the model it gets, so keep the stored term.
+	stored := term
 	if in.Slug != "" {
 		term.Slug = strings.TrimSpace(in.Slug)
 	}
@@ -209,10 +211,10 @@ func (c *TaxonomiesController) UpdateTerm(r *web.Request) *web.Response {
 	} else {
 		term.URI = term.ComputeURI(&tax)
 	}
-	if err := model.Update(r, &term, db.Values{"slug": term.Slug, "uri": term.URI, "data": term.Data}); err != nil {
+	if err := model.Update(r, &stored, db.Values{"slug": term.Slug, "uri": term.URI, "data": term.Data}); err != nil {
 		return web.Fail(err)
 	}
-	return Envelope(term)
+	return Envelope(stored)
 }
 
 func (c *TaxonomiesController) DestroyTerm(r *web.Request) *web.Response {

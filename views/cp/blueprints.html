@@ -1,6 +1,6 @@
 {{template "cms::cp.layout" .}}
 {{define "content"}}
-<div x-data="builder" data-kind="{{if eq .ActiveNav "fieldsets"}}Fieldset{{else}}Blueprint{{end}}" data-catalog="{{.Catalog}}" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" x-cloak>
+<div x-data="builder" data-kind="{{.Kind}}" data-catalog="{{.Catalog}}" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" x-cloak>
   <div x-show="!item">
     <div class="page-heading">
       <h1><cms-icon :name="kind==='Blueprint'?'Columns3':'ListTree'"></cms-icon>{{.Title}}</h1>
@@ -130,6 +130,8 @@
                   <label>Width (%)<input class="control" type="number" min="1" max="100" placeholder="100" x-model.number="selected.field.width"></label>
                   <label class="full">Instructions<textarea class="control" x-model="selected.field.instructions"></textarea></label>
                   <label class="full" x-show="['checkboxes','select','radio','button_group'].includes(selected.field.type)">Options, one key=label per line<textarea class="control" :value="options(selected.field)" @change="setOptions(selected.field,$el.value)"></textarea></label>
+                  <template x-if="selected.field.type==='assets'"><label>Maximum files<input class="control" type="number" min="1" placeholder="No limit" :value="selected.field.max_items" @change="$el.value ? selected.field.max_items=Number($el.value) : delete selected.field.max_items"></label></template>
+                  <template x-if="['assets','bard'].includes(selected.field.type)"><label><span x-text="selected.field.type==='bard'?'Image container':'Container'"></span><select class="control" @change="$el.value ? selected.field.container=$el.value : delete selected.field.container"><option value="">Any container</option>{{range .Containers}}<option value="{{.Handle}}" :selected="selected.field.container==='{{.Handle}}'">{{.Title}}</option>{{end}}</select></label></template>
                   <label>Placeholder<input class="control" x-model="selected.field.placeholder"></label>
                   <label>Validation rules<input class="control" :value="rules(selected.field)" @change="selected.field.validate=$el.value.split('|').filter(Boolean)" placeholder="required|max:120"></label>
                   <label class="toggle-label"><input type="checkbox" class="switch" role="switch" :checked="rules(selected.field).split('|').includes('required')" @change="required(selected.field,$el.checked)">Required</label>

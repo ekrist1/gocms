@@ -5,29 +5,29 @@
     <a href="{{.CPPrefix}}/collections" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Collections</div>
         <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Collections}}</div>
-        <div class="mt-1 text-xs text-slate-500">{{.Counts.Entries}} entries</div>
+        <div class="mt-1 text-xs text-slate-500">{{.Counts.Entries}} {{if eq .Counts.Entries 1}}entry{{else}}entries{{end}}</div>
     </a>
     <a href="{{.CPPrefix}}/taxonomies" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Taxonomies</div>
         <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Taxonomies}}</div>
-        <div class="mt-1 text-xs text-slate-500">{{.Counts.Terms}} terms</div>
+        <div class="mt-1 text-xs text-slate-500">{{.Counts.Terms}} {{if eq .Counts.Terms 1}}term{{else}}terms{{end}}</div>
     </a>
     <a href="{{.CPPrefix}}/assets" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Assets</div>
         <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Assets}}</div>
-        <div class="mt-1 text-xs text-slate-500">S3 / Object Storage</div>
+        <div class="mt-1 text-xs text-slate-500">Images, documents and media</div>
     </a>
     <a href="{{.CPPrefix}}/redirects" class="bg-white rounded-xl border border-slate-200 p-5 hover:border-indigo-300 transition">
         <div class="text-xs font-medium uppercase tracking-wider text-slate-500">Redirects &amp; Users</div>
         <div class="mt-2 text-3xl font-bold text-slate-900">{{.Counts.Redirects}}</div>
-        <div class="mt-1 text-xs text-slate-500">{{.Counts.Users}} users · {{.Counts.Blueprints}} blueprints</div>
+        <div class="mt-1 text-xs text-slate-500">{{.Counts.Users}} {{if eq .Counts.Users 1}}user{{else}}users{{end}} · {{.Counts.Blueprints}} {{if eq .Counts.Blueprints 1}}blueprint{{else}}blueprints{{end}}</div>
     </a>
 </div>
 
 <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
     <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h2 class="font-semibold text-slate-900">Recently Updated Entries</h2>
-        <a href="{{.CPPrefix}}/collections" class="text-sm text-indigo-600 hover:underline">Manage Collections →</a>
+        <h2 class="font-semibold text-slate-900">Recently updated</h2>
+        <a href="{{.CPPrefix}}/collections" class="text-sm text-indigo-600 hover:underline">All collections</a>
     </div>
     <div class="divide-y divide-slate-100">
         {{range .RecentEntries}}

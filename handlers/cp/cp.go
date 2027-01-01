@@ -15,19 +15,21 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/panel"
 )
 
 // Controller handles all Control Panel (CP) pages rendered with Go html/template,
 // Tailwind CSS, Alpine.js, and optional UI-SDK web components.
 type Controller struct {
+	Panel          *panel.Panel
 	RenderEntry    func(*web.Request, models.Entry, models.Collection) *web.Response
 	CPPrefix       string
 	APIPrefix      string
 	DefaultSite    string
 	DefaultDisk    string
+	MaxUpload      int64
 	SiteName       string
 	UISDK          bool
 	UISDKScriptURL string
@@ -35,79 +37,28 @@ type Controller struct {
 }
 
 // LayoutData is shared by every Control Panel view.
-type LayoutData struct {
-	DefaultSite    string
-	Title          string
-	ActiveNav      string
-	SiteName       string
-	CPPrefix       string
-	APIPrefix      string
-	UISDK          bool
-	UISDKScriptURL string
-	UISDKStyleURL  string
-	User           *models.User
-	permissions    map[string]bool
-	Collections    []models.Collection
-	Taxonomies     []models.Taxonomy
-	Globals        []models.GlobalSet
-	Flash          string
-	ErrorMsg       string
-}
+type LayoutData = panel.Page
 
-// Can controls which actions appear in the control panel. Routes enforce access separately.
-func (l LayoutData) Can(permission string) bool {
-	return l.User != nil && (l.User.Super || l.permissions["*"] || l.permissions["super"] || l.permissions[permission])
-}
-
-func (c *Controller) layout(r *web.Request, title, activeNav string) LayoutData {
-	cols, _ := model.Query[models.Collection]().OrderBy("title").Get(r)
-	taxs, _ := model.Query[models.Taxonomy]().OrderBy("title").Get(r)
-	globs, _ := model.Query[models.GlobalSet]().OrderBy("title").Get(r)
-
-	var user *models.User
-	if auth.Check(r) {
-		user = auth.User[models.User](r)
-	}
-	permissions := map[string]bool{}
-	if user != nil && !user.Super {
-		if handles, err := user.EffectiveRoles(r); err == nil && len(handles) > 0 {
-			roles, _ := model.Query[models.Role]().WhereIn("handle", handles).Get(r)
-			for _, role := range roles {
-				for _, p := range role.Permissions.V {
-					permissions[p] = true
-				}
-			}
-		}
-	}
-	flash, _ := r.Session().Value[string]("cms_flash")
-	errMsg, _ := r.Session().Value[string]("cms_error")
-
-	return LayoutData{
-		DefaultSite:    c.DefaultSite,
-		Title:          title,
-		ActiveNav:      activeNav,
-		SiteName:       c.SiteName,
-		CPPrefix:       c.CPPrefix,
-		APIPrefix:      c.APIPrefix,
-		UISDK:          c.UISDK,
-		UISDKScriptURL: c.UISDKScriptURL,
-		UISDKStyleURL:  c.UISDKStyleURL,
-		User:           user,
-		permissions:    permissions,
-		Collections:    cols,
-		Taxonomies:     taxs,
-		Globals:        globs,
-		Flash:          flash,
-		ErrorMsg:       errMsg,
-	}
+func (c *Controller) layout(r *web.Request, title string) LayoutData {
+	return panel.NewPage(r, title)
 }
 
 func (c *Controller) flash(r *web.Request, msg string) {
-	r.Session().Flash("cms_flash", msg)
+	panel.Flash(r, msg)
 }
 
 func (c *Controller) flashError(r *web.Request, msg string) {
-	r.Session().Flash("cms_error", msg)
+	panel.FlashError(r, msg)
+}
+
+// saveFailed returns to a form page. Duplicate handles are the user's to fix, so
+// they get a message. Anything else is reported as an error.
+func (c *Controller) saveFailed(r *web.Request, err error, path, duplicate string) *web.Response {
+	if !db.IsUniqueViolation(err) {
+		return web.Fail(err)
+	}
+	c.flashError(r, duplicate)
+	return web.Redirect(c.CPPrefix + path)
 }
 
 // --- Auth ---
@@ -172,7 +123,7 @@ type DashboardPage struct {
 }
 
 func (c *Controller) Dashboard(r *web.Request) *web.Response {
-	page := DashboardPage{LayoutData: c.layout(r, "Dashboard", "dashboard")}
+	page := DashboardPage{LayoutData: c.layout(r, "Dashboard")}
 	page.Counts.Collections, _ = model.Query[models.Collection]().Count(r)
 	page.Counts.Entries, _ = model.Query[models.Entry]().Count(r)
 	page.Counts.Taxonomies, _ = model.Query[models.Taxonomy]().Count(r)
@@ -190,12 +141,18 @@ func (c *Controller) Dashboard(r *web.Request) *web.Response {
 
 type CollectionsPage struct {
 	LayoutData
+	Collections []models.Collection
 	EntryCounts map[string]int
 }
 
 func (c *Controller) CollectionsIndex(r *web.Request) *web.Response {
+	collections, err := model.Query[models.Collection]().OrderBy("title").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	page := CollectionsPage{
-		LayoutData:  c.layout(r, "Collections", "collections"),
+		LayoutData:  c.layout(r, "Collections"),
+		Collections: collections,
 		EntryCounts: map[string]int{},
 	}
 	for _, col := range page.Collections {
@@ -248,8 +205,7 @@ func (c *Controller) CollectionStore(r *web.Request) *web.Response {
 		}),
 	}
 	if err := model.Create(r, &col); err != nil {
-		c.flashError(r, "Could not create collection: "+err.Error())
-		return web.Redirect(c.CPPrefix + "/collections")
+		return c.saveFailed(r, err, "/collections", "A collection with the handle “"+handle+"” already exists.")
 	}
 
 	// Create a default Statamic blueprint with Title + Bard Content + SEO fields
@@ -342,7 +298,7 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 	page := EntriesPage{
 		Configure:  r.URL.Query().Get("settings") == "1",
 		Blueprints: bps,
-		LayoutData: c.layout(r, col.Title, "collection:"+handle),
+		LayoutData: c.layout(r, col.Title),
 		Collection: col,
 		Entries:    entries,
 	}
@@ -359,6 +315,8 @@ type EntryFormField struct {
 	Required  bool
 	Choices   string
 	Multiple  bool
+	Container string
+	MaxItems  int
 }
 
 type revisionSummary struct {
@@ -375,7 +333,7 @@ type EntryFormPage struct {
 	Collection models.Collection
 	Entry      models.Entry
 	IsNew      bool
-	Images     string
+	Library    string
 	Fields     map[string]EntryFormField
 	Tabs       []blueprint.ResolvedTab
 	Active     int
@@ -454,31 +412,6 @@ func entrySchema(r *web.Request, col models.Collection, handle string) (*bluepri
 	return blueprint.Resolve(r, &bps[0])
 }
 
-func recentImages(r *web.Request) (string, error) {
-	containers, err := model.Query[models.AssetContainer]().Get(r)
-	if err != nil {
-		return "", err
-	}
-	rows, err := model.Query[models.AssetMeta]().OrderByDesc("updated_at").Limit(100).Get(r)
-	if err != nil {
-		return "", err
-	}
-	images := map[string]map[string]string{}
-	for _, m := range rows {
-		if !m.IsImage() {
-			continue
-		}
-		for i := range containers {
-			if containers[i].Handle == m.Container {
-				images[m.Container+"::"+m.Path] = map[string]string{"url": assets.URLFor(r, &containers[i], m.Path), "alt": m.Alt()}
-				break
-			}
-		}
-	}
-	b, err := json.Marshal(images)
-	return string(b), err
-}
-
 func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entry models.Entry, isNew bool, errs blueprint.ValidationErrors) *web.Response {
 	schema, err := entrySchema(r, col, entry.Blueprint)
 	if err != nil {
@@ -488,7 +421,10 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 		entry.Blueprint = schema.Handle
 	}
 	formFields := map[string]EntryFormField{}
-	images := ""
+	library, err := assetLibrary(r, entry.Data.V)
+	if err != nil {
+		return web.Fail(err)
+	}
 	active := 0
 tabs:
 	for i, t := range schema.Tabs {
@@ -524,12 +460,6 @@ tabs:
 				ff.TextValue = string(b)
 			}
 		}
-		if f.Type == "bard" && images == "" {
-			images, err = recentImages(r)
-			if err != nil {
-				return web.Fail(err)
-			}
-		}
 		if f.Type == "bard" && ff.JSONValue == "" {
 			if s, ok := val.(string); ok && strings.TrimSpace(s) != "" {
 				if strings.HasPrefix(strings.TrimSpace(s), "[") {
@@ -553,7 +483,7 @@ tabs:
 			ff.JSONValue = string(b)
 		}
 		switch f.Type {
-		case "select", "radio", "button_group", "checkboxes", "entries", "terms", "assets":
+		case "select", "radio", "button_group", "checkboxes", "entries", "terms":
 			choices := map[string]any{}
 			maps.Copy(choices, f.Options)
 			if options, ok := f.Raw["options"].([]any); ok {
@@ -572,28 +502,13 @@ tabs:
 			}
 			ff.Multiple = f.Type == "checkboxes" || f.Raw["multiple"] == true
 			switch f.Type {
-			case "assets", "terms", "entries":
+			case "terms", "entries":
 				ff.Multiple = f.Raw["max_items"] != float64(1)
-				if _, ok := val.(string); ok && f.Raw["max_items"] == nil {
+				if single, _ := val.(string); single != "" && f.Raw["max_items"] == nil {
 					ff.Multiple = false
 				}
 			}
 			switch f.Type {
-			case "assets":
-				rows, err := model.Query[models.AssetMeta]().OrderBy("path").Get(r)
-				if err != nil {
-					return web.Fail(err)
-				}
-				for _, row := range rows {
-					key := row.Container + "::" + row.Path
-					if container, _ := f.Raw["container"].(string); container != "" {
-						if row.Container != container {
-							continue
-						}
-						key = row.Path
-					}
-					choices[key] = row.Path
-				}
 			case "entries":
 				rows, err := model.Query[models.Entry]().WhereEq("site", entry.Site).Get(r)
 				if err != nil {
@@ -617,6 +532,15 @@ tabs:
 			}
 			b, _ := json.Marshal(choices)
 			ff.Choices = string(b)
+		case "assets":
+			ff.Multiple = f.Raw["max_items"] != float64(1)
+			if single, _ := val.(string); single != "" && f.Raw["max_items"] == nil {
+				ff.Multiple = false
+			}
+			ff.Container, _ = f.Raw["container"].(string)
+			if n, ok := f.Raw["max_items"].(float64); ok {
+				ff.MaxItems = int(n)
+			}
 		case "list":
 			if values, ok := val.([]any); ok {
 				var parts []string
@@ -655,13 +579,13 @@ tabs:
 	response := web.View("cms::cp.entry_form", EntryFormPage{
 		Revisions:  revisions,
 		RevisionID: r.URL.Query().Get("revision"),
-		LayoutData: c.layout(r, title, "collection:"+col.Handle),
+		LayoutData: c.layout(r, title),
 		Collection: col,
 		Entry:      entry,
 		IsNew:      isNew,
 		Fields:     formFields,
 		DateString: dateStr,
-		Images:     images,
+		Library:    library,
 		Tabs:       schema.Tabs,
 		Active:     active,
 		Errors:     errs,
@@ -902,6 +826,10 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		return web.Abort(422)
 	}
 	rev, err := models.SaveEntry(r, &col, &entry, !isUpdate, working, auth.User[models.User](r).Name)
+	if rejected, ok := errors.AsType[models.Rejection](err); ok {
+		entry.Slug = form.Slug
+		return c.renderEntryForm(r, col, entry, !isUpdate, blueprint.ValidationErrors(rejected))
+	}
 	if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
 		errs["slug"] = []string{err.Error()}
 		return c.renderEntryForm(r, col, entry, !isUpdate, errs)

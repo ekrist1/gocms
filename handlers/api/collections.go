@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"errors"
 	"maps"
 	"net/http"
@@ -102,19 +101,7 @@ func (c *CollectionsController) DestroyCollection(r *web.Request) *web.Response 
 	if err != nil {
 		return web.Fail(err)
 	}
-	err = db.Transaction(r, func(tx context.Context) error {
-		if _, err := model.Query[models.EntryRevision]().WhereEq("collection", handle).Delete(tx); err != nil {
-			return err
-		}
-		if _, err := model.Query[models.Entry]().WhereEq("collection", handle).Delete(tx); err != nil {
-			return err
-		}
-		if _, err := model.Query[models.Tree]().WhereEq("handle", handle).WhereEq("type", "collection").Delete(tx); err != nil {
-			return err
-		}
-		return model.Delete(tx, &col)
-	})
-	if err != nil {
+	if err := models.DeleteCollection(r, &col); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()
@@ -274,6 +261,9 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 	}
 
 	if _, err := models.SaveEntry(r, &col, &entry, true, false, revisionAuthor(r)); err != nil {
+		if rejected, ok := errors.AsType[models.Rejection](err); ok {
+			return ErrorJSON(http.StatusUnprocessableEntity, "The entry was not accepted.", rejected)
+		}
 		if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
 			return ErrorJSON(422, err.Error())
 		}
@@ -346,6 +336,9 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 	}
 
 	_, err = models.SaveEntry(r, &col, &entry, false, false, revisionAuthor(r))
+	if rejected, ok := errors.AsType[models.Rejection](err); ok {
+		return ErrorJSON(http.StatusUnprocessableEntity, "The entry was not accepted.", rejected)
+	}
 	if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
 		return ErrorJSON(422, err.Error())
 	}

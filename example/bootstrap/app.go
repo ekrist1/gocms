@@ -7,6 +7,8 @@ import (
 	"go.laravel.com/db/sqlite"
 
 	"github.com/ekrist1/gocms"
+
+	"example/forms"
 )
 
 func Options() laravel.Options {
@@ -20,6 +22,8 @@ func Options() laravel.Options {
 			gocms.New(func(cfg *gocms.Config) {
 				cfg.SiteName = "GoCMS Demo"
 			}),
+			// An example of an extension. See docs/extending.md.
+			forms.New(),
 		},
 		Routes: laravel.Routes{
 			Health: "/up",

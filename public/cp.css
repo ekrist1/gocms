@@ -30,6 +30,12 @@
 .cms-prose pre { background: #0f172a; color: #f8fafc; padding: 1rem; border-radius: 0.75rem; overflow-x: auto; margin: 1.25rem 0; }
 .cms-prose code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875em; }
 .cms-prose a { color: #4f46e5; text-decoration: underline; }
+.cms-prose h4 { font-size: 1.1rem; font-weight: 600; margin: 1.1rem 0 0.4rem; }
+.cms-prose img { max-width: 100%; height: auto; border-radius: 0.6rem; }
+.cms-prose table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.95em; }
+.cms-prose :is(th, td) { border: 1px solid #d5deea; border-color: var(--line, #d5deea); padding: 0.5rem 0.7rem; text-align: left; vertical-align: top; }
+.cms-prose th { font-weight: 600; background: var(--inset, #f1f5f9); }
+.cms-prose :is(th, td) p { margin: 0; }
 .cms-prose hr { border-color: #e5e7eb; margin: 2rem 0; }
 
 /* Control panel */
@@ -80,13 +86,6 @@ label .control { margin-top:.35rem; }
  .preview-pane { position:static; }
  .preview-pane iframe { height:50vh; }
 }
-.image-picker { margin:auto; width:min(36rem,95vw); border-radius:14px; }
-.image-picker::backdrop { background:#0f172a66; }
-.image-picker label,.image-picker strong,.image-list { display:block; margin-bottom:1rem; }
-.image-list:not([hidden]) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); max-height:32vh; overflow:auto; gap:.5rem; margin-top:.5rem; }
-.image-list button { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.75rem; }
-.image-list img { height:6rem; width:100%; object-fit:cover; border-radius:8px; }
-
 /* Shared color tokens for the panel, login, editor and public templates. */
 :root { color-scheme: light dark; }
 :root[data-theme="light"] { color-scheme: light; }

@@ -3,18 +3,18 @@
 {{define "content"}}
 <div x-data="{editing:null}" class="grid md:grid-cols-3 gap-6">
     <div class="md:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">{{.Taxonomy.Title}} Terms</div>
+        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Terms</div>
         <div class="divide-y divide-slate-100">
             {{range .Terms}}
-            <div class="px-6 py-3.5 flex items-center justify-between">
+            <div class="row-item">
                 <div>
                     <div class="font-medium text-slate-900">{{.Title}}</div>
                     <div class="text-xs text-slate-500 font-mono">{{with .URI}}{{.}}{{else}}/{{.Taxonomy}}/{{.Slug}}{{end}}</div>
                 </div>
-                <button type="button" class="text-xs text-indigo-600 mr-2" data-id="{{.ID}}" data-title="{{.Title}}" data-slug="{{.Slug}}" data-description="{{with index .Data.V "description"}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))">Edit</button>
+                <button type="button" class="icon-action" title="Edit term" aria-label="Edit {{.Title}}" data-id="{{.ID}}" data-title="{{.Title}}" data-slug="{{.Slug}}" data-description="{{with index .Data.V "description"}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))"><cms-icon name="Pencil"></cms-icon></button>
                 {{if $.Can "delete terms"}}<form method="POST" action="{{$.CPPrefix}}/taxonomies/{{$.Taxonomy.Handle}}/terms/{{.ID}}/delete" data-confirm="Delete term?">
                     {{csrfField}}
-                    <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
+                    <button type="submit" class="icon-action destructive" title="Delete term" aria-label="Delete {{.Title}}"><cms-icon name="Trash2"></cms-icon></button>
                 </form>{{end}}
             </div>
             {{else}}
@@ -24,7 +24,7 @@
     </div>
 
     <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
-        <h2 class="font-semibold text-slate-900 mb-4" x-text="editing?'Edit Term':'Add Term '"></h2>
+        <h2 class="font-semibold text-slate-900 mb-4" x-text="editing?'Edit term':'Add term'"></h2>
         <form method="POST" x-ref="edit" data-base="{{.CPPrefix}}/taxonomies/{{.Taxonomy.Handle}}/terms" :action="$el.dataset.base+(editing?'/'+editing.id:'')" class="space-y-4">
             {{csrfField}}
             <div>

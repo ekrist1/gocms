@@ -1,9 +1,12 @@
 package cp
 
 import (
+	"time"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/head"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/middleware"
 )
@@ -19,7 +22,7 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 	cpRouter.Post("/login", c.Login).Name("login.store")
 
 	// Authenticated Control Panel routes
-	cpRouter.Middleware(auth.Authenticate{}, middleware.RequirePermission{Permission: "access cp"}).Group(func(r *routing.Router) {
+	cpRouter.Middleware(auth.Authenticate{}, middleware.RequirePermission{Permission: "access cp"}, c.Panel.Guard()).Group(func(r *routing.Router) {
 		r.Get("/", c.Dashboard).Name("dashboard")
 		r.Post("/logout", c.Logout).Name("logout")
 
@@ -55,14 +58,31 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/blueprints", c.BlueprintSave).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.save")
 
 		// Assets
+		// Storage work on many or large files can take longer than an ordinary page.
+		slow := r.Timeout(5 * time.Minute)
 		r.Get("/assets", c.AssetsIndex).Name("assets.index")
-		r.Post("/assets/upload", c.AssetUpload).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.upload")
-		r.Post("/assets/{asset}", c.AssetSave).Middleware(middleware.RequirePermission{Permission: "edit assets"}).Name("assets.save")
-		r.Post("/assets/{asset}/delete", c.AssetDelete).Middleware(middleware.RequirePermission{Permission: "delete assets"}).Name("assets.delete")
+		r.Get("/assets/browse", c.AssetsBrowse).Name("assets.browse")
+		r.Get("/assets/{asset}/usage", c.AssetUsage).Name("assets.usage")
+		slow.Limits(web.Limits{Uploads: c.MaxUpload}).Post("/assets/upload", c.AssetUpload).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.upload")
+		slow.Post("/assets/move", c.AssetsMove).Middleware(middleware.RequirePermission{Permission: "edit assets"}).Name("assets.move")
+		slow.Post("/assets/delete", c.AssetsDelete).Middleware(middleware.RequirePermission{Permission: "delete assets"}).Name("assets.delete")
+		slow.Post("/assets/{asset}", c.AssetSave).Middleware(middleware.RequirePermission{Permission: "edit assets"}).Name("assets.save")
+		r.Post("/asset-folders", c.AssetFolderStore).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.folders.store")
+		slow.Post("/asset-folders/move", c.AssetFolderMove).Middleware(middleware.RequirePermission{Permission: "edit assets"}).Name("assets.folders.move")
+		slow.Post("/asset-folders/delete", c.AssetFolderDelete).Middleware(middleware.RequirePermission{Permission: "delete assets"}).Name("assets.folders.delete")
+		r.Post("/asset-containers", c.AssetContainerSave).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.store")
+		r.Post("/asset-containers/{container}", c.AssetContainerSave).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.update")
+		r.Post("/asset-containers/{container}/delete", c.AssetContainerDelete).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.delete")
+		slow.Post("/asset-containers/{container}/sync", c.AssetContainerSync).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.sync")
 
 		// Users & API Tokens
 		r.Get("/users", c.UsersIndex).Middleware(middleware.RequirePermission{Permission: "view users"}).Name("users.index")
 		r.Post("/users", c.UserStore).Middleware(middleware.RequirePermission{Permission: "create users"}).Name("users.store")
+		r.Post("/users/{user}", c.UserUpdate).Middleware(middleware.RequirePermission{Permission: "edit users"}).Name("users.update")
+		r.Get("/roles", c.RolesIndex).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.index")
+		r.Post("/roles", c.RoleSave).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.store")
+		r.Post("/roles/{role}", c.RoleSave).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.update")
+		r.Post("/roles/{role}/delete", c.RoleDelete).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.delete")
 		r.Post("/tokens", c.TokenStore).Name("tokens.store")
 
 		// SEO & Redirects
@@ -72,5 +92,8 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/redirects", c.RedirectStore).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.store")
 		r.Post("/redirects/{redirect}", c.RedirectStore).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.update")
 		r.Post("/redirects/{redirect}/delete", c.RedirectDelete).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.delete")
+
+		// Pages from other packages
+		c.Panel.Mount(r)
 	})
 }

@@ -283,6 +283,21 @@ func (f ResolvedField) SetsJSON() string {
 	return string(b)
 }
 
+// EditorJSON returns the settings that the rich text editor reads from a Bard field.
+func (f ResolvedField) EditorJSON() string {
+	settings := map[string]any{}
+	for _, key := range []string{"buttons", "container", "placeholder"} {
+		if v, ok := f.Raw[key]; ok && v != nil {
+			settings[key] = v
+		}
+	}
+	b, err := json.Marshal(settings)
+	if err != nil {
+		return "{}"
+	}
+	return string(b)
+}
+
 func parseValidate(v any) []string {
 	switch val := v.(type) {
 	case string:

@@ -1,82 +1,45 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-    <div class="flex items-center gap-2">
-        {{range .Containers}}
-        <a href="{{$.CPPrefix}}/assets?container={{.Handle}}" class="px-3.5 py-1.5 rounded-lg text-sm font-medium {{if and $.ActiveContainer (eq $.ActiveContainer.Handle .Handle)}}bg-indigo-600 text-white{{else}}bg-white border border-slate-200 text-slate-700 hover:bg-slate-50{{end}}">
-            {{.Title}} <span class="text-xs opacity-75">({{.Disk}})</span>
-        </a>
-        {{end}}
-    </div>
-</div>
+<div x-data="assetManager" data-disks="{{.Disks}}" class="asset-page">
+  {{csrfField}}
+  <div class="page-heading">
+    <h1><cms-icon name="Images"></cms-icon>Assets</h1>
+    {{if .Can "configure asset containers"}}
+    <button type="button" class="secondary" @click="edit(current)" :disabled="!current"><cms-icon name="Settings"></cms-icon>Configure</button>
+    <button type="button" class="secondary" @click="edit(null)" :disabled="!current"><cms-icon name="Plus"></cms-icon>New container</button>
+    {{end}}
+  </div>
+  <p class="notice success" role="status" x-show="notice" x-cloak><cms-icon name="Check"></cms-icon><span x-text="notice"></span></p>
+  <div x-ref="browser"></div>
 
-<div x-data="{q:''}">
-<input class="control mb-4" type="search" x-model="q" placeholder="Search paths and alternative text…">
-<div class="grid lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 grid sm:grid-cols-2 md:grid-cols-3 gap-4 h-fit">
-        {{range .Assets}}
-        <div data-key="{{.Path}} {{.Alt}}" x-show="$el.dataset.key.toLowerCase().includes(q.toLowerCase())" class="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
-            <div class="h-36 bg-slate-100 flex items-center justify-center overflow-hidden">
-                {{if and .IsImage .URL}}
-                <img src="{{.URL}}" alt="{{.Alt}}" class="w-full h-full object-cover">
-                {{else}}
-                <span class="text-xs font-mono uppercase text-slate-400 px-3 py-1 rounded bg-slate-200">{{.Extension | default "FILE"}}</span>
-                {{end}}
-            </div>
-            <div class="p-3 text-xs space-y-1 flex-1 flex flex-col justify-between">
-                <div>
-                    <div class="font-medium text-slate-900 truncate" title="{{.Path}}">{{.Basename}}</div>
-                    <div class="text-slate-500">{{.MimeType}} · {{.Size}} B</div>
-                </div>
-                <details class="py-2">
-                  <summary class="cursor-pointer text-indigo-600">Edit details</summary>
-                  <form class="space-y-2 mt-2" method="post" action="{{$.CPPrefix}}/assets/{{.ID}}">
-                    {{csrfField}}
-                    <label>Alternative text<textarea class="control" name="alt">{{.Alt}}</textarea></label>
-                    <label>Focal point<input class="control" name="focus" value="{{.Focus}}" placeholder="50-50-1"></label>
-                    <button class="secondary">Save details</button>
-                  </form>
-                </details>
-                <div class="pt-2 flex items-center justify-between border-t border-slate-100">
-                    <span class="font-mono text-[10px] text-slate-400 truncate">{{.Container}}::{{.Path}}</span>
-                    {{if $.Can "delete assets"}}<form method="POST" action="{{$.CPPrefix}}/assets/{{.ID}}/delete" data-confirm="Delete asset from storage?">
-                        {{csrfField}}
-                        <button type="submit" class="text-rose-600 hover:underline">Delete</button>
-                    </form>{{end}}
-                </div>
-            </div>
+  {{if .Can "configure asset containers"}}
+  <dialog x-ref="settings" class="cp-modal field-modal" aria-label="Container settings" @close="draft=null">
+    <template x-if="draft">
+      <form @submit.prevent="save()">
+        <header><cms-icon name="HardDrive"></cms-icon><h2 x-text="draft.handle?'Configure container':'New container'"></h2>
+          <button type="button" class="icon-action" aria-label="Close" @click="$refs.settings.close()"><cms-icon name="X"></cms-icon></button></header>
+        <div class="modal-body">
+          <div class="form-grid">
+            <label>Title<input autofocus required class="control" x-model="draft.title" placeholder="Documents" @input="if(!draft.handle && !draft.touched) draft.settings.root=draft.title.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')"></label>
+            <label>Disk<select class="control" x-model="draft.disk" :disabled="draft.count>0"><template x-for="disk in disks" :key="disk"><option :value="disk" x-text="disk" :selected="disk===draft.disk"></option></template></select></label>
+            <label class="full">Folder on the disk<input class="control font-mono" x-model="draft.settings.root" @input="draft.touched=true" :readonly="draft.count>0" placeholder="Top level of the disk">
+              <small class="hint" x-text="draft.count>0?'The disk and folder can’t change while the container has assets.':'Containers that share a disk each need their own folder.'"></small></label>
+            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.allow_uploads">Allow uploads</label>
+            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.create_folders">Allow new folders</label>
+            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.allow_renaming">Allow renaming</label>
+            <label class="toggle-label"><input type="checkbox" class="switch" role="switch" x-model="draft.settings.allow_moving">Allow moving</label>
+          </div>
+          <p class="field-error" role="alert" x-text="error"></p>
         </div>
-        {{else}}
-        <div class="sm:col-span-2 md:col-span-3 bg-white rounded-xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-            No assets uploaded yet. Upload a file to this container.
-        </div>
-        {{end}}
-    </div>
-
-    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
-        <h2 class="font-semibold text-slate-900 mb-4">Upload Asset</h2>
-        <form method="POST" action="{{.CPPrefix}}/assets/upload" enctype="multipart/form-data" class="space-y-4">
-            {{csrfField}}
-            {{with .ActiveContainer}}
-            <input type="hidden" name="container" value="{{.Handle}}">
-            <p class="text-xs text-slate-500">Target disk: <code class="font-mono text-indigo-600">{{.Disk}}</code></p>
-            {{end}}
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">File</label>
-                <input type="file" name="file" required class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Folder (optional)</label>
-                <input name="folder" placeholder="images/blog" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Alt Text</label>
-                <input name="alt" placeholder="Descriptive alt text" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Upload to Storage</button>
-        </form>
-    </div>
-</div>
+        <footer>
+          <button type="button" class="secondary" x-show="draft.handle" :disabled="busy" @click="sync()" title="Add files that were put on the disk another way"><cms-icon name="RefreshCw"></cms-icon>Sync with disk</button>
+          <button type="button" class="secondary" x-show="draft.handle" :disabled="busy" @click="remove()"><cms-icon name="Trash2"></cms-icon>Remove</button>
+          <button type="submit" class="primary push" :disabled="busy">Save container</button>
+        </footer>
+      </form>
+    </template>
+  </dialog>
+  {{end}}
 </div>
 {{end}}

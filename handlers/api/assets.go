@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"maps"
 	"net/http"
 	"strings"
@@ -24,6 +25,14 @@ type containerPayload struct {
 	Title    string                        `json:"title"`
 	Disk     string                        `json:"disk"`
 	Settings models.AssetContainerSettings `json:"settings"`
+}
+
+// assetFailure reports problems the client can fix as 422 responses.
+func assetFailure(err error) *web.Response {
+	if problem, ok := errors.AsType[assets.Error](err); ok {
+		return ErrorJSON(http.StatusUnprocessableEntity, problem.Error())
+	}
+	return web.Fail(err)
 }
 
 func (c *AssetsController) IndexContainers(r *web.Request) *web.Response {
@@ -61,6 +70,9 @@ func (c *AssetsController) StoreContainer(r *web.Request) *web.Response {
 		Disk:     in.Disk,
 		Settings: db.NewJSON(in.Settings),
 	}
+	if err := assets.CheckContainer(r, &container); err != nil {
+		return assetFailure(err)
+	}
 	if err := model.Create(r, &container); err != nil {
 		return web.Fail(err)
 	}
@@ -75,6 +87,27 @@ func (c *AssetsController) UpdateContainer(r *web.Request) *web.Response {
 	in, err := r.Bind[containerPayload]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	// Changing where a container with assets keeps its files would orphan them.
+	if in.Settings.Root == "" {
+		in.Settings.Root = container.Settings.V.Root
+	}
+	next := container
+	next.Settings = db.NewJSON(in.Settings)
+	if disk := strings.TrimSpace(in.Disk); disk != "" {
+		next.Disk = disk
+	}
+	if next.Disk != container.Disk || next.Settings.V.Root != container.Settings.V.Root {
+		n, err := model.Query[models.AssetMeta]().WhereEq("container", container.Handle).Count(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if n > 0 {
+			return ErrorJSON(http.StatusUnprocessableEntity, "the disk and root of a container with assets can't change")
+		}
+		if err := assets.CheckContainer(r, &next); err != nil {
+			return assetFailure(err)
+		}
 	}
 	vals := db.Values{"settings": db.NewJSON(in.Settings)}
 	if strings.TrimSpace(in.Title) != "" {
@@ -95,8 +128,7 @@ func (c *AssetsController) DestroyContainer(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	_, _ = model.Query[models.AssetMeta]().WhereEq("container", handle).Delete(r)
-	if err := model.Delete(r, &container); err != nil {
+	if err := assets.DeleteContainer(r, &container); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()
@@ -183,7 +215,7 @@ func (c *AssetsController) UploadAsset(r *web.Request) *web.Response {
 
 	view, err := assets.Upload(r, &container, form.Folder, form.File.Name, f, form.File.ContentType(), meta)
 	if err != nil {
-		return web.Fail(err)
+		return assetFailure(err)
 	}
 	return CreatedEnvelope(view)
 }
@@ -205,7 +237,7 @@ func (c *AssetsController) PresignAsset(r *web.Request) *web.Response {
 	}
 	signed, err := assets.PresignUpload(r, &container, in.Path, in.ContentType, 15*time.Minute)
 	if err != nil {
-		return web.Fail(err)
+		return assetFailure(err)
 	}
 	return Envelope(map[string]any{
 		"url":     signed.URL,

@@ -1,0 +1,22 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+{{$canDelete := .Can "delete forms"}}
+<div class="list-shell">
+  <table class="entry-table">
+    <thead><tr><th>From</th><th>Message</th><th>Received</th><th aria-label="Actions"></th></tr></thead>
+    <tbody>
+    {{range .Submissions}}
+      <tr>
+        <td><strong>{{.Name}}</strong><br><a class="hint" href="mailto:{{.Email}}">{{.Email}}</a></td>
+        <td style="white-space:pre-line">{{.Message}}</td>
+        <td class="hint">{{.CreatedAt.Format "Jan 2, 2006 · 15:04"}}</td>
+        <td><div class="row-actions">{{if $canDelete}}
+          <form method="POST" action="{{$.Link (print "/forms/" .ID "/delete")}}" data-confirm="Delete this submission?">{{csrfField}}<button class="icon-action destructive" title="Delete submission" aria-label="Delete submission from {{.Name}}"><cms-icon name="Trash2"></cms-icon></button></form>
+        {{end}}</div></td>
+      </tr>
+    {{else}}<tr><td class="empty-list" colspan="4">Nobody has used the form yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

@@ -1,0 +1,75 @@
+# REST API
+
+The API is served below `/api/cms`. Single items are returned as `{"data": …}`, and lists are paginated.
+
+## Authentication
+
+Create a token under **Users & tokens**. It is shown once. Send it with each request:
+
+```shell
+curl -H "Authorization: Bearer $TOKEN" https://example.com/api/cms/me
+```
+
+A token has the permissions of its user. Use a separate user with a limited role for each integration.
+
+## What is public
+
+With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, published entries, taxonomies, terms, globals, blueprints, fieldsets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
+
+Set it to `false` to require a token for all of it. Anyone with a valid token can also read drafts.
+
+## Endpoints
+
+Paths are relative to `/api/cms`. Writes need a token and the permission listed in [Users and permissions](users-and-permissions.md#permissions).
+
+| Resource | Endpoints |
+| --- | --- |
+| Collections | `GET`, `POST /collections` · `GET`, `PUT`, `DELETE /collections/{collection}` · `GET`, `PUT /collections/{collection}/tree` |
+| Entries | `GET`, `POST /collections/{collection}/entries` · `GET`, `PUT`, `PATCH`, `DELETE /collections/{collection}/entries/{entry}` |
+| Taxonomies | `GET`, `POST /taxonomies` · `GET`, `PUT`, `DELETE /taxonomies/{taxonomy}` |
+| Terms | `GET`, `POST /taxonomies/{taxonomy}/terms` · `GET`, `PUT`, `PATCH`, `DELETE /taxonomies/{taxonomy}/terms/{term}` |
+| Globals | `GET`, `POST /globals` · `GET`, `PUT`, `PATCH`, `DELETE /globals/{global}` |
+| Blueprints | `GET`, `POST /blueprints` · `GET`, `PUT`, `DELETE /blueprints/{blueprint}` |
+| Fieldsets | `GET`, `POST /fieldsets` · `GET`, `PUT`, `DELETE /fieldsets/{fieldset}` |
+| Asset containers | `GET`, `POST /assets/containers` · `GET`, `PUT`, `DELETE /assets/containers/{container}` |
+| Assets | `GET`, `POST /assets/{container}` · `GET`, `PUT`, `DELETE /assets/{container}/{path...}` · `POST /assets/{container}/presign` · `POST /assets/{container}/sync` |
+| Users | `GET`, `POST /users` · `GET`, `PUT`, `PATCH`, `DELETE /users/{user}` |
+| Roles | `GET`, `POST /roles` · `PUT`, `DELETE /roles/{role}` |
+| Groups | `GET`, `POST /groups` · `PUT`, `DELETE /groups/{group}` |
+| SEO | `GET /seo` · `GET`, `PUT /seo/{handle}` |
+| Redirects | `GET`, `POST /redirects` · `GET`, `PUT`, `DELETE /redirects/{redirect}` |
+| Account | `GET /me` · `POST /tokens` |
+
+## Find entries
+
+```text
+GET /api/cms/collections/blog/entries?filter[title:contains]=Go&sort=-date&limit=10&fields=title,slug,uri
+```
+
+- **Filter** with `filter[field]=value` or `filter[field:operator]=value`. The operators are `is`, `not`, `contains`, `starts_with`, `ends_with`, `gt`, `gte`, `lt`, `lte` and `in`, which takes a comma-separated list.
+- **Sort** with `sort=title` or `sort=-date`. Separate several with commas.
+- **Page** with `limit`, from 1 to 200 (25 if left out), and `page`.
+
+## Create an entry
+
+```shell
+curl -X POST https://example.com/api/cms/collections/blog/entries \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"slug":"hello","published":true,"data":{"title":"Hello","excerpt":"A first post"}}'
+```
+
+Entries are checked against their blueprint and by any [extension that checks them](extending.md#check-or-change-an-entry-before-it-is-saved). Problems are returned with status 422.
+
+## Upload an asset
+
+```shell
+curl -X POST https://example.com/api/cms/assets/images \
+  -H "Authorization: Bearer $TOKEN" \
+  -F file=@anna.jpg -F folder=team -F alt="Anna at her desk"
+```
+
+> Unlike the control panel, an API upload **replaces** a file with the same name.
+
+For large files on S3, ask `/presign` for an address and upload straight to the bucket. Then call `/sync` so GoCMS finds the file.
+
+Creating folders, and moving or renaming files, is only possible in the control panel.

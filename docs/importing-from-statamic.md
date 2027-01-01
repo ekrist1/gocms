@@ -1,0 +1,21 @@
+# Importing from Statamic
+
+```shell
+go run . migrate
+go run . cms:import-statamic --path=/path/to/statamic-site
+```
+
+This reads collections, entries, trees, taxonomies, terms, globals, blueprints, fieldsets, asset containers, users, roles and groups from the project's `content`, `resources` and `users` folders. Try it on a copy of your database first.
+
+**Files are not copied.** Copy them to the container's disk, check its disk and folder under **Assets → Configure**, and then run `go run . cms:sync-assets`.
+
+Check these afterwards:
+
+- **Templates.** Antlers and Blade don't run here. Rewrite them as [Go templates](templates.md).
+- **Routes.** `{slug}` and `{{ slug }}` work. Other Antlers expressions don't.
+- **Custom field types** and custom sets need your own code.
+- **Nested fields**, such as Replicator and Grid, are kept but edited as JSON.
+- **Passwords are not imported.** Set a new one for each user with `PUT /api/cms/users/{user}`. Remove any plain-text `password` from the user files before you import, because it would be stored as it is.
+- **Addresses.** Compare the sitemap with the old one and add redirects for what changed.
+
+Conditional fields, a visual navigation tree and collaborative editing are not supported.

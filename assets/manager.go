@@ -13,11 +13,13 @@ import (
 	"mime"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/event"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
@@ -48,10 +50,11 @@ func DiskFor(ctx context.Context, container *models.AssetContainer) *storage.Dis
 // signed temporary URL for private S3 / Laravel Cloud Object Storage buckets.
 func URLFor(ctx context.Context, container *models.AssetContainer, assetPath string) string {
 	disk := DiskFor(ctx, container)
-	cleanPath := strings.TrimPrefix(path.Clean("/"+assetPath), "/")
+	cleanPath := sanitizePath(assetPath)
 	if cleanPath == "" {
 		return ""
 	}
+	cleanPath = objectKey(container, cleanPath)
 	if link, err := disk.URL(ctx, cleanPath); err == nil && link != "" {
 		return link
 	}
@@ -71,6 +74,13 @@ func PresignUpload(ctx context.Context, container *models.AssetContainer, assetP
 	if cleanPath == "" {
 		return storage.SignedRequest{}, errors.New("assets: path is required")
 	}
+	if err := checkFilename(cleanPath); err != nil {
+		return storage.SignedRequest{}, err
+	}
+	if err := checkReserved(ctx, container, cleanPath); err != nil {
+		return storage.SignedRequest{}, err
+	}
+	cleanPath = objectKey(container, cleanPath)
 	if contentType != "" {
 		return disk.TemporaryUploadURLWithType(ctx, cleanPath, lifetime, contentType)
 	}
@@ -93,13 +103,27 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 		assetPath = cleanFolder + "/" + safeName
 	}
 
+	if err := checkFilename(safeName); err != nil {
+		return nil, err
+	}
+	if err := checkReserved(ctx, container, assetPath); err != nil {
+		return nil, err
+	}
+
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		return nil, fmt.Errorf("assets: read upload: %w", err)
 	}
 
+	if strings.EqualFold(path.Ext(safeName), ".svg") {
+		if err := checkSVG(raw); err != nil {
+			return nil, err
+		}
+		contentType = "image/svg+xml"
+	}
+
 	disk := DiskFor(ctx, container)
-	if err := disk.Put(ctx, assetPath, raw); err != nil {
+	if err := disk.Put(ctx, objectKey(container, assetPath), raw); err != nil {
 		return nil, fmt.Errorf("assets: store on disk %q: %w", container.Disk, err)
 	}
 
@@ -126,54 +150,61 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 		meta = map[string]any{}
 	}
 
-	existing, err := model.Query[models.AssetMeta]().
-		WhereEq("container", container.Handle).
-		WhereEq("path", assetPath).
-		First(ctx)
-
 	var record models.AssetMeta
-	if err == nil {
-		if existing.Data.V != nil {
-			for k, v := range existing.Data.V {
-				if _, exists := meta[k]; !exists {
-					meta[k] = v
+	err = db.Transaction(ctx, func(tx context.Context) error {
+		existing, err := model.Query[models.AssetMeta]().
+			WhereEq("container", container.Handle).
+			WhereEq("path", assetPath).
+			First(tx)
+
+		replaced := err == nil
+		if replaced {
+			if existing.Data.V != nil {
+				for k, v := range existing.Data.V {
+					if _, exists := meta[k]; !exists {
+						meta[k] = v
+					}
 				}
 			}
+			err = model.Update(tx, &existing, db.Values{
+				"folder":        cleanFolder,
+				"basename":      base,
+				"filename":      stem,
+				"extension":     ext,
+				"mime_type":     contentType,
+				"size":          int64(len(raw)),
+				"width":         width,
+				"height":        height,
+				"last_modified": &now,
+				"data":          db.NewJSON(meta),
+			})
+			if err != nil {
+				return err
+			}
+			record = existing
+		} else {
+			record = models.AssetMeta{
+				Container:    container.Handle,
+				Folder:       cleanFolder,
+				Basename:     base,
+				Filename:     stem,
+				Extension:    ext,
+				Path:         assetPath,
+				MimeType:     contentType,
+				Size:         int64(len(raw)),
+				Width:        width,
+				Height:       height,
+				LastModified: &now,
+				Data:         db.NewJSON(meta),
+			}
+			if err := model.Create(tx, &record); err != nil {
+				return err
+			}
 		}
-		err = model.Update(ctx, &existing, db.Values{
-			"folder":        cleanFolder,
-			"basename":      base,
-			"filename":      stem,
-			"extension":     ext,
-			"mime_type":     contentType,
-			"size":          int64(len(raw)),
-			"width":         width,
-			"height":        height,
-			"last_modified": &now,
-			"data":          db.NewJSON(meta),
-		})
-		if err != nil {
-			return nil, err
-		}
-		record = existing
-	} else {
-		record = models.AssetMeta{
-			Container:    container.Handle,
-			Folder:       cleanFolder,
-			Basename:     base,
-			Filename:     stem,
-			Extension:    ext,
-			Path:         assetPath,
-			MimeType:     contentType,
-			Size:         int64(len(raw)),
-			Width:        width,
-			Height:       height,
-			LastModified: &now,
-			Data:         db.NewJSON(meta),
-		}
-		if err := model.Create(ctx, &record); err != nil {
-			return nil, err
-		}
+		return event.Dispatch(tx, models.AssetUploaded{Asset: record, Replaced: replaced})
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	return &AssetView{
@@ -186,14 +217,24 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 func Delete(ctx context.Context, container *models.AssetContainer, assetPath string) error {
 	cleanPath := sanitizePath(assetPath)
 	disk := DiskFor(ctx, container)
-	if err := disk.Delete(ctx, cleanPath); err != nil {
+	if err := disk.Delete(ctx, objectKey(container, cleanPath)); err != nil {
 		return err
 	}
-	_, err := model.Query[models.AssetMeta]().
-		WhereEq("container", container.Handle).
-		WhereEq("path", cleanPath).
-		Delete(ctx)
-	return err
+	return db.Transaction(ctx, func(tx context.Context) error {
+		items, err := model.Query[models.AssetMeta]().WhereEq("container", container.Handle).WhereEq("path", cleanPath).Get(tx)
+		if err != nil {
+			return err
+		}
+		for i := range items {
+			if err := model.Delete(tx, &items[i]); err != nil {
+				return err
+			}
+			if err := event.Dispatch(tx, models.AssetDeleted{Asset: items[i]}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // SyncContainer scans every file on the container's storage disk (S3 / Laravel Cloud / local)
@@ -201,15 +242,24 @@ func Delete(ctx context.Context, container *models.AssetContainer, assetPath str
 func SyncContainer(ctx context.Context, container *models.AssetContainer) (int, error) {
 	disk := DiskFor(ctx, container)
 	synced := 0
-	for filePath, err := range disk.AllFiles(ctx, "") {
+	root := containerRoot(container)
+	reserved, err := reservedRoots(ctx, container)
+	if err != nil {
+		return 0, err
+	}
+	for filePath, err := range disk.AllFiles(ctx, root) {
 		if err != nil {
 			return synced, err
+		}
+		// Containers can share a disk. Leave files that belong to a nested container alone.
+		if slices.ContainsFunc(reserved, func(r string) bool { return within(filePath, r) }) {
+			continue
 		}
 		stat, err := disk.Stat(ctx, filePath)
 		if err != nil {
 			continue
 		}
-		cleanPath := sanitizePath(filePath)
+		cleanPath := sanitizePath(strings.TrimPrefix(sanitizePath(filePath), root))
 		dir := path.Dir(cleanPath)
 		if dir == "." {
 			dir = ""

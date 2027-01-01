@@ -3,6 +3,7 @@ package api
 import (
 	"go.laravel.com/auth"
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/middleware"
 )
@@ -13,6 +14,7 @@ type RouteConfig struct {
 	DefaultSite string
 	DefaultDisk string
 	PublicRead  bool
+	MaxUpload   int64
 }
 
 // RegisterRoutes mounts the full Statamic-compatible REST API on Laravel Go's API router.
@@ -109,7 +111,7 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		r.Put("/assets/containers/{container}", ast.UpdateContainer).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.update")
 		r.Delete("/assets/containers/{container}", ast.DestroyContainer).Middleware(middleware.RequirePermission{Permission: "configure asset containers"}).Name("assets.containers.destroy")
 
-		r.Post("/assets/{container}", ast.UploadAsset).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.upload")
+		r.Limits(web.Limits{Uploads: cfg.MaxUpload}).Post("/assets/{container}", ast.UploadAsset).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.upload")
 		r.Post("/assets/{container}/presign", ast.PresignAsset).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.presign")
 		r.Post("/assets/{container}/sync", ast.SyncAssets).Middleware(middleware.RequirePermission{Permission: "upload assets"}).Name("assets.sync")
 		r.Put("/assets/{container}/{path...}", ast.UpdateAsset).Middleware(middleware.RequirePermission{Permission: "edit assets"}).Name("assets.update")

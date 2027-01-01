@@ -1,40 +1,33 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-images="{{.Images}}" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
+<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
     {{csrfField}}
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-2">
-            <a href="{{.CPPrefix}}/collections/{{.Collection.Handle}}" class="text-sm text-slate-500 hover:text-slate-900">← {{.Collection.Title}}</a>
-            {{if not .IsNew}}
-            {{with .Entry.URI}}
-            <a href="{{.}}" target="_blank" class="ml-3 text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200">View saved page ↗</a>
-            {{end}}
-            {{end}}
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-            <span class="hint" x-show="dirty">Unsaved changes</span>
-            <button type="button" class="secondary" @click="live=!live; if(live) refresh()" x-text="live?'Close preview':'Live preview'"></button>
-            {{if and .Collection.Settings.V.Revisions (not .IsNew)}}
-            <button x-ref="working" type="submit" class="secondary" name="intent" value="working">Save working copy</button>
-            <button type="submit" class="primary" name="intent" value="apply" x-text="published ? 'Publish changes' : 'Save as draft'">Apply changes</button>
-            {{else}}
-            <button type="submit" class="primary">Save entry</button>
-            {{end}}
-        </div>
+    <div class="page-heading entry-heading">
+        <a class="icon-action" href="{{.CPPrefix}}/collections/{{.Collection.Handle}}" aria-label="Back to {{.Collection.Title}}" title="Back to {{.Collection.Title}}"><cms-icon name="ArrowLeft"></cms-icon></a>
+        <h1><span>{{if .IsNew}}New entry{{else}}{{.Entry.Title}}{{end}}</span>{{if not .IsNew}}<span class="status" data-state="{{.Entry.Status}}">{{.Entry.Status}}</span>{{end}}</h1>
+        <span class="hint" x-show="dirty" x-cloak role="status">Unsaved changes</span>
+        {{if not .IsNew}}{{with .Entry.URI}}<a class="icon-action" href="{{.}}" target="_blank" rel="noopener" title="View saved page" aria-label="View saved page"><cms-icon name="ExternalLink"></cms-icon></a>{{end}}{{end}}
+        <button type="button" class="secondary" :aria-pressed="live" @click="live=!live; if(live) refresh()"><cms-icon name="Monitor"></cms-icon><span x-text="live?'Close preview':'Live preview'">Live preview</span></button>
+        {{if and .Collection.Settings.V.Revisions (not .IsNew)}}
+        <button x-ref="working" type="submit" class="secondary" name="intent" value="working">Save working copy</button>
+        <button type="submit" class="primary" name="intent" value="apply" x-text="published ? 'Publish changes' : 'Save as draft'">Apply changes</button>
+        {{else}}
+        <button type="submit" class="primary">Save entry</button>
+        {{end}}
     </div>
     {{if .RevisionID}}<div class="panel mb-4">Loaded version #{{.RevisionID}} for review. The current entry is unchanged. <a class="underline" href="{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}">Return to current entry</a></div>{{end}}
-    {{if .Errors}}<div class="text-rose-700 mb-4" role="alert">Please correct the highlighted fields before saving.{{range .Errors}}{{range .}} <div>{{.}}</div>{{end}}{{end}}</div>{{end}}
+    {{if .Errors}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon><div>Please correct the highlighted fields before saving.{{range .Errors}}{{range .}} <div>{{.}}</div>{{end}}{{end}}</div></div>{{end}}
     <div class="workspace">
     <div class="entry-grid grid lg:grid-cols-4 gap-6">
       <div class="lg:col-span-3 min-w-0 space-y-4">
-        <div class="flex flex-wrap gap-2">
+        <div class="builder-tabs entry-tabs" role="tablist">
           {{range $i,$tab:=.Tabs}}
-          <button type="button" @click="tab={{$i}}" :class="tab==={{$i}}?'primary':'secondary'">{{$tab.Display}}</button>
+          <button type="button" role="tab" @click="tab={{$i}}" :aria-selected="tab==={{$i}}" :class="tab==={{$i}} && 'active'">{{$tab.Display}}</button>
           {{end}}
-          <button type="button" @click="tab=-1" :class="tab===-1?'primary':'secondary'">SEO</button>
+          <button type="button" role="tab" @click="tab=-1" :aria-selected="tab===-1" :class="tab===-1 && 'active'">SEO</button>
         </div>
         {{range $i,$tab:=.Tabs}}
         <div x-show="tab==={{$i}}" class="space-y-5">
@@ -49,8 +42,30 @@
               <label for="f-{{.Handle}}" class="block mb-1 text-sm font-medium">{{.Display}}{{if .Required}} <span class="text-rose-600">*</span>{{end}}</label>
               {{if .Instructions}}<p class="hint mb-2">{{.Instructions}}</p>{{end}}
               {{if eq .Type "bard"}}
-              <div class="bard" data-sets="{{.SetsJSON}}" x-ignore>
+              <div class="bard" data-sets="{{.SetsJSON}}" data-config="{{.EditorJSON}}" data-label="{{.Display}}" x-ignore>
                 <textarea class="control" rows="10" id="f-{{.Handle}}" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
+              </div>
+              {{else if eq .Type "assets"}}
+              <div class="asset-field" x-data="assetField" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}" data-container="{{.Container}}" data-max="{{.MaxItems}}" :class="over && 'over'"
+                @dragover.prevent="over=true" @dragleave="over=false" @drop.prevent="if($event.dataTransfer.files.length) drop($event.dataTransfer.files); over=false">
+                <input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}" :value="value">
+                <template x-for="(ref,i) in refs" :key="ref">
+                  <div class="asset-row" :draggable="refs.length>1" @dragstart="from=i; $event.dataTransfer.setData('text/plain',ref)" @dragend="from=null" @drop.stop.prevent="$event.dataTransfer.files.length ? drop($event.dataTransfer.files) : move(from,i); over=false">
+                    <span class="grip" x-show="refs.length>1" title="Drag to reorder"><cms-icon name="GripVertical"></cms-icon></span>
+                    <span class="asset-thumb"><template x-if="item(ref)?.image"><img :src="item(ref).url" alt="" draggable="false" :style="{objectPosition:position(item(ref).focus)}"></template><template x-if="!item(ref)?.image"><cms-icon :name="item(ref)?fileIcon(item(ref)):'TriangleAlert'"></cms-icon></template></span>
+                    <span class="asset-name"><span x-text="item(ref)?.name || ref"></span><small x-text="item(ref) ? (item(ref).width ? item(ref).width+'×'+item(ref).height+' · ' : '')+size(item(ref).size) : 'This asset is missing'"></small></span>
+                    <small class="hint warn" x-show="item(ref)?.image && !item(ref).alt">No alt text</small>
+                    <button type="button" class="icon-action" title="Move up" x-show="i>0" @click="move(i,i-1)"><cms-icon name="ArrowUp"></cms-icon></button>
+                    <button type="button" class="icon-action" title="Move down" x-show="i<refs.length-1" @click="move(i,i+1)"><cms-icon name="ArrowDown"></cms-icon></button>
+                    <button type="button" class="icon-action destructive" title="Remove" @click="remove(i)"><cms-icon name="X"></cms-icon></button>
+                  </div>
+                </template>
+                <div class="asset-actions" x-show="!full || max===1">
+                  <button type="button" class="secondary" id="f-{{.Handle}}" @click="browse()"><cms-icon name="Images"></cms-icon><span x-text="max===1 && refs.length ? 'Replace' : 'Browse assets'">Browse assets</span></button>
+                  <button type="button" class="link" @click="$refs.file.click()" x-text="uploading?'Uploading…':'Upload a file'">Upload a file</button><span class="hint">or drop it here</span>
+                  <input type="file" hidden x-ref="file" {{if .Multiple}}multiple{{end}} @input.stop @change.stop="drop($el.files).then(()=>$el.value='')">
+                </div>
+                <p class="field-error" role="alert" x-show="error" x-text="error"></p>
               </div>
               {{else if .Choices}}
               <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}">
@@ -62,7 +77,7 @@
                 {{if .Multiple}}<p class="hint">Hold Ctrl or ⌘ to select multiple items.</p>{{end}}
               </div>
               {{else if eq .Type "toggle"}}
-              <div x-data="{on:{{.BoolValue}}}"><input type="hidden" name="bool_field[{{.Handle}}]" :value="on"><input type="checkbox" id="f-{{.Handle}}" x-model="on"></div>
+              <div x-data="{on:{{.BoolValue}}}"><input type="hidden" name="bool_field[{{.Handle}}]" :value="on"><input type="checkbox" class="switch" role="switch" id="f-{{.Handle}}" x-model="on"></div>
               {{else if or (eq .Type "textarea") (eq .Type "markdown") (eq .Type "code")}}
               <textarea class="control" id="f-{{.Handle}}" rows="{{if eq .Type "textarea"}}3{{else}}8{{end}}" name="field[{{.Handle}}]" placeholder="{{.Placeholder}}">{{.TextValue}}</textarea>
               {{else if eq .Type "list"}}
@@ -107,8 +122,8 @@
                     </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">Open Graph Image URL</label>
-                    <input name="seo[image]" value="{{if $seoMap}}{{index $seoMap "image"}}{{end}}" placeholder="https://..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <label for="seo-image" class="block text-xs font-medium text-slate-700 mb-1">Social sharing image</label>
+                    <div class="input-action" x-data="assetInput"><input id="seo-image" x-ref="input" name="seo[image]" value="{{if $seoMap}}{{index $seoMap "image"}}{{end}}" placeholder="Asset reference or https://…" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
                 </div>
             </div>
         </div>
@@ -116,10 +131,10 @@
         <!-- Entry Sidebar Meta -->
         <div class="space-y-4">
             <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                <p class="hint">Blueprint · {{.Entry.Blueprint}}</p><h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Publishing</h3>
+                <div class="flex items-center justify-between"><h3 class="font-semibold">Publishing</h3><span class="hint" title="Blueprint">{{.Entry.Blueprint}}</span></div>
                 <label class="flex items-center justify-between text-sm">
                     <span class="font-medium text-slate-700">Published</span>
-                    <input x-model="published" type="checkbox" name="published" value="true" {{if .Entry.Published}}checked{{end}} class="rounded border-slate-300 text-indigo-600 h-4 w-4">
+                    <input x-model="published" type="checkbox" name="published" value="true" {{if .Entry.Published}}checked{{end}} class="switch" role="switch">
                 </label>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">Slug</label>

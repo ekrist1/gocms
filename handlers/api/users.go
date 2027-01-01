@@ -3,6 +3,7 @@ package api
 import (
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -88,6 +89,9 @@ func (c *UsersController) StoreUser(r *web.Request) *web.Response {
 		Preferences: db.NewJSON(in.Preferences),
 		Data:        db.NewJSON(in.Data),
 	}
+	if denied := denyManaging(r, user); denied != nil {
+		return denied
+	}
 	if err := model.Create(r, &user); err != nil {
 		return web.Fail(err)
 	}
@@ -99,9 +103,25 @@ func (c *UsersController) UpdateUser(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if denied := denyManaging(r, user); denied != nil {
+		return denied
+	}
 	in, err := r.Bind[userPayload]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	after := user
+	if in.Super != nil {
+		after.Super = *in.Super
+	}
+	if in.Roles != nil {
+		after.Roles = db.NewJSON(in.Roles)
+	}
+	if in.Groups != nil {
+		after.Groups = db.NewJSON(in.Groups)
+	}
+	if denied := denyManaging(r, after); denied != nil {
+		return denied
 	}
 	vals := db.Values{}
 	if strings.TrimSpace(in.Name) != "" {
@@ -157,10 +177,34 @@ func (c *UsersController) DestroyUser(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	if denied := denyManaging(r, user); denied != nil {
+		return denied
+	}
 	if err := model.Delete(r, &user); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()
+}
+
+// denyManaging refuses changes to accounts with more access than the signed-in user.
+func denyManaging(r *web.Request, target models.User) *web.Response {
+	ok, err := auth.User[models.User](r).MayManage(r, target)
+	return denyUnless(ok, err)
+}
+
+func denyGranting(r *web.Request, permissions []string) *web.Response {
+	ok, err := auth.User[models.User](r).MayGrant(r, permissions...)
+	return denyUnless(ok, err)
+}
+
+func denyUnless(ok bool, err error) *web.Response {
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !ok {
+		return ErrorJSON(http.StatusForbidden, "You can't give or change access that you don't have yourself.")
+	}
+	return nil
 }
 
 // --- Roles ---
@@ -190,6 +234,9 @@ func (c *UsersController) StoreRole(r *web.Request) *web.Response {
 		return ErrorJSON(http.StatusUnprocessableEntity, "handle and title are required")
 	}
 	role := models.Role{Handle: in.Handle, Title: in.Title, Permissions: db.NewJSON(uniqueStrings(in.Permissions))}
+	if denied := denyGranting(r, role.Permissions.V); denied != nil {
+		return denied
+	}
 	if err := model.Create(r, &role); err != nil {
 		return web.Fail(err)
 	}
@@ -204,6 +251,9 @@ func (c *UsersController) UpdateRole(r *web.Request) *web.Response {
 	in, err := r.Bind[rolePayload]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	if denied := denyGranting(r, slices.Concat(role.Permissions.V, in.Permissions)); denied != nil {
+		return denied
 	}
 	vals := db.Values{}
 	if strings.TrimSpace(in.Title) != "" {
@@ -222,6 +272,9 @@ func (c *UsersController) DestroyRole(r *web.Request) *web.Response {
 	role, err := model.Query[models.Role]().WhereEq("handle", r.PathValue("role")).First(r)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if denied := denyGranting(r, role.Permissions.V); denied != nil {
+		return denied
 	}
 	if err := model.Delete(r, &role); err != nil {
 		return web.Fail(err)
@@ -256,6 +309,9 @@ func (c *UsersController) StoreGroup(r *web.Request) *web.Response {
 		return ErrorJSON(http.StatusUnprocessableEntity, "handle and title are required")
 	}
 	group := models.Group{Handle: in.Handle, Title: in.Title, Roles: db.NewJSON(uniqueStrings(in.Roles))}
+	if denied := denyManaging(r, models.User{Roles: group.Roles}); denied != nil {
+		return denied
+	}
 	if err := model.Create(r, &group); err != nil {
 		return web.Fail(err)
 	}
@@ -270,6 +326,9 @@ func (c *UsersController) UpdateGroup(r *web.Request) *web.Response {
 	in, err := r.Bind[groupPayload]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	if denied := denyManaging(r, models.User{Roles: db.NewJSON(slices.Concat(group.Roles.V, in.Roles))}); denied != nil {
+		return denied
 	}
 	vals := db.Values{}
 	if strings.TrimSpace(in.Title) != "" {
@@ -288,6 +347,9 @@ func (c *UsersController) DestroyGroup(r *web.Request) *web.Response {
 	group, err := model.Query[models.Group]().WhereEq("handle", r.PathValue("group")).First(r)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if denied := denyManaging(r, models.User{Roles: group.Roles}); denied != nil {
+		return denied
 	}
 	if err := model.Delete(r, &group); err != nil {
 		return web.Fail(err)

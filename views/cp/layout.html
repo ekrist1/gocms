@@ -14,10 +14,10 @@
     <script defer src="{{vendorAsset "cms" "bard.js"}}"></script>
     <link rel="stylesheet" href="{{vendorAsset "cms" "control.css"}}">
 </head>
-<body class="cp-shell" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
+<body class="cp-shell" data-cp="{{.CPPrefix}}" x-data="{nav:false}" :class="nav && 'nav-toggled'" @keydown.escape.window="if(matchMedia('(max-width: 800px)').matches) nav=false">
 <header class="cp-bar">
     <button class="icon-action" @click="nav=!nav" aria-label="Toggle navigation" aria-controls="navigation"><cms-icon name="PanelLeft"></cms-icon></button>
-    <a class="brand" href="{{.CPPrefix}}"><span class="brand-mark">G</span><span>{{.SiteName}}</span></a>
+    <a class="brand" href="{{.Link ""}}"><span class="brand-mark">G</span><span>{{.SiteName}}</span></a>
     <span class="crumb-divider">/</span><span class="crumb">{{.Title}}</span>
     <div class="bar-tools">
         <button class="jump" @click="document.getElementById('cp-search').showModal()" @keydown.window.prevent.ctrl.k="if(!document.querySelector('dialog[open]')) $el.click()" @keydown.window.prevent.meta.k="if(!document.querySelector('dialog[open]')) $el.click()" aria-label="Search control panel">
@@ -41,27 +41,15 @@
 <div class="cp-frame">
   <aside id="navigation">
     <nav aria-label="Control panel">
-      <a href="{{.CPPrefix}}" {{if eq .ActiveNav "dashboard"}}aria-current="page"{{end}}><cms-icon name="House"></cms-icon>Dashboard</a>
-      <h2>Content</h2>
-      <a href="{{.CPPrefix}}/collections" {{if eq .ActiveNav "collections"}}aria-current="page"{{end}}><cms-icon name="Layers"></cms-icon>Collections</a>
-      <div class="nav-tree">
-        {{range .Collections}}<a href="{{$.CPPrefix}}/collections/{{.Handle}}" {{if eq $.ActiveNav (print "collection:" .Handle)}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
-      </div>
-      <a href="{{.CPPrefix}}/taxonomies" {{if eq .ActiveNav "taxonomies"}}aria-current="page"{{end}}><cms-icon name="Tags"></cms-icon>Taxonomies</a>
-      <div class="nav-tree">
-        {{range .Taxonomies}}<a href="{{$.CPPrefix}}/taxonomies/{{.Handle}}" {{if eq $.ActiveNav (print "taxonomy:" .Handle)}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
-      </div>
-      <a href="{{.CPPrefix}}/assets" {{if eq .ActiveNav "assets"}}aria-current="page"{{end}}><cms-icon name="Images"></cms-icon>Assets</a>
-      <a href="{{.CPPrefix}}/globals" {{if eq .ActiveNav "globals"}}aria-current="page"{{end}}><cms-icon name="Globe"></cms-icon>Globals</a>
-      {{if .Can "configure blueprints"}}
-      <h2>Fields</h2>
-      <a href="{{.CPPrefix}}/blueprints" {{if eq .ActiveNav "blueprints"}}aria-current="page"{{end}}><cms-icon name="Columns3"></cms-icon>Blueprints</a>
-      <a href="{{.CPPrefix}}/blueprints?kind=fieldset" {{if eq .ActiveNav "fieldsets"}}aria-current="page"{{end}}><cms-icon name="ListTree"></cms-icon>Fieldsets</a>
+      {{range .Nav}}
+      {{with .Title}}<h2>{{.}}</h2>{{end}}
+      {{range .Items}}
+      <a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}><cms-icon name="{{.Icon}}"></cms-icon>{{.Title}}</a>
+      {{with .Children}}<div class="nav-tree">
+        {{range .}}<a href="{{.URL}}" {{if .Active}}aria-current="page"{{end}}>{{.Title}}</a>{{end}}
+      </div>{{end}}
       {{end}}
-      {{if or (.Can "manage seo") (.Can "manage redirects") (.Can "view users")}}<h2>Tools</h2>{{end}}
-      {{if .Can "manage seo"}}<a href="{{.CPPrefix}}/seo" {{if eq .ActiveNav "seo"}}aria-current="page"{{end}}><cms-icon name="Search"></cms-icon>SEO defaults</a>{{end}}
-      {{if .Can "manage redirects"}}<a href="{{.CPPrefix}}/redirects" {{if eq .ActiveNav "redirects"}}aria-current="page"{{end}}><cms-icon name="ArrowRightLeft"></cms-icon>Redirects</a>{{end}}
-      {{if .Can "view users"}}<a href="{{.CPPrefix}}/users" {{if eq .ActiveNav "users"}}aria-current="page"{{end}}><cms-icon name="Users"></cms-icon>Users &amp; tokens</a>{{end}}
+      {{end}}
     </nav>
     <label class="theme-picker"><cms-icon name="SunMoon"></cms-icon>Theme
       <select aria-label="Color theme" data-theme-picker><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
@@ -72,7 +60,7 @@
     <div class="cp-page">
       {{if .Flash}}<div role="status" class="notice success"><cms-icon name="Check"></cms-icon>{{.Flash}}</div>{{end}}
       {{if .ErrorMsg}}<div role="alert" class="notice failure"><cms-icon name="CircleAlert"></cms-icon>{{.ErrorMsg}}</div>{{end}}
-      <div class="page-heading fallback-heading"><h1><cms-icon name="PanelsTopLeft"></cms-icon>{{.Title}}</h1></div>
+      <div class="page-heading fallback-heading"><h1><cms-icon name="{{.Icon}}"></cms-icon>{{.Title}}</h1></div>
       {{block "content" .}}{{end}}
     </div>
   </main>

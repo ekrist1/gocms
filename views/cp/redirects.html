@@ -3,7 +3,7 @@
 {{define "content"}}
 <div x-data="{editing:null}" class="grid lg:grid-cols-3 gap-6">
     <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Active Redirects</div>
+        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Active redirects</div>
         <table class="w-full text-sm text-left">
             <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
                 <tr>
@@ -21,13 +21,13 @@
                     <td class="px-4 py-3 font-mono text-xs text-slate-600">{{.Destination | default "—"}}</td>
                     <td class="px-4 py-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-xs font-mono">{{.Type}}</span></td>
                     <td class="px-4 py-3 text-xs text-slate-500">{{.Hits}}</td>
-                    <td class="px-4 py-3 text-right">
-                        <button type="button" class="text-xs text-indigo-600 mr-2" data-id="{{.ID}}" data-source="{{.Source}}" data-destination="{{.Destination}}" data-type="{{.Type}}" data-match_type="{{.MatchType}}" data-description="{{with .Description}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))">Edit</button>
+                    <td class="px-4 py-3"><div class="row-actions">
+                        <button type="button" class="icon-action" title="Edit redirect" aria-label="Edit {{.Source}}" data-id="{{.ID}}" data-source="{{.Source}}" data-destination="{{.Destination}}" data-type="{{.Type}}" data-match_type="{{.MatchType}}" data-description="{{with .Description}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))"><cms-icon name="Pencil"></cms-icon></button>
                         <form method="POST" action="{{$.CPPrefix}}/redirects/{{.ID}}/delete" data-confirm="Delete redirect?">
                             {{csrfField}}
-                            <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
+                            <button type="submit" class="icon-action destructive" title="Delete redirect" aria-label="Delete {{.Source}}"><cms-icon name="Trash2"></cms-icon></button>
                         </form>
-                    </td>
+                    </div></td>
                 </tr>
                 {{else}}
                 <tr><td colspan="5" class="px-6 py-10 text-center text-slate-500">No redirects configured.</td></tr>
@@ -37,7 +37,7 @@
     </div>
 
     <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
-        <h2 class="font-semibold text-slate-900 mb-4" x-text="editing?'Edit Redirect':'Add Redirect '"></h2>
+        <h2 class="font-semibold text-slate-900 mb-4" x-text="editing?'Edit redirect':'Add redirect'"></h2>
         <form method="POST" x-ref="edit" data-base="{{.CPPrefix}}/redirects" :action="$el.dataset.base+(editing?'/'+editing.id:'')" class="space-y-4">
             {{csrfField}}
             <div>

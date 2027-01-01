@@ -188,7 +188,7 @@ func renderNode(sb *strings.Builder, n Node, opt RenderOptions) {
 	case "doc":
 		renderNodes(sb, n.Content, opt)
 	case "paragraph":
-		sb.WriteString("<p>")
+		fmt.Fprintf(sb, "<p%s>", alignStyle(n.Attrs))
 		renderNodes(sb, n.Content, opt)
 		sb.WriteString("</p>\n")
 	case "heading":
@@ -196,7 +196,7 @@ func renderNode(sb *strings.Builder, n Node, opt RenderOptions) {
 		if level < 1 || level > 6 {
 			level = 2
 		}
-		fmt.Fprintf(sb, "<h%d>", level)
+		fmt.Fprintf(sb, "<h%d%s>", level, alignStyle(n.Attrs))
 		renderNodes(sb, n.Content, opt)
 		fmt.Fprintf(sb, "</h%d>\n", level)
 	case "bulletList", "bullet_list":
@@ -262,11 +262,11 @@ func renderNode(sb *strings.Builder, n Node, opt RenderOptions) {
 		renderNodes(sb, n.Content, opt)
 		sb.WriteString("</tr>\n")
 	case "tableHeader", "table_header":
-		sb.WriteString("<th>")
+		fmt.Fprintf(sb, "<th%s>", spanAttrs(n.Attrs))
 		renderNodes(sb, n.Content, opt)
 		sb.WriteString("</th>")
 	case "tableCell", "table_cell":
-		sb.WriteString("<td>")
+		fmt.Fprintf(sb, "<td%s>", spanAttrs(n.Attrs))
 		renderNodes(sb, n.Content, opt)
 		sb.WriteString("</td>")
 	case "text":
@@ -314,8 +314,15 @@ func renderSet(sb *strings.Builder, n Node, opt RenderOptions) {
 // DefaultSetHTML provides clean Tailwind-styled default rendering for common Statamic Bard Sets.
 func DefaultSetHTML(setType string, values map[string]any, opt RenderOptions) template.HTML {
 	str := func(k string) string {
-		if v, ok := values[k].(string); ok {
+		switch v := values[k].(type) {
+		case string:
 			return v
+		case []any:
+			// Assets fields can store a list.
+			if len(v) > 0 {
+				first, _ := v[0].(string)
+				return first
+			}
 		}
 		return ""
 	}
@@ -459,6 +466,25 @@ func applyMark(inner string, m Mark) string {
 	default:
 		return inner
 	}
+}
+
+// alignStyle accepts only known values, because documents can come from the API.
+func alignStyle(attrs map[string]any) string {
+	switch align := attrString(attrs, "textAlign"); align {
+	case "center", "right", "justify":
+		return ` style="text-align:` + align + `"`
+	}
+	return ""
+}
+
+func spanAttrs(attrs map[string]any) string {
+	var out string
+	for _, name := range []string{"colspan", "rowspan"} {
+		if n := attrInt(attrs, name, 1); n > 1 && n <= 1000 {
+			out += fmt.Sprintf(` %s="%d"`, name, n)
+		}
+	}
+	return out
 }
 
 func attrString(attrs map[string]any, key string) string {

@@ -24,9 +24,12 @@ test('adding, editing and disabling a Bard set updates the submitted document', 
   t.after(() => window.close())
   window.eval(bundle)
   const doc = window.document
-  const select = doc.querySelector('.bard-bar select')
-  select.value = 'quote'
-  select.dispatchEvent(new window.Event('change'))
+  doc.querySelector('.add-block').click()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  const option = [...doc.querySelectorAll('.slash-menu [role=option]')].find(
+    (el) => el.querySelector('b').textContent === 'Pull quote',
+  )
+  option.click()
   const field = doc.querySelector('.set-card textarea')
   field.value = 'Quoted text'
   field.dispatchEvent(new window.Event('input', { bubbles: true }))
@@ -145,4 +148,98 @@ test('delete waits for modal confirmation and respects cancel', async (t) => {
   doc.querySelector('dialog [type=submit]').click()
   await Promise.resolve()
   assert.equal(submissions, 1)
+})
+
+test('the asset field keeps stored formats and respects its limit', async (t) => {
+  const item = (path) => ({
+    ref: 'media::' + path,
+    path,
+    name: path,
+    image: false,
+    mime: 'text/plain',
+    size: 1,
+  })
+  const { window } = new JSDOM(
+    `<form x-data="{}">
+      <div id="bare" x-data="assetField" data-value='["a.txt"]' data-multiple="true" data-container="media" data-max="2"><input type="hidden" name="bare" :value="value"></div>
+      <div id="one" x-data="assetField" data-value='"media::a.txt"' data-multiple="false" data-container="" data-max="1"><input type="hidden" name="one" :value="value"></div>
+    </form>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  window.eval(bundle)
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+  await tick()
+  const doc = window.document
+  const data = (id) => window.Alpine.$data(doc.getElementById(id))
+  const value = (name) => JSON.parse(doc.querySelector(`[name=${name}]`).value)
+  assert.deepEqual(value('bare'), ['a.txt'])
+  data('bare').add([item('b.txt'), item('b.txt'), item('c.txt')])
+  data('one').add([item('b.txt')])
+  await tick()
+  assert.deepEqual(value('bare'), ['a.txt', 'b.txt'])
+  assert.equal(value('one'), 'media::b.txt')
+  data('bare').move(1, 0)
+  data('one').remove(0)
+  await tick()
+  assert.deepEqual(value('bare'), ['b.txt', 'a.txt'])
+  assert.equal(value('one'), '')
+})
+
+test('editing keeps alignment, tables, asset images and unknown set values', async (t) => {
+  const source = [
+    {
+      type: 'paragraph',
+      attrs: { textAlign: 'center' },
+      content: [
+        { type: 'text', text: 'Hi', marks: [{ type: 'small' }] },
+        { type: 'text', text: '' },
+      ],
+    },
+    { type: 'image', attrs: { src: 'asset::media::a.jpg', alt: 'A' } },
+    {
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: [
+            {
+              type: 'tableCell',
+              attrs: { colspan: 2 },
+              content: [{ type: 'paragraph' }],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'set',
+      attrs: { id: 'x', values: { type: 'gallery', rows: [{ a: 1 }] } },
+    },
+  ]
+  const { window } = new JSDOM(
+    '<form><div class="bard" data-sets="{}"><textarea name="content"></textarea></div></form>',
+    {
+      runScripts: 'outside-only',
+      pretendToBeVisual: true,
+      url: 'https://test.local',
+    },
+  )
+  t.after(() => window.close())
+  const area = window.document.querySelector('textarea')
+  area.value = JSON.stringify(source)
+  window.eval(bundle)
+  assert.equal(area.hidden, true, 'the document opens in the visual editor')
+  const original = area.value
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  assert.equal(area.value, original, 'opening a document does not change it')
+  window.document.querySelector('button[title="Duplicate set"]').click()
+  const out = JSON.parse(area.value)
+  assert.equal(out[0].attrs.textAlign, 'center')
+  assert.equal(out[0].content[0].marks[0].type, 'small')
+  assert.equal(out[1].attrs.src, 'asset::media::a.jpg')
+  assert.equal(out[2].content[0].content[0].attrs.colspan, 2)
+  assert.deepEqual(out[3].attrs.values, source[3].attrs.values)
+  assert.equal(out.length, 5)
+  assert.notEqual(out[4].attrs.id, 'x')
 })

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/event"
 	"go.laravel.com/model"
 )
 
@@ -54,23 +55,33 @@ func recordRevision(ctx context.Context, e *Entry, author, kind string) (*EntryR
 
 // SaveEntry keeps REST and CP writes in the same transaction as history.
 // A working copy is only a snapshot and never updates the public entry.
+// It dispatches EntrySaving first, and a listener's error stops the save. If
+// anything fails, e is left as it was.
 func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working bool, author string) (*EntryRevision, error) {
 	if working && (create || !col.Settings.V.Revisions) {
 		return nil, errors.New("working copies require an existing entry with revisions enabled")
 	}
 	var revision *EntryRevision
+	given := *e
 	err := db.Transaction(ctx, func(tx context.Context) error {
-		if !create && col.Settings.V.Revisions {
+		var previous *Entry
+		if !create {
 			current, err := model.Query[Entry]().WhereEq("id", e.ID).WhereEq("collection", col.Handle).LockForUpdate().First(tx)
 			if err != nil {
 				return err
 			}
+			previous = &current
+		}
+		if err := saving(tx, col, e, previous, working, author); err != nil {
+			return err
+		}
+		if !create && col.Settings.V.Revisions {
 			count, err := model.Query[EntryRevision]().WhereEq("entry_id", e.ID).Count(tx)
 			if err != nil {
 				return err
 			}
 			if count == 0 {
-				if _, err := recordRevision(tx, &current, "", "Original"); err != nil {
+				if _, err := recordRevision(tx, previous, "", "Original"); err != nil {
 					return err
 				}
 			}
@@ -96,13 +107,16 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 				return err
 			}
 		} else {
-			if err := model.Update(tx, e, db.Values{
+			// Update writes what differs from the model it gets, so give it the stored entry.
+			stored := *previous
+			if err := model.Update(tx, &stored, db.Values{
 				"slug": e.Slug, "published": e.Published, "status": e.Status,
 				"uri": e.URI, "date": e.Date, "order": e.Order,
 				"blueprint": e.Blueprint, "data": e.Data,
 			}); err != nil {
 				return err
 			}
+			e.UpdatedAt = stored.UpdatedAt
 		}
 		if col.Settings.V.Revisions {
 			kind := "Draft"
@@ -110,12 +124,17 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 				kind = "Published"
 			}
 			var err error
-			revision, err = recordRevision(tx, e, author, kind)
-			return err
+			if revision, err = recordRevision(tx, e, author, kind); err != nil {
+				return err
+			}
 		}
-		return nil
+		return saved(tx, col, e, previous, author)
 	})
-	return revision, err
+	if err != nil {
+		*e = given
+		return nil, err
+	}
+	return revision, nil
 }
 
 func DeleteEntry(ctx context.Context, e *Entry) error {
@@ -123,6 +142,40 @@ func DeleteEntry(ctx context.Context, e *Entry) error {
 		if _, err := model.Query[EntryRevision]().WhereEq("entry_id", e.ID).Delete(tx); err != nil {
 			return err
 		}
-		return model.Delete(tx, e)
+		if err := model.Delete(tx, e); err != nil {
+			return err
+		}
+		return event.Dispatch(tx, EntryDeleted{Entry: *e})
+	})
+}
+
+// DeleteCollection deletes a collection with its entries, history and tree.
+func DeleteCollection(ctx context.Context, col *Collection) error {
+	return db.Transaction(ctx, func(tx context.Context) error {
+		var entries []Entry
+		if event.HasListeners[EntryDeleted](tx) {
+			var err error
+			if entries, err = model.Query[Entry]().WhereEq("collection", col.Handle).Get(tx); err != nil {
+				return err
+			}
+		}
+		if _, err := model.Query[EntryRevision]().WhereEq("collection", col.Handle).Delete(tx); err != nil {
+			return err
+		}
+		if _, err := model.Query[Entry]().WhereEq("collection", col.Handle).Delete(tx); err != nil {
+			return err
+		}
+		if _, err := model.Query[Tree]().WhereEq("handle", col.Handle).WhereEq("type", "collection").Delete(tx); err != nil {
+			return err
+		}
+		if err := model.Delete(tx, col); err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if err := event.Dispatch(tx, EntryDeleted{Entry: entry}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

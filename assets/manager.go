@@ -148,7 +148,7 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 		}
 	}
 
-	now := time.Now().UTC()
+	now := time.Now().UTC().Truncate(time.Microsecond) // as precise as databases keep it
 	if meta == nil {
 		meta = map[string]any{}
 	}

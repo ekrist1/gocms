@@ -224,3 +224,60 @@ func TestWhatCannotBeResized(t *testing.T) {
 		}
 	}
 }
+
+func TestOrientationInPNGAndWebP(t *testing.T) {
+	// Stored on its side, as orientation 6 says.
+	stored := quarters(80, 160)
+	tiff := exif(6)[7:]
+	chunk := func(name string, data []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(len(data)))
+		out = append(append(out, name...), data...)
+		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[4:]))
+	}
+	plain := asPNG(t, stored)
+	end := len(plain) - 12 // IEND
+	sources := map[string][]byte{
+		"PNG before its pixels": slices.Concat(plain[:33], chunk("eXIf", tiff), plain[33:]),
+		"PNG after its pixels":  slices.Concat(plain[:end], chunk("eXIf", tiff), plain[end:]),
+	}
+	var b bytes.Buffer
+	if err := webp.Encode(&b, stored, nil); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"WebP": tiff, "WebP with a prefix": append([]byte("Exif\x00\x00"), tiff...)} {
+		profile := make([]byte, 200)
+		copy(profile[16:], "RGB ")
+		file := withProfile(b.Bytes(), profile, 80, 160)
+		file[20] |= 0x08 // it has Exif
+		file = binary.LittleEndian.AppendUint32(append(file, "EXIF"...), uint32(len(data)))
+		file = append(file, data...)
+		binary.LittleEndian.PutUint32(file[4:], uint32(len(file)-8))
+		sources[name] = file
+	}
+	for name, source := range sources {
+		if w, h, _ := Size(source); w != 160 || h != 80 {
+			t.Errorf("%s: %d x %d", name, w, h)
+		}
+		m, _ := make1(t, source, Job{Preset: Preset{Width: 80}})
+		// Turned to the right, the bottom left corner comes first.
+		if !near(m.At(10, 10), blue) || !near(m.At(70, 10), red) {
+			t.Errorf("%s: %v, %v", name, m.At(10, 10), m.At(70, 10))
+		}
+	}
+}
+
+func TestProfilePartsAreJoinedInOrder(t *testing.T) {
+	profile := make([]byte, 300)
+	copy(profile[16:], "RGB ")
+	profile[299] = 7
+	part := func(number, count byte, data []byte) []byte {
+		return append(append([]byte{0xE2}, "ICC_PROFILE\x00"...), append([]byte{number, count}, data...)...)
+	}
+	m := quarters(20, 20)
+	if got := readMetadata(asJPEG(t, m, part(2, 2, profile[150:]), part(1, 2, profile[:150])), "jpeg").profile; !bytes.Equal(got, profile) {
+		t.Error("the parts are joined in the wrong order")
+	}
+	if readMetadata(asJPEG(t, m, part(1, 2, profile)), "jpeg").profile != nil {
+		t.Error("a profile with a missing part is used")
+	}
+}

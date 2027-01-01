@@ -26,7 +26,7 @@ func (e ValidationErrors) Error() string {
 
 // ValidateData validates a Statamic entry/term/global data map against a ResolvedSchema's
 // Statamic `validate` rules (required, email, url, numeric, integer, min:N, max:N, in:a,b,c).
-// It includes the fields inside grids, groups and replicators.
+// It includes the fields inside grids, groups, replicators and rich text sets.
 func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors {
 	errs := ValidationErrors{}
 	if schema == nil {

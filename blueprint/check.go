@@ -10,7 +10,8 @@ import (
 // Check runs the checks of custom field types on data, and puts the values they
 // return in it. Refused values stay as they are, with a message in errs. Fields
 // that already have a message are skipped. It includes the fields inside grids,
-// groups and replicators, whose messages have keys such as "blocks.0.title".
+// groups, replicators and rich text sets, whose messages have the path to the
+// value as their key, such as "blocks.0.title".
 func Check(ctx context.Context, schema *ResolvedSchema, data map[string]any, errs ValidationErrors) error {
 	if schema == nil {
 		return nil

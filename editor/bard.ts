@@ -25,7 +25,8 @@ import {
   replaceImage,
 } from './images.ts'
 import { button, element } from './dom.ts'
-import { setDefinitions, setNode } from './sets.ts'
+import { problemList, type Problems } from './controls.ts'
+import { setDefinitions, placeProblems, setNode } from './sets.ts'
 import { SlashMenu, blocks, openMenu } from './slash.ts'
 
 const Small = Mark.create({
@@ -209,8 +210,12 @@ interface Config {
   placeholder?: string
 }
 
-/** Starts the editor on its textarea. Returns a function that ends it. */
-export function bardEditor(root: HTMLElement) {
+/**
+ * Starts the editor on its textarea. Returns a function that ends it.
+ *
+ * @param problems - Messages for fields in sets, by their path in the document
+ */
+export function bardEditor(root: HTMLElement, problems: Problems = {}) {
   const source = root.querySelector('textarea')!
   const config: Config = JSON.parse(root.dataset.config || '{}') || {}
   const sets = setDefinitions(JSON.parse(root.dataset.sets || '{}'))
@@ -400,6 +405,7 @@ export function bardEditor(root: HTMLElement) {
       const data = JSON.parse(source.value)
       wrapped = data?.type === 'doc'
       const nodes = wrapped ? data.content : data
+      const unplaced = placeProblems(data, problems)
       if (!Array.isArray(nodes))
         throw Error('Expected a Bard array or document.')
       // ProseMirror disallows empty text nodes.
@@ -495,11 +501,15 @@ export function bardEditor(root: HTMLElement) {
       notice.textContent = ''
       tally()
       refresh()
+      problemList(root, unplaced)
+      problems = {}
     } catch (e) {
       source.hidden = false
       canvas.hidden = true
       count.textContent = ''
       notice.textContent = 'JSON mode · ' + message(e)
+      problemList(root, problems)
+      problems = {}
     }
     sync()
   }

@@ -53,6 +53,16 @@ const isRows = (v: unknown) => v == null || (Array.isArray(v) && v.every(isObjec
 const isTexts = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((item) => typeof item === 'string')
 
+/** Shows messages that have no field beside them, as when editing JSON. */
+export function problemList(parent: Element, problems: Problems) {
+  for (const [path, messages] of Object.entries(problems))
+    for (const text of messages)
+      element(parent, 'p', `${path}: ${text}`, 'field-error').setAttribute(
+        'role',
+        'alert',
+      )
+}
+
 /** A line of text that tells folded rows and sets apart. */
 export function summary(fields: SetField[], values: Record<string, unknown>) {
   const unclear = ['entries', 'terms', 'color', 'toggle']
@@ -244,7 +254,7 @@ function listControl(
 
 function jsonControl(
   parent: Element,
-  { value, change, id }: ControlOptions,
+  { value, change, id, problems = {} }: ControlOptions,
 ): Show {
   const input = element(parent, 'textarea', null, 'control font-mono')
   input.id = id
@@ -252,6 +262,7 @@ function jsonControl(
   input.spellcheck = false
   const note = element(parent, 'small', null, 'field-error')
   note.setAttribute('role', 'alert')
+  problemList(parent, problems)
   let latest = ''
   input.oninput = () => {
     try {
@@ -276,8 +287,10 @@ function jsonControl(
 
 function bardControl(
   parent: Element,
-  { field, value, change, label }: ControlOptions,
+  { field, value, change, label, problems = {} }: ControlOptions,
 ): Show {
+  // They are about the first value only.
+  let messages = problems
   const box = element(parent, 'div')
   let latest = ''
   let destroy = () => {}
@@ -307,7 +320,8 @@ function bardControl(
         change(next)
       } catch {} // it is being typed, in JSON mode
     })
-    destroy = bardEditor(root)
+    destroy = bardEditor(root, messages)
+    messages = {}
   }
   show(value)
   return show

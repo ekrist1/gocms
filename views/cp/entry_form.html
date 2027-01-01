@@ -53,7 +53,7 @@
               {{else if eq .Control "kept"}}
               <p class="hint">The field type “{{.Type}}” isn’t installed. The stored value is kept when you save.</p>
               {{else if eq .Type "bard"}}
-              <div class="bard" data-sets="{{.SetsJSON}}" data-config="{{.EditorJSON}}" data-label="{{.Display}}" x-ignore>
+              <div class="bard" data-handle="{{.Handle}}" data-sets="{{.SetsJSON}}" data-config="{{.EditorJSON}}" data-problems="{{.Problems}}" data-label="{{.Display}}" x-ignore>
                 <textarea class="control" rows="10" id="f-{{.Handle}}" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
               </div>
               {{else if eq .Type "assets"}}

@@ -74,14 +74,15 @@ func FindSet(sets map[string]any, name string) map[string]any {
 	return nil
 }
 
-// row is a group, or a row of a grid or replicator.
+// row is a group, a row of a grid or replicator, or a set in rich text.
 type row struct {
-	path   string // such as "blocks.0"
+	path   string // such as "blocks.0" or "content.2.attrs.values"
 	fields []ResolvedField
 	data   map[string]any
 }
 
-// rows returns the values inside a grid, group or replicator with their fields.
+// rows returns the values inside a grid, group, replicator or rich text with
+// their fields.
 func (f ResolvedField) rows(ctx context.Context, path string, value any) []row {
 	fieldsOf := func(config map[string]any) []ResolvedField {
 		items, _ := config["fields"].([]any)
@@ -108,6 +109,31 @@ func (f ResolvedField) rows(ctx context.Context, path string, value any) []row {
 			}
 			out = append(out, row{path + "." + strconv.Itoa(i), fieldsOf(config), data})
 		}
+		return out
+	case "bard":
+		if doc, ok := value.(map[string]any); ok {
+			path, value = path+".content", doc["content"]
+		}
+		var out []row
+		// Sets can be inside other blocks, such as quotes and table cells.
+		var walk func(path string, nodes any)
+		walk = func(path string, nodes any) {
+			list, _ := nodes.([]any)
+			for i, item := range list {
+				node, _ := item.(map[string]any)
+				at := path + "." + strconv.Itoa(i)
+				if node["type"] != "set" {
+					walk(at+".content", node["content"])
+					continue
+				}
+				attrs, _ := node["attrs"].(map[string]any)
+				if values, ok := attrs["values"].(map[string]any); ok {
+					config := FindSet(f.Sets, stringVal(values["type"]))
+					out = append(out, row{at + ".attrs.values", fieldsOf(config), values})
+				}
+			}
+		}
+		walk(path, value)
 		return out
 	}
 	return nil

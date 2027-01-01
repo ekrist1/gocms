@@ -986,3 +986,54 @@ test('the blueprint editor opens fields to edit the fields and blocks inside the
   assert.equal(sets.big_quote.fields[0].field.fields[0].handle, 'title')
   assert.equal('set' in sets.big_quote, false)
 })
+
+test('messages about sets stay with them until the field changes', async (t) => {
+  const sets = {
+    card: {
+      fields: [
+        { handle: 'heading', field: { type: 'text' } },
+        { handle: 'rows', field: { type: 'grid', fields: [{ handle: 'n', field: { type: 'text' } }] } },
+      ],
+    },
+  }
+  const set = (heading) => ({ type: 'set', attrs: { id: 'same', enabled: true, values: { type: 'card', heading, rows: [{ n: 'x' }] } } })
+  const body = { type: 'doc', content: [set('one'), { type: 'blockquote', content: [{ type: 'paragraph' }, set('two')] }] }
+  const { window } = new JSDOM(
+    `<body><form><div class="bard" data-handle="body"><textarea name="body"></textarea></div></form></body>`,
+    { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const doc = window.document
+  const root = doc.querySelector('.bard')
+  root.dataset.sets = JSON.stringify(sets)
+  root.dataset.problems = JSON.stringify({
+    'body.content.1.content.1.attrs.values.heading': ['Too short.'],
+    'body.content.0.attrs.values.rows.0.n': ['Not a number.'],
+    'body.content.7.attrs.values.heading': ['Lost.'],
+  })
+  doc.querySelector('textarea').value = JSON.stringify(body)
+  window.eval(bundle)
+  await tick()
+  await tick()
+  const cards = () => [...doc.querySelectorAll('.set-card')]
+  const has = (text) => cards().map((c) => c.textContent.includes(text))
+  assert.deepEqual(has('Too short.'), [false, true])
+  assert.deepEqual(has('Not a number.'), [true, false])
+  assert.match(root.textContent, /Lost\./, 'a message without a place is still shown')
+
+  // Hiding the set draws it again.
+  cards()[1].querySelector('[title="Toggle visibility"]').click()
+  await tick()
+  assert.deepEqual(has('Too short.'), [false, true])
+  input(window, cards()[1].querySelector('.set-field input'), 'longer')
+  await tick()
+  assert.deepEqual(has('Too short.'), [false, false])
+  input(window, cards()[0].querySelector('.set-field input'), 'other')
+  await tick()
+  assert.deepEqual(has('Not a number.'), [true, false], 'other messages stay')
+  input(window, cards()[0].querySelector('.nested-row input'), '5')
+  await tick()
+  await tick()
+  assert.deepEqual(has('Not a number.'), [false, false])
+})

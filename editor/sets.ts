@@ -1,6 +1,13 @@
 import { Node } from '@tiptap/core'
 import type { Node as DocNode } from '@tiptap/pm/model'
-import { configOf, control, summary, type Show } from './controls.ts'
+import {
+  configOf,
+  control,
+  summary,
+  within,
+  type Problems,
+  type Show,
+} from './controls.ts'
 import { button, element, icon, newID } from './dom.ts'
 import type { SetConfig, SetField } from './fields.ts'
 
@@ -116,6 +123,41 @@ export function setDefinitions(config: Record<string, SetConfig>) {
   return sets
 }
 
+// Messages for the fields of a set, by its values. They stay with the values when
+// the set moves or is drawn again, and come back when an edit is undone.
+const messages = new WeakMap<object, Problems>()
+
+/**
+ * Gives each set of a document its messages. They come by their path, such as
+ * "2.attrs.values.heading". Returns those that belong to no set.
+ */
+export function placeProblems(doc: unknown, problems: Problems) {
+  const rest: Problems = {}
+  const split = '.attrs.values.'
+  for (const [path, texts] of Object.entries(problems)) {
+    const at = path.indexOf(split)
+    let node = at < 0 ? undefined : doc
+    for (const part of path.slice(0, Math.max(at, 0)).split('.'))
+      node = (node as Record<string, unknown> | undefined)?.[part]
+    const values = (node as { attrs?: { values?: unknown } } | undefined)?.attrs
+      ?.values
+    if (values && typeof values === 'object')
+      messages.set(values, {
+        ...messages.get(values),
+        [path.slice(at + split.length)]: texts,
+      })
+    else rest[path] = texts
+  }
+  return rest
+}
+// The messages that still apply once a field has changed.
+const others = (problems: Problems, handle: string): Problems =>
+  Object.fromEntries(
+    Object.entries(problems).filter(
+      ([path]) => path !== handle && !path.startsWith(handle + '.'),
+    ),
+  )
+
 export function setNode(sets: Record<string, SetDefinition>) {
   return Node.create({
     name: 'set',
@@ -225,6 +267,13 @@ export function setNode(sets: Record<string, SetDefinition>) {
         button(bar, '', 'Remove set', remove, 'Trash2')
 
         const controls = new Map<string, Show>()
+        const notes = new Map<string, HTMLElement>()
+        const problems = () => messages.get(node.attrs.values) ?? {}
+        const showProblems = () =>
+          notes.forEach((note, handle) => {
+            const text = (problems()[handle] ?? []).join(' ')
+            if (note.textContent !== text) note.textContent = text
+          })
         for (const f of list) {
           const field = configOf(f)
           const name = field.display || f.handle
@@ -239,13 +288,21 @@ export function setNode(sets: Record<string, SetDefinition>) {
               id,
               label: name,
               value: values[f.handle],
-              change: (v) =>
-                update({ values: { ...node.attrs.values, [f.handle]: v } }),
+              problems: within(problems(), f.handle),
+              change: (v) => {
+                const next = { ...node.attrs.values, [f.handle]: v }
+                messages.set(next, others(problems(), f.handle))
+                update({ values: next })
+              },
             }),
           )
           if (field.instructions)
             element(box, 'small', field.instructions, 'hint')
+          const note = element(box, 'p', null, 'field-error')
+          note.setAttribute('role', 'alert')
+          notes.set(f.handle, note)
         }
+        showProblems()
         return {
           dom,
           // The editor leaves the fields alone, except for dragging blocks over
@@ -267,6 +324,7 @@ export function setNode(sets: Record<string, SetDefinition>) {
               return false
             node = next
             controls.forEach((sync, key) => sync(node.attrs.values[key]))
+            showProblems()
             return true
           },
         }

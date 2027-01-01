@@ -103,3 +103,61 @@ func TestSearchesDescribeChosenItems(t *testing.T) {
 	cp.Get("/cp/entry-search?id=far").AssertOK().AssertSee("Far away")
 	cp.Get("/cp/entry-search?id=lost").AssertOK().AssertSee("[]")
 }
+
+func TestSetsInRichTextAreChecked(t *testing.T) {
+	sku := field.Type{Handle: "sku", Check: func(_ context.Context, _ field.Field, v any) (any, error) {
+		if v == "bad" {
+			return nil, field.Invalid("That is not a SKU.")
+		}
+		return strings.ToUpper(v.(string)), nil
+	}}
+	client := fieldApp(t, `{{.Entry.Slug}}`, sku)
+	admin, token := seedAdminAndToken(t, client)
+	create(t, client, models.Collection{Handle: "shop", Title: "Shop"})
+	create(t, client, models.Blueprint{Namespace: "collections.shop", Handle: "shop", Data: db.NewJSON(map[string]any{"fields": []any{
+		blueprintField("title", "text", nil),
+		blueprintField("content", "bard", map[string]any{"sets": map[string]any{"main": map[string]any{"sets": map[string]any{
+			"product": map[string]any{"fields": []any{
+				blueprintField("sku", "sku", nil),
+				blueprintField("label", "text", map[string]any{"display": "Label", "validate": "required"}),
+				blueprintField("lines", "grid", map[string]any{"fields": []any{blueprintField("mail", "text", map[string]any{"display": "Mail", "validate": "email"})}}),
+			}},
+		}}}}),
+	}})})
+	create(t, client, models.Entry{ID: "e", Site: "default", Collection: "shop", Blueprint: "shop", Slug: "e", Data: db.NewJSON(map[string]any{"title": "T"})})
+	set := func(values string) string {
+		return `{"type":"set","attrs":{"id":"x","values":` + values + `}}`
+	}
+	cp, path := client.ActingAs(&admin).WithoutRedirects(), "/cp/collections/shop/entries/e"
+	save := func(content string) url.Values {
+		return url.Values{"blueprint": {"shop"}, "slug": {"e"}, "field[title]": {"T"}, "json_field[content]": {content}}
+	}
+	// Two sets have the same ID, and one is inside a quote.
+	refused := html.UnescapeString(cp.Post(path, save(`[{"type":"paragraph"},`+set(`{"type":"product","sku":"bad","label":"x","lines":[{"mail":"no"}]}`)+
+		`,{"type":"blockquote","content":[`+set(`{"type":"product","sku":"ok"}`)+`]}]`)).AssertStatus(422).Body)
+	for _, want := range []string{
+		`"content.1.attrs.values.sku":["That is not a SKU."]`, `"content.1.attrs.values.lines.0.mail":[`,
+		`"content.2.content.0.attrs.values.label":["The Label field is required."]`,
+	} {
+		if !strings.Contains(refused, want) {
+			t.Errorf("the form should show %s", want)
+		}
+	}
+
+	// A document, a set the blueprint doesn't have and one of the bundled sets.
+	content := `{"type":"doc","content":[` + set(`{"type":"product","sku":"ab","label":"x","extra":1}`) + `,` + set(`{"type":"gone","sku":"ab"}`) + `,` + set(`{"type":"quote"}`) + `]}`
+	cp.Post(path, save(content)).AssertStatus(302)
+	e, err := model.Find[models.Entry](client.Context(), "e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := decode(t, strings.Replace(content, `"ab"`, `"AB"`, 1)); !reflect.DeepEqual(e.Data.V["content"], want) {
+		t.Errorf("stored %v, want %v", e.Data.V["content"], want)
+	}
+	client.WithToken(token).PatchJSON("/api/cms/collections/shop/entries/e", map[string]any{"data": map[string]any{
+		"content": decode(t, `{"type":"doc","content":[`+set(`{"type":"product","sku":"bad","label":"x"}`)+`]}`),
+	}}).AssertStatus(422).AssertSee("content.content.0.attrs.values.sku")
+	// A preview leaves the refused value out instead of failing.
+	form := save(`[` + set(`{"type":"product","sku":"bad","label":"x"}`) + `]`)
+	cp.Post(path+"/preview", form).AssertOK()
+}

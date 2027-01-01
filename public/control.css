@@ -647,7 +647,9 @@ cms-field {display:block}
 .nested-field .control {margin-top:5px}
 .nested-field .switch {display:block;margin-top:8px}
 .nested-field .hint {display:block;margin-top:4px}
-.cp-shell .nested-field .field-error {color:var(--danger);font-size:13px;margin-top:5px}
+.cp-shell .set-fields .field-error:empty {display:none}
+.cp-shell .bard>.field-error {padding:0 14px 10px}
+.cp-shell :is(.nested-field,.set-field,.bard) .field-error {color:var(--danger);font-size:13px;margin-top:5px}
 .nested-note {padding:10px 14px}
 .nested.compact>.nested-row {display:flex;align-items:flex-start;padding:0 6px 0 3px}
 .nested.compact>.nested-row>header {display:contents}

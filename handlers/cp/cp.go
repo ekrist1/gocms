@@ -573,7 +573,7 @@ tabs:
 		if err := ff.chooseControl(types, slices.Contains(errs[f.Handle], invalidJSON)); err != nil {
 			return web.Fail(err)
 		}
-		if ff.Control == "form" {
+		if ff.Control == "form" || f.Type == "bard" {
 			b, err := json.Marshal(errs.In(f.Handle))
 			if err != nil {
 				return web.Fail(err)

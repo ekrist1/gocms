@@ -107,7 +107,7 @@ In a template, `.Fields` has the values ready to use:
 
 ### Validation
 
-Separate rules with a pipe: `required|max:120`. The rules are `required`, `email`, `url`, `integer`, `numeric`, `min`, `max` and `in`. They also apply to entries created through the API, and to the fields inside groups, rows and blocks. Those messages have keys such as `blocks.0.heading`. Fields in rich text sets aren't checked.
+Separate rules with a pipe: `required|max:120`. The rules are `required`, `email`, `url`, `integer`, `numeric`, `min`, `max` and `in`. They also apply to entries created through the API, and to the fields inside groups, rows, blocks and rich text sets. From the API, those messages have the path to the value as their key, such as `blocks.0.heading` or, in a set, `content.2.attrs.values.heading`. Sets in rich text that is stored as a string aren't checked.
 
 ### Fieldsets
 

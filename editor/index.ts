@@ -5,6 +5,7 @@ import './asset-field.ts'
 import './asset-manager.ts'
 import { bardEditor } from './bard.ts'
 import './blueprint-builder.ts'
+import { within } from './controls.ts'
 import './custom-field.ts'
 import './navigation-editor.ts'
 import './nested-field.ts'
@@ -51,4 +52,11 @@ Alpine.start()
 
 for (const root of document.querySelectorAll<HTMLElement>('.bard'))
   // Those inside other fields have been started by them.
-  if (!root.closest('cms-form-control')) bardEditor(root)
+  if (!root.closest('cms-form-control'))
+    bardEditor(
+      root,
+      within(
+        JSON.parse(root.dataset.problems || '{}'),
+        root.dataset.handle || '',
+      ),
+    )

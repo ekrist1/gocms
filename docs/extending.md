@@ -260,7 +260,7 @@ Text is escaped as usual. If you return `template.HTML`, escape what people type
 
 ### Limits
 
-- Elements, `Check` and `Value` all work inside Group, Grid and Replicator fields. Sets in rich text show the element, but `Check` and `Value` don't run. Your [set's renderer](#render-your-own-sets) gets the stored value.
+- Elements, `Check` and `Value` all work inside Group, Grid and Replicator fields. In rich text sets, elements and `Check` work, but `Value` doesn't run. Your [set's renderer](#render-your-own-sets) gets the stored value.
 - The forms for terms and globals don't use blueprints.
 
 ## Render your own sets

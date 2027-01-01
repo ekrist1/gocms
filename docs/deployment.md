@@ -81,4 +81,4 @@ Without a token, the API no longer returns entries that their collection hides a
 ### Forms for groups, rows and blocks
 
 - Group, Grid and Replicator fields now have forms instead of JSON, and `checkboxes` fields have real checkboxes. If you copied `entry_form.html`, start again from the new version.
-- Validation rules and the checks of custom field types now apply inside these fields, also through the API. An entry that was accepted before can be refused until its nested values are corrected, including one with a required field in an empty group.
+- Validation rules and the checks of custom field types now apply inside these fields and in rich text sets, also through the API. An entry that was accepted before can be refused until its nested values are corrected, including one with a required field in an empty group.

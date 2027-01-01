@@ -13,6 +13,7 @@ Check these afterwards:
 
 - **Templates.** Antlers and Blade don't run here. Rewrite them as [Go templates](templates.md).
 - **Routes.** `{slug}` and `{{ slug }}` work. Other Antlers expressions don't.
+- **Protected content.** `protect` is kept as the name of a rule. Nobody can see the content until you add [a rule](content-access.md) with that name.
 - **Custom field types** and custom sets need your own code.
 - **Array and Table fields** are kept but edited as JSON. Replicator, Grid and Group fields have forms.
 - **Passwords are not imported.** Set a new one for each user with `PUT /api/cms/users/{user}`. Remove any plain-text `password` from the user files before you import, because it would be stored as it is.

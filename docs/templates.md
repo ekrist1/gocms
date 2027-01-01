@@ -118,12 +118,13 @@ Term pages have `.Term`, `.Taxonomy`, `.Entries`, `.Fields`, `.Title` and `.Site
 {{end}}
 ```
 
-Name several collections as `"blog,news"`, or all with `"*"`. Drafts, and entries their collection hides as [scheduled or expired](content-modelling.md#scheduling), are never included.
+Name several collections as `"blog,news"`, or all with `"*"`. Drafts, and entries their collection hides as [scheduled or expired](content-modelling.md#scheduling), are never included. [Protected entries](content-access.md) are left out for visitors who may not see them.
 
 | Name | Meaning |
 | --- | --- |
 | `limit`, `offset` | How many entries, and how many to skip |
 | `sort` | Fields separated by commas, with `-` for descending, or `random`. The default is the collection's sort order, or newest first |
+| `protected` | `true` to include [protected entries](content-access.md#in-templates) that the visitor may not open |
 | A field, such as `"tags" "go"` | The field is the value, or is a list that contains it. Give a list to match any of its values |
 | `"tags:not"` | The field is missing, or isn't the value and doesn't contain it |
 | `"title:contains"` | The text contains the value, in any case |
@@ -148,7 +149,7 @@ The links use Tailwind classes. To write your own, loop over `.Links`.
 
 ## Menus
 
-For an orderable collection, `cmsEntries`, `cmsPaginate` and `cmsCollection` list parents before their children in the saved order. An explicit `sort` overrides ordering. Use `cmsTree "pages"` to render the hierarchy with the same recursive template as a menu. A hidden parent hides its branch in the tree.
+For an orderable collection, `cmsEntries`, `cmsPaginate` and `cmsCollection` list parents before their children in the saved order. An explicit `sort` overrides ordering. Use `cmsTree "pages"` to render the hierarchy with the same recursive template as a menu. A hidden or protected parent hides its branch in the tree.
 
 `cmsNav` returns the items of a [menu](content-modelling.md#navigation), or nothing if there is no menu with that handle.
 
@@ -182,7 +183,7 @@ For an orderable collection, `cmsEntries`, `cmsPaginate` and `cmsCollection` lis
 | `.Entry` | The linked entry with its `.Fields`, or nothing |
 | `.Data` | Other values stored with the item |
 
-Entries that visitors can't see are left out, with what is below them.
+Entries that aren't published are left out, with what is below them. Links to [protected entries](content-access.md) stay.
 
 ## Template functions
 
@@ -196,6 +197,7 @@ These work in every view of your application.
 | `cmsEntry "pages" "about"` | One published entry, by slug, or nothing |
 | `cmsTree "pages"` | Published entries of an orderable collection, nested like menu items |
 | `cmsNav "main"` | The items of a menu. See [Menus](#menus) |
+| `cmsAllowed "members"` | Whether the visitor passes an [access rule](content-access.md#in-templates) |
 | `cmsTaxonomy "tags"` | All terms, with their own `.Fields` |
 | `cmsGlobal "site"` | The values of a global set, as they are stored |
 | `cmsGlobalFields "site"` | The values of a global set, [prepared by field type](#field-values) |

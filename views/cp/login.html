@@ -19,6 +19,16 @@
         <h1>{{.SiteName}}</h1>
     </header>
     <main>
+        {{if .Code}}
+        <form method="POST" action="{{.CPPrefix}}/login/code">
+            {{csrfField}}
+            <h2>Enter your code</h2>
+            {{if .ErrorMsg}}<div class="notice failure" role="alert">{{.ErrorMsg}}</div>{{end}}
+            <label>Code from your app, or a recovery code<input name="code" required autofocus autocomplete="one-time-code" class="control"></label>
+            <button type="submit" class="primary">Sign in</button>
+            <a class="hint" href="{{.CPPrefix}}/login">Sign in as someone else</a>
+        </form>
+        {{else}}
         <form method="POST" action="{{.CPPrefix}}/login">
             {{csrfField}}
             <h2>Sign in</h2>
@@ -28,6 +38,7 @@
             <label class="check"><input type="checkbox" name="remember" value="true">Remember me</label>
             <button type="submit" class="primary">Sign in</button>
         </form>
+        {{end}}
     </main>
 </body>
 </html>

@@ -99,10 +99,24 @@ type resolver struct {
 	schemas    map[string][]blueprint.ResolvedField
 	assets     map[string]*Asset
 	containers map[string]*models.AssetContainer
+	// collections are those that entries have been checked against.
+	collections map[string]*models.Collection
 }
 
 func (c *Controller) resolver(ctx context.Context) *resolver {
-	return &resolver{ctx: ctx, c: c, schemas: map[string][]blueprint.ResolvedField{}, assets: map[string]*Asset{}, containers: map[string]*models.AssetContainer{}}
+	return &resolver{ctx: ctx, c: c, schemas: map[string][]blueprint.ResolvedField{}, assets: map[string]*Asset{}, containers: map[string]*models.AssetContainer{}, collections: map[string]*models.Collection{}}
+}
+
+func (s *resolver) collection(handle string) (*models.Collection, error) {
+	if col, ok := s.collections[handle]; ok {
+		return col, nil
+	}
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(s.ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.collections[handle] = &col
+	return &col, nil
 }
 
 func (s *resolver) entry(e models.Entry) *Entry { return &Entry{Entry: e, s: s} }
@@ -294,7 +308,7 @@ func (s *resolver) entriesByID(ids []string) []*Entry {
 	if len(ids) == 0 {
 		return nil
 	}
-	q, err := models.PublicEntries(s.ctx)
+	q, err := s.visible()
 	if err != nil {
 		return nil
 	}

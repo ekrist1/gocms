@@ -11,7 +11,7 @@ GoCMS is a database-driven content management package for Laravel Go and Laravel
 - **Rich text and inline sets** using Tiptap and ProseMirror, with a `/` menu, image drop and paste, and tables. The Go renderer supports common Bard nodes and marks, plus callout, quote, code, image and CTA sets. Host applications can supply additional set renderers.
 - **Live preview** renders the unsaved entry with the frontend template in a sandboxed frame. Scripts inside the preview are disabled.
 - **S3 & Laravel Cloud Object Storage Assets**: Built directly on `go.laravel.com/storage` (no AWS SDK boilerplate), supporting direct uploads, image dimension extraction, presigned S3 upload URLs, and `cms:sync-assets`.
-- **Users, Roles, Groups & Personal Access Tokens**: Integrated with `go.laravel.com/auth` (`auth.Session[models.User]{}` + Bearer tokens + Statamic permission strings).
+- **Users, Roles, Groups & Personal Access Tokens**: A sign-in of their own, built on `go.laravel.com/auth`, with two-factor authentication, Bearer tokens and Statamic permission strings. Your application's users stay its own.
 - **SEO & Redirects**: Cascading Entry/Term -> Collection/Taxonomy -> Site SEO metadata injected via `go.laravel.com/head`, dynamic `/sitemap.xml` & `/robots.txt`, plus exact/wildcard/regex redirects (301/302/307/308/410) with hit tracking.
 - **Go `html/template` Frontend + Tailwind CSS + Alpine.js + Optional UI-SDK**: Toggle [UI-SDK Web Components](https://ui-sdk.dev/docs/web-components) on or off via `CMS_UI_SDK=true|false`. Override any package view in `resources/views/vendor/cms/`.
 

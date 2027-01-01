@@ -35,6 +35,8 @@ type Controller struct {
 	ImageDriver images.Driver
 	// RichTextImage is the size for images in rich text, or "" to show the files themselves.
 	RichTextImage string
+	// Access are the rules that decide who may see protected entries.
+	Access AccessRules
 }
 
 // EntryPageData is passed to entry frontend views (`cms::frontend.entry` or app overrides).
@@ -81,9 +83,12 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 		WhereEq("published", true).
 		First(r)
 	if err == nil {
-		col, _ := model.Query[models.Collection]().WhereEq("handle", entry.Collection).First(r)
+		col, err := model.Query[models.Collection]().WhereEq("handle", entry.Collection).First(r)
+		if err != nil && !db.IsNotFound(err) {
+			return web.Fail(err) // it may be protected
+		}
 		if entry.ComputeStatus(&col, time.Now()) == "published" {
-			return c.RenderEntry(r, entry, col)
+			return c.servePublished(r, entry, col)
 		}
 	}
 
@@ -113,7 +118,7 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 		}
 		layout := pickView(r, "layout", chosen("layout"), tax.Settings.V.Layout, c.Layout)
 
-		return renderPage(viewName, layout, TermPageData{
+		return c.personal(renderPage(viewName, layout, TermPageData{
 			Term:           term,
 			Taxonomy:       tax,
 			Entries:        entries,
@@ -123,7 +128,7 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 			UISDK:          c.UISDK,
 			UISDKScriptURL: c.UISDKScriptURL,
 			UISDKStyleURL:  c.UISDKStyleURL,
-		}, func(d *TermPageData, html template.HTML) { d.Content = html })
+		}, func(d *TermPageData, html template.HTML) { d.Content = html }))
 	}
 
 	return web.Abort(http.StatusNotFound)
@@ -228,7 +233,15 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			if err != nil {
 				return nil, err
 			}
-			return s.resolveTree(order.Items)
+			q, err := s.visible()
+			if err != nil {
+				return nil, err
+			}
+			ids, err := q.WhereEq("collection", handle).Pluck[string](ctx, "id")
+			if err != nil {
+				return nil, err
+			}
+			return s.resolveTree(models.KeepEntries(order.Items, ids))
 		},
 		"cmsNav": func(handle string) ([]*NavItem, error) {
 			return s.navigation(handle)
@@ -293,6 +306,9 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 				return nil
 			}
 			return data[key]
+		},
+		"cmsAllowed": func(rule string, entry ...any) (bool, error) {
+			return s.asks(rule, entry)
 		},
 		"cmsUISDK": func() bool {
 			return c.UISDK

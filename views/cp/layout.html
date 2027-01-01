@@ -50,6 +50,7 @@
         <label class="theme-picker"><cms-icon name="SunMoon"></cms-icon>Theme
           <select aria-label="Color theme" data-theme-picker><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
         </label>
+        <a href="{{$.Link "/account"}}"><cms-icon name="KeyRound"></cms-icon>Your account</a>
         <form method="POST" action="{{$.CPPrefix}}/logout">{{csrfField}}
           <button type="submit"><cms-icon name="LogOut"></cms-icon>Log out</button>
         </form>

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"time"
 
+	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
@@ -27,8 +29,10 @@ type User struct {
 	Data            db.JSON[map[string]any] `json:"data"`
 	LastLogin       *time.Time              `json:"last_login"`
 	RememberToken   *string                 `json:"-"`
-	CreatedAt       time.Time               `json:"created_at"`
-	UpdatedAt       time.Time               `json:"updated_at"`
+	// TwoFactor is set when the user signs in with a code as well.
+	TwoFactor *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
+	CreatedAt time.Time                                   `json:"created_at"`
+	UpdatedAt time.Time                                   `json:"updated_at"`
 }
 
 func (User) TableName() string { return "cms_users" }
@@ -40,6 +44,17 @@ func (u User) AuthRememberToken() string {
 		return ""
 	}
 	return *u.RememberToken
+}
+
+// TwoFactorAccount names the account in an authenticator app.
+func (u User) TwoFactorAccount() string { return u.Email }
+
+// TwoFactorCredentials returns nil for users without two-factor authentication.
+func (u User) TwoFactorCredentials() *auth.TwoFactorCredentials {
+	if u.TwoFactor == nil {
+		return nil
+	}
+	return &u.TwoFactor.Value
 }
 
 // EffectiveRoles returns the deduplicated list of role handles granted directly
@@ -153,3 +168,8 @@ type Group struct {
 }
 
 func (Group) TableName() string { return "cms_groups" }
+
+// ResetTwoFactor turns two-factor authentication off for someone who can't.
+func ResetTwoFactor(ctx context.Context, user *User) error {
+	return model.Update(ctx, user, db.Values{"two_factor": (*crypt.Encrypted[auth.TwoFactorCredentials])(nil)})
+}

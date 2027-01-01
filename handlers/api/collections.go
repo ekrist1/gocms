@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,16 @@ import (
 // CollectionsController handles REST API requests for Statamic collections, entries, and trees.
 type CollectionsController struct {
 	DefaultSite string
+	// Access are the handles of the rules that can protect entries.
+	Access []string
+}
+
+// refusesAccess answers a request with an access rule that doesn't exist.
+func (c *CollectionsController) refusesAccess(access string) *web.Response {
+	if access == "" || access == models.Public || slices.Contains(c.Access, access) {
+		return nil
+	}
+	return ErrorJSON(http.StatusUnprocessableEntity, "There is no access rule named "+strconv.Quote(access)+".")
 }
 
 type collectionPayload struct {
@@ -53,6 +64,9 @@ func (c *CollectionsController) StoreCollection(r *web.Request) *web.Response {
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	in.Handle = ensureHandle(in.Handle, in.Title)
+	if refused := c.refusesAccess(in.Settings.Access); refused != nil {
+		return refused
+	}
 	if in.Settings.Structure != nil && in.Settings.Structure.MaxDepth < 0 {
 		return ErrorJSON(422, "Maximum depth cannot be negative.")
 	}
@@ -85,6 +99,12 @@ func (c *CollectionsController) UpdateCollection(r *web.Request) *web.Response {
 	in, err := r.Bind[collectionPayload]()
 	if err != nil {
 		return web.Fail(err)
+	}
+	// One that is already there may be kept, also when its rule is gone.
+	if in.Settings.Access != col.Settings.V.Access {
+		if refused := c.refusesAccess(in.Settings.Access); refused != nil {
+			return refused
+		}
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
@@ -123,6 +143,7 @@ type entryPayload struct {
 	Date      *string        `json:"date"`
 	Order     *int64         `json:"order"`
 	Blueprint string         `json:"blueprint"`
+	Access    *string        `json:"access"`
 	Data      map[string]any `json:"data"`
 }
 
@@ -261,6 +282,12 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 		Blueprint:  bpHandle,
 		Data:       db.NewJSON(in.Data),
 	}
+	if in.Access != nil {
+		if refused := c.refusesAccess(*in.Access); refused != nil {
+			return refused
+		}
+		entry.Access = *in.Access
+	}
 	if entry.ID == "" {
 		entry.ID = uuid.NewString()
 	}
@@ -335,6 +362,12 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 			return ErrorJSON(http.StatusUnprocessableEntity, err.Error())
 		}
 		entry.Date = d
+	}
+	if in.Access != nil && *in.Access != entry.Access {
+		if refused := c.refusesAccess(*in.Access); refused != nil {
+			return refused
+		}
+		entry.Access = *in.Access
 	}
 	if in.Order != nil {
 		entry.Order = in.Order
@@ -414,7 +447,11 @@ func (c *CollectionsController) ShowTree(r *web.Request) *web.Response {
 		}
 		nodes = tree.Tree.V
 	}
-	if isAuthenticated(r) {
+	all, err := readsAll(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if all {
 		return Envelope(nodes)
 	}
 	q, err := models.PublicEntries(r)
@@ -425,20 +462,7 @@ func (c *CollectionsController) ShowTree(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return Envelope(publicNodes(nodes, ids))
-}
-
-// publicNodes leaves out entries that visitors can't see, and what is below them.
-func publicNodes(nodes []models.TreeNode, public []string) []models.TreeNode {
-	out := []models.TreeNode{}
-	for _, node := range nodes {
-		if node.Entry != "" && !slices.Contains(public, node.Entry) {
-			continue
-		}
-		node.Children = publicNodes(node.Children, public)
-		out = append(out, node)
-	}
-	return out
+	return Envelope(models.KeepEntries(nodes, ids))
 }
 
 func (c *CollectionsController) UpdateTree(r *web.Request) *web.Response {
@@ -491,9 +515,14 @@ func (c *CollectionsController) UpdateTree(r *web.Request) *web.Response {
 	return Envelope(tree.Tree.V)
 }
 
-// readableEntries queries every entry for users, and those that are public for visitors.
+// readableEntries queries every entry for those who may use the Control Panel,
+// and those that are public for others.
 func readableEntries(r *web.Request) (*model.Builder[models.Entry], error) {
-	if isAuthenticated(r) {
+	all, err := readsAll(r)
+	if err != nil {
+		return nil, err
+	}
+	if all {
 		return model.Query[models.Entry](), nil
 	}
 	return models.PublicEntries(r)

@@ -197,13 +197,17 @@ func (p *Panel) Guard() web.Middleware {
 		if r.Method == "GET" && r.IsPrefetch() {
 			session := r.Session()
 			session.Reflash()
-			if session.Has("cms_flash") || session.Has("cms_error") || session.Has("cms_new_token") {
+			if session.Has("cms_flash") || session.Has("cms_error") || session.Has("cms_new_token") || session.Has(ShowCodes) {
 				return web.NoContent().WithHeader("Cache-Control", "no-store")
 			}
 		}
 		return next(r)
 	})
 }
+
+// ShowCodes is the one-time session value that lets the account page show
+// recovery codes.
+const ShowCodes = "cms_show_codes"
 
 // Flash shows a message on the next page.
 func Flash(r *web.Request, message string) { r.Session().Flash("cms_flash", message) }

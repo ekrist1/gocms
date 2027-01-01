@@ -44,7 +44,7 @@ go run . serve
 
 `cms:make-user` creates a super administrator unless you add `--super=false`. Sign in at `/cp`.
 
-> GoCMS adds session authentication and API tokens for its own user model. If your application already registers these, set `CMS_REGISTER_AUTH=false`. Your authentication must then provide GoCMS's `models.User`.
+> The control panel and the REST API have a sign-in and tokens of their own, for GoCMS's own users. Your application can use Laravel Go's authentication for its users as usual.
 
 GoCMS answers any URL that your own routes don't, so its pages can live beside the rest of your application. Turn that off with `CMS_FRONTEND_ENABLED=false` if you only want the control panel or API.
 

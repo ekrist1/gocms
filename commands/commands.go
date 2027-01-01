@@ -64,6 +64,33 @@ func (cmd *MakeUser) Run(ctx context.Context, c *console.Console) error {
 	return nil
 }
 
+// ResetTwoFactor turns two-factor authentication off for a user who can't sign in.
+type ResetTwoFactor struct{ email string }
+
+func (*ResetTwoFactor) Name() string { return "cms:reset-two-factor" }
+func (*ResetTwoFactor) Description() string {
+	return "Turn off two-factor sign-in for a user who lost their phone and recovery codes"
+}
+
+func (cmd *ResetTwoFactor) Flags(flags *flag.FlagSet) {
+	flags.StringVar(&cmd.email, "email", "", "Email address of the user (required)")
+}
+
+func (cmd *ResetTwoFactor) Run(ctx context.Context, c *console.Console) error {
+	user, err := model.Query[models.User]().WhereEq("email", strings.ToLower(strings.TrimSpace(cmd.email))).First(ctx)
+	if db.IsNotFound(err) {
+		return fmt.Errorf("there is no user with the email address %q", cmd.email)
+	}
+	if err != nil {
+		return err
+	}
+	if err := models.ResetTwoFactor(ctx, &user); err != nil {
+		return err
+	}
+	c.Successf("Two-factor sign-in is off for %s", user.Email)
+	return nil
+}
+
 // ImportStatamic imports an existing Statamic CMS directory directly into GoCMS's database.
 type ImportStatamic struct {
 	DefaultSite string

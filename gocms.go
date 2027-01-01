@@ -16,8 +16,8 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	fw "go.laravel.com/middleware"
 	"go.laravel.com/routing"
 
 	"github.com/ekrist1/gocms/bard"
@@ -28,7 +28,6 @@ import (
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/middleware"
 	"github.com/ekrist1/gocms/migrations"
-	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
 )
 
@@ -89,6 +88,9 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	if _, ok := cfg.Images[cfg.RichTextImage]; !ok && cfg.RichTextImage != "" {
 		return fmt.Errorf("RichTextImage names the image preset %q, which isn't in Images", cfg.RichTextImage)
 	}
+	if err := cfg.Access.Check(); err != nil {
+		return err
+	}
 	c.cfg = cfg
 
 	app.Services(c)
@@ -117,6 +119,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		Images:         cfg.Images,
 		ImageDriver:    cfg.ImageDriver,
 		RichTextImage:  cfg.RichTextImage,
+		Access:         cfg.Access,
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
@@ -134,7 +137,10 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	cp.RegisterNav(cpPanel, cfg.DefaultSite)
 	cpCtrl := &cp.Controller{
 		Panel:          cpPanel,
-		RenderEntry:    frontCtrl.RenderEntry,
+		RenderEntry:    frontCtrl.Preview,
+		Access:         cfg.Access,
+		Session:        cp.Session{Prefix: cfg.CPPrefix},
+		TokenPrefix:    cfg.TokenPrefix,
 		AssetImage:     frontCtrl.AssetImage,
 		Templates:      cfg.Templates,
 		Layouts:        cfg.Layouts,
@@ -151,10 +157,10 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	}
 
 	app.Middleware(func(m *laravel.Middleware) {
-		if cfg.RegisterAuth {
-			m.Web.Append(auth.Session[models.User]{})
-			m.Tokens = true
-			m.TokenPrefix = cfg.TokenPrefix
+		for _, mw := range m.Web {
+			if start, ok := mw.(fw.StartSession); ok {
+				cpCtrl.Session.Store = start.Store
+			}
 		}
 		m.Web.Append(frontend.RememberRequest{})
 		if cfg.EnableRedirects {
@@ -183,6 +189,10 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		}
 	})
 
+	var ruleHandles []string
+	for _, rule := range cfg.Access {
+		ruleHandles = append(ruleHandles, rule.Handle)
+	}
 	if cfg.EnableAPI {
 		app.API(func(route *routing.Router, _ *config.Config) {
 			api.RegisterRoutes(route, api.RouteConfig{
@@ -191,12 +201,15 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 				DefaultDisk: cfg.AssetDisk,
 				PublicRead:  cfg.APIPublicRead,
 				MaxUpload:   cfg.MaxUploadSize,
+				Access:      ruleHandles,
+				TokenPrefix: cfg.TokenPrefix,
 			})
 		})
 	}
 
 	app.Commands(
 		&commands.MakeUser{},
+		&commands.ResetTwoFactor{},
 		&commands.ImportStatamic{DefaultSite: cfg.DefaultSite},
 		&commands.SyncAssets{},
 		&commands.MakeImages{Frontend: frontCtrl},

@@ -41,7 +41,11 @@ func serializeNavigation(r *web.Request, menu models.Tree) (map[string]any, erro
 		"created_at": menu.CreatedAt,
 		"updated_at": menu.UpdatedAt,
 	}
-	if isAuthenticated(r) {
+	all, err := readsAll(r)
+	if err != nil {
+		return nil, err
+	}
+	if all {
 		out["tree"] = menu.Tree.V
 	}
 	return out, nil

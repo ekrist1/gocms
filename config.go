@@ -20,6 +20,12 @@ type Site struct {
 // View is a template or layout that people can choose in the Control Panel.
 type View = frontend.View
 
+// AccessRule decides who may see protected entries.
+type AccessRule = frontend.AccessRule
+
+// AccessRules are the rules that people can choose in the Control Panel.
+type AccessRules = frontend.AccessRules
+
 // Config holds the runtime settings for the gocms Laravel Go package.
 // Every setting can be driven by environment variables (CMS_*) or overridden
 // in code via functional options passed to gocms.New(...).
@@ -77,11 +83,6 @@ type Config struct {
 	// UISDKStyleURL is the stylesheet URL for UI-SDK web components.
 	UISDKStyleURL string
 
-	// RegisterAuth automatically attaches auth.Session[models.User]{} and enables
-	// API personal access tokens (m.Tokens = true) when true (CMS_REGISTER_AUTH, default true).
-	// Set to false if the host application registers auth middleware itself.
-	RegisterAuth bool
-
 	// TokenPrefix is the prefix for issued API personal access tokens (CMS_TOKEN_PREFIX, default "cms_").
 	TokenPrefix string
 
@@ -103,6 +104,10 @@ type Config struct {
 
 	// ImageDriver makes them. The default makes WebP and needs nothing installed.
 	ImageDriver images.Driver
+
+	// Access are the rules for who may see protected collections and entries.
+	// Without any, everything that is published is public.
+	Access AccessRules
 
 	// SiteName is the brand title shown in the Control Panel and SEO defaults.
 	SiteName string
@@ -150,7 +155,6 @@ func configFromEnv(env *config.Env, appCfg *config.Config) Config {
 		UISDK:          env.Bool("CMS_UI_SDK", true),
 		UISDKScriptURL: env.String("CMS_UI_SDK_SCRIPT_URL", "https://ui-sdk.dev/web.js"),
 		UISDKStyleURL:  env.String("CMS_UI_SDK_STYLE_URL", "https://ui-sdk.dev/web.css"),
-		RegisterAuth:   env.Bool("CMS_REGISTER_AUTH", true),
 		TokenPrefix:    env.String("CMS_TOKEN_PREFIX", "cms_"),
 		SiteName:       siteName,
 		Layout:         env.String("CMS_LAYOUT", ""),

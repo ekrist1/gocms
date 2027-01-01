@@ -47,7 +47,7 @@ type options struct {
 // commas or "*", and then names and values in pairs.
 func (s *resolver) query(handles string, args []any) (*entryQuery, options, error) {
 	var opt options
-	q, err := models.PublicEntries(s.ctx)
+	q, err := s.listed(args)
 	if err != nil {
 		return nil, opt, err
 	}
@@ -77,6 +77,7 @@ func (s *resolver) query(handles string, args []any) (*entryQuery, options, erro
 		}
 		value := args[i+1]
 		switch name {
+		case "protected": // read by listed
 		case "sort":
 			opt.sort = fmt.Sprint(value)
 		case "limit", "offset", "per_page":
@@ -120,6 +121,23 @@ func (s *resolver) query(handles string, args []any) (*entryQuery, options, erro
 	}
 	q, err = order(q, opt.sort)
 	return q, opt, err
+}
+
+// listed starts a query of what the visitor may see, or of everything that is
+// published if the arguments ask for protected entries too.
+func (s *resolver) listed(args []any) (*entryQuery, error) {
+	for i := 0; i+1 < len(args); i += 2 {
+		if args[i] == "protected" {
+			all, ok := args[i+1].(bool)
+			if !ok {
+				return nil, errors.New("protected takes true or false")
+			}
+			if all {
+				return models.PublishedEntries(s.ctx)
+			}
+		}
+	}
+	return s.visible()
 }
 
 func order(q *entryQuery, sort string) (*entryQuery, error) {
@@ -287,9 +305,10 @@ func (s *resolver) paginate(handles string, args ...any) (*pagination.Paginator[
 
 type requestKey struct{}
 
-// RememberRequest lets template functions read the page number from the request.
+// RememberRequest lets template functions read the page number from the request,
+// and remember what the access rules answered.
 type RememberRequest struct{}
 
 func (RememberRequest) Handle(r *web.Request, next web.Next) *web.Response {
-	return next(r.WithContext(context.WithValue(r.Context(), requestKey{}, r)))
+	return next(r.WithContext(context.WithValue(context.WithValue(r.Context(), requestKey{}, r), visitorKey{}, &visitor{answers: map[string]bool{}})))
 }

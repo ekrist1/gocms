@@ -20,9 +20,11 @@ type CollectionStructure struct {
 
 // CollectionSettings mirrors Statamic's collection YAML/JSON settings.
 type CollectionSettings struct {
-	Routes              map[string]string    `json:"routes,omitempty" yaml:"routes,omitempty"`
-	Template            string               `json:"template,omitempty" yaml:"template,omitempty"`
-	Layout              string               `json:"layout,omitempty" yaml:"layout,omitempty"`
+	Routes   map[string]string `json:"routes,omitempty" yaml:"routes,omitempty"`
+	Template string            `json:"template,omitempty" yaml:"template,omitempty"`
+	Layout   string            `json:"layout,omitempty" yaml:"layout,omitempty"`
+	// Access is the rule that protects the entries, or "" for everyone.
+	Access              string               `json:"access,omitempty" yaml:"access,omitempty"`
 	Mount               string               `json:"mount,omitempty" yaml:"mount,omitempty"`
 	Dated               bool                 `json:"dated,omitempty" yaml:"dated,omitempty"`
 	PastDateBehavior    string               `json:"past_date_behavior,omitempty" yaml:"past_date_behavior,omitempty"`
@@ -71,20 +73,22 @@ func (c Collection) RoutePattern(site string) string {
 type Entry struct {
 	model.Model
 
-	ID         string                  `json:"id" db:",uuid"`
-	Site       string                  `json:"site"`
-	OriginID   *string                 `json:"origin_id"`
-	Published  bool                    `json:"published"`
-	Status     string                  `json:"status"`
-	Slug       string                  `json:"slug"`
-	URI        *string                 `json:"uri"`
-	Date       *time.Time              `json:"date"`
-	Order      *int64                  `json:"order"`
-	Collection string                  `json:"collection"`
-	Blueprint  string                  `json:"blueprint"`
-	Data       db.JSON[map[string]any] `json:"data"`
-	CreatedAt  time.Time               `json:"created_at"`
-	UpdatedAt  time.Time               `json:"updated_at"`
+	ID         string     `json:"id" db:",uuid"`
+	Site       string     `json:"site"`
+	OriginID   *string    `json:"origin_id"`
+	Published  bool       `json:"published"`
+	Status     string     `json:"status"`
+	Slug       string     `json:"slug"`
+	URI        *string    `json:"uri"`
+	Date       *time.Time `json:"date"`
+	Order      *int64     `json:"order"`
+	Collection string     `json:"collection"`
+	Blueprint  string     `json:"blueprint"`
+	// Access is a rule, [Public], or "" to follow the collection.
+	Access    string                  `json:"access"`
+	Data      db.JSON[map[string]any] `json:"data"`
+	CreatedAt time.Time               `json:"created_at"`
+	UpdatedAt time.Time               `json:"updated_at"`
 }
 
 func (Entry) TableName() string { return "entries" }

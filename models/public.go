@@ -2,18 +2,68 @@ package models
 
 import (
 	"context"
+	"slices"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
 
-// PublicEntries queries the entries that visitors may see: those that are
-// published and, where their collection hides future or past dates, not
-// scheduled or expired. It applies the same rules as [Entry.ComputeStatus].
-func PublicEntries(ctx context.Context) (*model.Builder[Entry], error) {
-	collections, err := model.Query[Collection]().Get(ctx)
+// Public is the access of an entry that everyone may see, also when its
+// collection is protected. An entry without access follows its collection.
+const Public = "public"
+
+// Protection returns the access rule that decides who may see the entry, or ""
+// if everyone may.
+func (e Entry) Protection(col *Collection) string {
+	access := e.Access
+	if access == "" && col != nil {
+		access = col.Settings.V.Access
+	}
+	if access == Public {
+		return ""
+	}
+	return access
+}
+
+// PublishedEntries queries the entries that are published and, where their
+// collection hides future or past dates, not scheduled or expired. It applies
+// the same rules as [Entry.ComputeStatus]. Protected entries are among them, so
+// use [PublicEntries] for what visitors see.
+func PublishedEntries(ctx context.Context) (*model.Builder[Entry], error) {
+	q, _, err := publishedEntries(ctx)
+	return q, err
+}
+
+// PublicEntries queries the published entries that aren't protected, or that
+// are protected by one of the rules in allowed.
+func PublicEntries(ctx context.Context, allowed ...string) (*model.Builder[Entry], error) {
+	q, collections, err := publishedEntries(ctx)
 	if err != nil {
 		return nil, err
+	}
+	open := append([]string{Public}, allowed...)
+	var closed []string
+	for _, col := range collections {
+		if access := col.Settings.V.Access; access != "" && !slices.Contains(open, access) {
+			closed = append(closed, col.Handle)
+		}
+	}
+	return q.WhereGroup(func(g *model.Builder[Entry]) *model.Builder[Entry] {
+		return g.WhereIn("access", open).OrWhereGroup(func(g *model.Builder[Entry]) *model.Builder[Entry] {
+			g = g.WhereEq("access", "")
+			if len(closed) > 0 {
+				g = g.WhereNotIn("collection", closed)
+			}
+			return g
+		})
+	}), nil
+}
+
+func publishedEntries(ctx context.Context) (*model.Builder[Entry], []Collection, error) {
+	collections, err := model.Query[Collection]().Get(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 	now := time.Now().UTC()
 	q := model.Query[Entry]().WhereEq("published", true)
@@ -35,5 +85,12 @@ func PublicEntries(ctx context.Context) (*model.Builder[Entry], error) {
 			hide(">=")
 		}
 	}
-	return q, nil
+	return q, collections, nil
+}
+
+// ShareAccess gives the translations of an entry the same access, because they
+// hold the same content.
+func ShareAccess(ctx context.Context, e *Entry) error {
+	_, err := model.Query[Entry]().WhereEq("origin_id", e.ID).Update(ctx, db.Values{"access": e.Access})
+	return err
 }

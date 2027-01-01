@@ -1,3 +1,4 @@
+import { afterSave } from './navigation.ts'
 import { html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { request } from './api.ts'
@@ -75,7 +76,8 @@ export class AssetManager extends PanelElement {
         '/asset-containers' + (handle ? '/' + handle : ''),
         { title, disk, settings },
       )
-      location.assign('?container=' + encodeURIComponent(saved.container))
+      if (this.isConnected)
+        afterSave('?container=' + encodeURIComponent(saved.container), 'Container saved.')
     } catch (e) {
       this.error = message(e)
       this.busy = false

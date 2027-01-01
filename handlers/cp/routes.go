@@ -69,6 +69,7 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		// Blueprints & Fieldsets
 		r.Get("/blueprints", c.BlueprintsIndex).Name("blueprints.index")
 		r.Post("/blueprints", c.BlueprintSave).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.save")
+		r.Post("/blueprints/sets/{set}/delete", c.SharedSetDelete).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.sets.delete")
 
 		// Assets
 		// Storage work on many or large files can take longer than an ordinary page.

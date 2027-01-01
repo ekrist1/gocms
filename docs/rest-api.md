@@ -14,7 +14,7 @@ A token has the permissions of its user. Use a separate user with a limited role
 
 ## What is public
 
-With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, public entries, taxonomies, terms, globals, menus, blueprints, fieldsets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
+With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, public entries, taxonomies, terms, globals, menus, blueprints, fieldsets, shared sets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
 
 Drafts, and entries their collection hides as [scheduled or expired](content-modelling.md#scheduling), are left out without a token, also from a collection's tree.
 
@@ -34,6 +34,7 @@ Paths are relative to `/api/cms`. Writes need a token and the permission listed 
 | Menus | `GET`, `POST /navigation` · `GET`, `PUT`, `DELETE /navigation/{navigation}` |
 | Blueprints | `GET`, `POST /blueprints` · `GET`, `PUT`, `DELETE /blueprints/{blueprint}` |
 | Fieldsets | `GET`, `POST /fieldsets` · `GET`, `PUT`, `DELETE /fieldsets/{fieldset}` |
+| Shared sets | `GET`, `POST /sets` · `GET`, `PUT`, `DELETE /sets/{set}` |
 | Asset containers | `GET`, `POST /assets/containers` · `GET`, `PUT`, `DELETE /assets/containers/{container}` |
 | Assets | `GET`, `POST /assets/{container}` · `GET`, `PUT`, `DELETE /assets/{container}/{path...}` · `POST /assets/{container}/presign` · `POST /assets/{container}/sync` |
 | Users | `GET`, `POST /users` · `GET`, `PUT`, `PATCH`, `DELETE /users/{user}` |

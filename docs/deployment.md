@@ -101,3 +101,7 @@ Without a token, the API no longer returns entries that their collection hides a
 - Sets can now be shown by a view such as `sets/video.html`. If your application already has views in a `sets` folder, check that none of them has the name of a set.
 - If you copied `blueprints.html`, add the `shown-sets` attribute from the new version.
 - Your own sets now come before the built-in ones in the `/` menu.
+
+### Shared sets
+
+Run the migrations: shared sets have a table of their own, `shared_sets`.

@@ -37,7 +37,7 @@
 {{if .Terms}}<div class="list-caption"><span>{{len .Terms}} {{if eq (len .Terms) 1}}term{{else}}terms{{end}}</span></div>{{end}}
 {{if and $edit (not .HasBlueprint)}}
 <dialog class="cp-modal" x-ref="dialog" aria-label="Term"{{if .FormError}} data-open{{end}}>
-  <form method="POST" action="{{.CPPrefix}}/taxonomies/{{.Taxonomy.Handle}}/terms" :action="$root.dataset.base+(form.id&&'/'+form.id)">
+  <form method="POST" action="{{.CPPrefix}}/taxonomies/{{.Taxonomy.Handle}}/terms" :action="$root.dataset.base+(form.id&&'/'+form.id)" data-cp-async>
     {{csrfField}}
     <header><cms-icon name="Tags"></cms-icon><h2 x-text="form.id?'Edit term':'Create term'">Create term</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
     <div class="modal-body">

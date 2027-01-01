@@ -1,10 +1,10 @@
 {{template "cms::cp.layout" .}}
 
 {{define "head"}}{{range .Scripts}}
-    <script type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
+    <script data-cp-field type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
 
 {{define "content"}}
-<form method="POST" action="{{.Action}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Site}}" class="entry-form" data-tab="{{.Active}}" x-data="publish" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}"{{if .Editable}} @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit()" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit()"{{end}}>
+<form method="POST" action="{{.Action}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Site}}" class="entry-form" data-tab="{{.Active}}" x-data="publish" :data-current-tab="tab" @input="changed()" @change="changed()" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" data-cp-async>
   {{csrfField}}
   <div class="page-heading entry-heading">
     <a class="icon-action" href="{{.Back}}" aria-label="Back to {{.BackTitle}}" title="Back to {{.BackTitle}}"><cms-icon name="ArrowLeft"></cms-icon></a>
@@ -12,9 +12,9 @@
     <span class="hint" x-show="dirty" x-cloak role="status">Unsaved changes</span>
     {{with .Address}}<a class="icon-action" href="{{.}}" target="_blank" rel="noopener" title="View saved page" aria-label="View saved page"><cms-icon name="ExternalLink"></cms-icon></a>{{end}}
     {{with .Blueprint}}<a class="secondary" href="{{.}}"><cms-icon name="Columns3"></cms-icon>Edit fields</a>{{end}}
-    {{if .Editable}}<button type="submit" class="primary">{{if .IsTerm}}Save term{{else}}Save changes{{end}}</button>{{end}}
+    {{if .Editable}}<button data-cp-save type="submit" class="primary">{{if .IsTerm}}Save term{{else}}Save changes{{end}}</button>{{end}}
   </div>
-  {{if .Errors}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon><div>Please correct the highlighted fields before saving.{{range .Errors}}{{range .}} <div>{{.}}</div>{{end}}{{end}}</div></div>{{end}}
+  {{if .Errors}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon><div>Please correct the highlighted fields before saving.{{range $path,$messages:=.Errors}}{{range $messages}} <div data-error-for="{{$path}}">{{.}}</div>{{end}}{{end}}</div></div>{{end}}
   <fieldset class="record-fields" {{if not .Editable}}disabled{{end}}>
   <div class="entry-grid grid lg:grid-cols-4 gap-6">
     <div class="lg:col-span-3 min-w-0 space-y-4">

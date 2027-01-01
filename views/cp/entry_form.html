@@ -1,10 +1,10 @@
 {{template "cms::cp.layout" .}}
 
 {{define "head"}}{{range .Scripts}}
-    <script type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
+    <script data-cp-field type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
 
 {{define "content"}}
-<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Site}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
+<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Site}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" :data-current-tab="tab" data-published="{{.Entry.Published}}" :data-preview-size="live ? (small ? 'small' : 'full') : ''" :class="live && 'previewing'" @input="changed()" @change="changed()" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" data-cp-async>
     {{csrfField}}
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
@@ -15,14 +15,14 @@
         {{if not .IsNew}}{{with .Entry.URI}}<a class="icon-action" href="{{.}}" target="_blank" rel="noopener" title="View saved page" aria-label="View saved page"><cms-icon name="ExternalLink"></cms-icon></a>{{end}}{{end}}
         <button type="button" class="secondary" :aria-pressed="live" @click="live=!live; if(live) refresh()"><cms-icon name="Monitor"></cms-icon><span x-text="live?'Close preview':'Live preview'">Live preview</span></button>
         {{if and .Collection.Settings.V.Revisions (not .IsNew)}}
-        <button x-ref="working" type="submit" class="secondary" name="intent" value="working">Save working copy</button>
+        <button data-cp-save type="submit" class="secondary" name="intent" value="working">Save working copy</button>
         <button type="submit" class="primary" name="intent" value="apply" x-text="published ? 'Publish changes' : 'Save as draft'">Apply changes</button>
         {{else}}
-        <button type="submit" class="primary">Save entry</button>
+        <button data-cp-save type="submit" class="primary">Save entry</button>
         {{end}}
     </div>
     {{if .RevisionID}}<div class="panel mb-4">Loaded version #{{.RevisionID}} for review. The current entry is unchanged. <a class="underline" href="{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}">Return to current entry</a></div>{{end}}
-    {{if .Errors}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon><div>Please correct the highlighted fields before saving.{{range .Errors}}{{range .}} <div>{{.}}</div>{{end}}{{end}}</div></div>{{end}}
+    {{if .Errors}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon><div>Please correct the highlighted fields before saving.{{range $path,$messages:=.Errors}}{{range $messages}} <div data-error-for="{{$path}}">{{.}}</div>{{end}}{{end}}</div></div>{{end}}
     <div class="workspace">
     <div class="entry-grid grid lg:grid-cols-4 gap-6">
       <div class="lg:col-span-3 min-w-0 space-y-4">

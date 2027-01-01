@@ -415,7 +415,7 @@ export class NavigationEditor extends EditorElement {
         ${this.editable
           ? html`<button
               type="button"
-              class="primary save-menu"
+              class="primary save-menu" data-cp-save
               ?disabled=${this.saving}
               @click=${() => this.save()}
             >

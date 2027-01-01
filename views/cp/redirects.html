@@ -40,7 +40,7 @@
 {{if .Redirects}}<div class="list-caption"><span>{{len .Redirects}} {{if eq (len .Redirects) 1}}redirect{{else}}redirects{{end}}. If several match, the oldest is used.</span></div>{{end}}
 
 <dialog class="cp-modal field-modal" x-ref="dialog" aria-label="Redirect"{{if .FormError}} data-open{{end}}>
-  <form method="POST" action="{{.CPPrefix}}/redirects" :action="$root.dataset.base+(form.id&&'/'+form.id)">
+  <form method="POST" action="{{.CPPrefix}}/redirects" :action="$root.dataset.base+(form.id&&'/'+form.id)" data-cp-async>
     {{csrfField}}
     <input type="hidden" name="enabled" :value="String(form.enabled)">
     <header><cms-icon name="ArrowRightLeft"></cms-icon><h2 x-text="form.id?'Edit redirect':'Create redirect'">Create redirect</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>

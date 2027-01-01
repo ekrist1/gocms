@@ -1166,3 +1166,441 @@ test('custom sets can be created, ordered and given an icon, and built-in ones t
   const offered = [...page.document.querySelectorAll('.slash-menu [role=option] b')].map((b) => b.textContent)
   assert.deepEqual(offered.slice(offered.indexOf('Video')), ['Video', 'Shown', 'Code snippet', 'Figure', 'Call to action'])
 })
+
+test('shared sets can be chosen, and a set of a field can be shared', async (t) => {
+  const { window } = new JSDOM(
+    `<cms-blueprint-builder kind="Blueprint" action="/cp/blueprints"></cms-blueprint-builder>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const sent = []
+  window.fetch = async (_, { body }) => {
+    sent.push({ kind: body.get('kind'), handle: body.get('handle'), data: JSON.parse(body.get('data_json')) })
+    return { ok: body.get('kind') === 'Set', url: '' }
+  }
+  const text = (handle, display) => ({ handle, field: { type: 'text', display } })
+  const shared = (handle, Title, ...fields) => ({ ID: 5, Kind: 'Set', Namespace: '', Handle: handle, Title, Data: { display: Title, fields } })
+  const el = window.document.querySelector('cms-blueprint-builder')
+  el.setAttribute(
+    'catalog',
+    JSON.stringify([
+      {
+        ID: 1, Kind: 'Blueprint', Namespace: 'collections.a', Handle: 'a', Title: 'A',
+        Data: { fields: [{ handle: 'text', field: { type: 'bard', sets: { own: { display: 'Own', order: 1, fields: [text('x', 'X')] }, gone: { shared: true, order: 2 } } } }] },
+      },
+      shared('film', 'Film', text('address', 'Address')),
+      shared('map', 'Map'),
+    ]),
+  )
+  window.eval(bundle)
+  await tick()
+  const settle = async () => {
+    await tick()
+    await tick()
+  }
+  const press = async (node) => {
+    node.click()
+    await settle()
+  }
+  const submit = async (form) => {
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+  }
+  const card = (handle) => [...el.querySelectorAll('.builder-section')].find((c) => c.querySelector('h2 code').textContent === handle)
+  await press(el.querySelector('.catalog-row'))
+  await press(el.querySelector('.inside-pill'))
+  assert.match(card('gone').textContent, /no longer exists/)
+
+  await press(el.querySelector('.use-shared'))
+  const picker = el.querySelector('.shared-picker')
+  input(window, picker.querySelector('[type=search]'), 'fil')
+  await settle()
+  assert.deepEqual([...picker.querySelectorAll('[type=checkbox]')].map((i) => i.value), ['film'])
+  const box = picker.querySelector('[type=checkbox]')
+  box.checked = true
+  box.dispatchEvent(new window.Event('change'))
+  await settle()
+  await submit(picker.querySelector('form'))
+  assert.match(card('film').textContent, /Film[\s\S]*Shared[\s\S]*Address/)
+  // Its fields are changed in the library, not here.
+  assert.equal(card('film').querySelector('.field-tile'), null)
+  assert.equal(card('film').querySelector('[title="Edit shared set"]').getAttribute('href'), '/cp/blueprints?kind=set&edit=%2Ffilm')
+
+  await press([...card('own').querySelectorAll('.builder-tools button')].at(-1))
+  await submit([...window.document.querySelectorAll('dialog[open] form')].at(-1))
+  assert.deepEqual(sent, [{ kind: 'Set', handle: 'own', data: { display: 'Own', fields: [text('x', 'X')] } }])
+  assert.match(card('own').textContent, /Shared/)
+  await submit(el.querySelector('#definition'))
+  assert.deepEqual(sent[1].data.tabs.main.sections[0].fields[0].field.sets, {
+    own: { shared: true, order: 1 },
+    gone: { shared: true, order: 2 },
+    film: { shared: true, order: 3 },
+  })
+})
+
+function panelPage(name, body = '') {
+  return `<title>${name}</title><body data-cp="/admin">
+    <div class="cp-frame"><aside id="navigation"><nav>
+      <a href="/admin/one">One</a><a href="/admin/two">Two</a>
+      <span aria-current="page">${name}</span>
+    </nav></aside><main tabindex="-1">${body}</main></div></body>`
+}
+
+function openPanel(t, content = '') {
+  const { window } = new JSDOM(panelPage('start', content), {
+    runScripts: 'outside-only',
+    url: 'https://test.local/admin',
+    pretendToBeVisual: true,
+  })
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  window.eval(bundle)
+  return window
+}
+
+const htmlPage = (html) =>
+  new Response(html, {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+  })
+
+test('panel visits preserve the shell and mount editors and dialogs across history', async (t) => {
+  const window = openPanel(t)
+  const doc = window.document
+  const sidebar = doc.querySelector('aside')
+  const nav = sidebar.querySelector('nav')
+  nav.scrollTop = 54
+  window.fetch = async (url) =>
+    htmlPage(
+      url.endsWith('/one')
+        ? panelPage(
+            'one',
+            `
+      <div x-data="{label:'Ready'}"><span x-text="label"></span></div>
+      <div class="bard" data-sets="{}" x-ignore><textarea>[]</textarea></div>
+      <dialog data-open></dialog>`,
+          )
+        : panelPage('start'),
+    )
+  const navigated = () =>
+    new Promise((resolve) =>
+      doc.addEventListener('cms-navigated', resolve, { once: true }),
+    )
+  let ready = navigated()
+  nav.querySelector('a').click()
+  await ready
+  await tick()
+  assert.equal(doc.title, 'one')
+  assert.equal(doc.querySelector('main span').textContent, 'Ready')
+  assert.equal(doc.querySelector('dialog').open, true)
+  assert.equal(nav.querySelector('[aria-current]').textContent, 'one')
+  assert.equal(nav.scrollTop, 54)
+  const editor = doc.querySelector('.ProseMirror').editor
+  assert.equal(editor.isDestroyed, false)
+  ready = navigated()
+  window.history.back()
+  await ready
+  assert.equal(editor.isDestroyed, true)
+  assert.equal(doc.title, 'start')
+  ready = navigated()
+  window.history.forward()
+  await ready
+  assert.equal(doc.querySelector('aside'), sidebar)
+  assert.equal(doc.querySelectorAll('.ProseMirror').length, 1)
+  assert.equal(window.location.pathname, '/admin/one')
+})
+
+test('only the latest panel response can commit a visit', async (t) => {
+  const window = openPanel(t)
+  const doc = window.document
+  const requests = []
+  window.fetch = (_, { signal }) =>
+    new Promise((resolve) => requests.push({ resolve, signal }))
+  const [one, two] = doc.querySelectorAll('nav a')
+  one.click()
+  two.click()
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(doc.querySelector('main').getAttribute('aria-busy'), 'true')
+  requests[1].resolve(htmlPage(panelPage('two')))
+  await tick()
+  requests[0].resolve(htmlPage(panelPage('one')))
+  await tick()
+  assert.equal(doc.title, 'two')
+  assert.equal(window.history.length, 2)
+  assert.equal(doc.querySelector('main').hasAttribute('aria-busy'), false)
+})
+
+test('panel navigation leaves native links alone and respects unsaved changes', async (t) => {
+  const window = openPanel(t)
+  const doc = window.document
+  const link = doc.querySelector('a')
+  for (const html of [
+    'href="/admin-other"',
+    'href="/admin" download',
+    'href="/admin" target="_blank"',
+    'href="#anchor"',
+    'href="/admin" data-cp-reload',
+  ]) {
+    doc.querySelector('main').innerHTML = `<a ${html}>Native</a>`
+    let intercepted
+    window.addEventListener(
+      'click',
+      (event) => {
+        intercepted = event.defaultPrevented
+        event.preventDefault()
+      },
+      { once: true },
+    )
+    doc.querySelector('main a').click()
+    assert.equal(intercepted, false, html)
+  }
+  doc.querySelector('main').innerHTML = '<form data-dirty="true"></form>'
+  let requests = 0
+  window.fetch = async () => {
+    requests++
+    return htmlPage(panelPage('one'))
+  }
+  link.click()
+  doc.querySelector('dialog footer button').click()
+  await tick()
+  assert.equal(requests, 0)
+  link.click()
+  doc.querySelector('dialog footer [type=submit]').click()
+  await tick()
+  assert.equal(requests, 1)
+  assert.equal(doc.title, 'one')
+})
+
+const entryForm = `<form class="entry-form" data-cp-async method="post" action="/admin/entries/9"
+  x-data="publish" data-tab="0" :data-dirty="String(dirty)" @input="changed()">
+  <input name="_token" value="csrf">
+  <div class="publish-field"><input id="f-title" name="field[title]" value="New title"></div>
+  <button type="submit" data-cp-save name="intent" value="working">Save working copy</button>
+  <button type="submit" name="intent" value="apply">Publish</button>
+</form>`
+
+test('keyboard saves include the working-copy intent and follow the redirected URL once', async (t) => {
+  const window = openPanel(t, entryForm)
+  const doc = window.document
+  const requests = []
+  window.fetch = (url, options) =>
+    new Promise((resolve) => {
+      requests.push({ url, options, resolve })
+    })
+  const shortcut = () =>
+    doc.dispatchEvent(
+      new window.KeyboardEvent('keydown', {
+        key: 's',
+        metaKey: true,
+        cancelable: true,
+      }),
+    )
+  const sidebar = doc.querySelector('aside')
+  const dialog = doc.createElement('dialog')
+  doc.body.append(dialog)
+  dialog.showModal()
+  shortcut()
+  assert.equal(requests.length, 0)
+  dialog.close()
+  shortcut()
+  shortcut()
+  doc.querySelector('form').requestSubmit()
+  assert.equal(requests.length, 1)
+  const { url, options, resolve } = requests[0]
+  assert.equal(url, 'https://test.local/admin/entries/9')
+  assert.equal(options.method, 'POST')
+  assert.deepEqual(Object.fromEntries(options.body), {
+    _token: 'csrf',
+    'field[title]': 'New title',
+    intent: 'working',
+  })
+  const response = htmlPage(
+    panelPage(
+      'saved',
+      '<div class="cp-page"><div class="notice success">Working copy saved.</div></div>',
+    ),
+  )
+  Object.defineProperties(response, {
+    redirected: { value: true },
+    url: { value: url + '?revision=4' },
+  })
+  resolve(response)
+  await tick()
+  assert.equal(window.location.search, '?revision=4')
+  assert.equal(doc.querySelector('aside'), sidebar)
+  assert.equal(doc.querySelector('main .notice'), null)
+  assert.match(doc.querySelector('.cp-toast').textContent, /Working copy saved/)
+  doc.querySelector('.cp-toast button').click()
+  assert.equal(doc.querySelector('.cp-toast'), null)
+})
+
+test('validation keeps the current editor, reports field errors and avoids POST history', async (t) => {
+  const window = openPanel(t, entryForm)
+  const doc = window.document
+  const input = doc.querySelector('#f-title')
+  input.value = 'Rejected'
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  let intent
+  window.fetch = async (_, { body }) => {
+    intent = body.get('intent')
+    return new Response(
+      panelPage(
+        'rejected',
+        `<form class="entry-form" data-tab="1">
+      <div class="notice failure"><div data-error-for="title">Pick another title.</div></div>
+    </form>`,
+      ),
+      { status: 422, headers: { 'Content-Type': 'text/html' } },
+    )
+  }
+  doc.querySelector('button[value=apply]').click()
+  await tick()
+  assert.equal(intent, 'apply')
+  assert.equal(doc.querySelector('#f-title'), input)
+  assert.equal(input.value, 'Rejected')
+  assert.equal(
+    doc.querySelector('.field-error').textContent,
+    'Pick another title.',
+  )
+  assert.equal(doc.querySelector('form').dataset.dirty, 'true')
+  assert.equal(doc.querySelector('main').inert, false)
+  assert.equal(window.location.pathname, '/admin')
+  assert.equal(window.history.length, 1)
+})
+
+test('failed saves never replay a POST or discard edits', async (t) => {
+  const window = openPanel(t, entryForm)
+  const doc = window.document
+  const input = doc.querySelector('#f-title')
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  let posts = 0
+  window.fetch = async () => {
+    posts++
+    if (posts === 1) throw Error('offline')
+    return new Response('', { status: 419 })
+  }
+  doc.querySelector('[data-cp-save]').click()
+  await tick()
+  assert.equal(posts, 1)
+  assert.match(
+    doc.querySelector('[role=alert]').textContent,
+    /could not confirm/i,
+  )
+  doc.querySelector('[data-cp-save]').click()
+  await tick()
+  assert.equal(posts, 2)
+  assert.match(
+    doc.querySelector('[role=alert]').textContent,
+    /session expired/i,
+  )
+  assert.equal(doc.querySelector('#f-title'), input)
+  assert.equal(doc.querySelector('form').dataset.dirty, 'true')
+  assert.equal(doc.querySelector('.cp-toast'), null)
+})
+
+test('a listing prefetch is consumed once, while other routes stay native until clicked', async (t) => {
+  const window = openPanel(t)
+  const doc = window.document
+  const link = doc.querySelector('nav a')
+  const requests = []
+  window.fetch = async (url, options) => {
+    requests.push([url, options.headers.Purpose])
+    return htmlPage(panelPage('blog'))
+  }
+  const hover = (path) => {
+    link.href = '/admin/' + path
+    link.dispatchEvent(
+      new window.PointerEvent('pointerover', {
+        bubbles: true,
+        pointerType: 'mouse',
+      }),
+    )
+  }
+  for (const path of [
+    'users',
+    'forms',
+    'collections/blog/create',
+    'collections/blog?settings=1',
+  ]) {
+    hover(path)
+    await new Promise((resolve) => setTimeout(resolve, 130))
+  }
+  assert.equal(requests.length, 0)
+  hover('collections/blog')
+  await new Promise((resolve) => setTimeout(resolve, 140))
+  assert.deepEqual(requests, [
+    ['https://test.local/admin/collections/blog', 'prefetch'],
+  ])
+  assert.equal(doc.title, 'start')
+  link.click()
+  await tick()
+  assert.equal(doc.title, 'blog')
+  assert.equal(requests.length, 1)
+})
+
+test('speculative requests never replace an actual visit on failure or after edits', async (t) => {
+  for (const edit of [true, false]) {
+    const window = openPanel(t)
+    const doc = window.document
+    const link = doc.querySelector('nav a')
+    link.href = '/admin/collections'
+    let attempts = 0
+    window.fetch = async () => {
+      if (++attempts === 1) {
+        if (!edit) throw Error('prefetch failed')
+        return htmlPage(panelPage('stale'))
+      }
+      return htmlPage(panelPage('fresh'))
+    }
+    link.focus()
+    await new Promise((resolve) => setTimeout(resolve, 140))
+    if (edit) doc.dispatchEvent(new window.Event('input'))
+    link.click()
+    await tick()
+    assert.equal(doc.title, 'fresh')
+    assert.equal(attempts, 2)
+  }
+})
+
+test('history restores list filters, scroll and the editor tab without storing drafts', async (t) => {
+  const list = `<div class="filter-bar" x-data="{q:'',status:''}">
+    <input type="search" x-model="q">
+    <select x-model="status"><option value="">All</option><option value="draft">Draft</option></select>
+    <span x-text="q + status"></span></div>`
+  const window = openPanel(t, list)
+  const doc = window.document
+  const main = doc.querySelector('main')
+  const frame = () =>
+    new Promise((resolve) => window.requestAnimationFrame(resolve))
+  const visit = async (go) => {
+    const done = new Promise((resolve) =>
+      doc.addEventListener('cms-navigated', resolve, { once: true }),
+    )
+    go()
+    await done
+    await frame()
+  }
+  window.fetch = async (url) =>
+    htmlPage(
+      url.endsWith('/one')
+        ? panelPage(
+            'edit',
+            '<form class="entry-form" data-tab="0"><input value="original"><details class="panel"></details></form>',
+          )
+        : panelPage('list', list),
+    )
+  main.querySelector('input').value = 'news'
+  main.querySelector('select').value = 'draft'
+  main.scrollTop = 320
+  await visit(() => doc.querySelector('nav a').click())
+  main.querySelector('form').dataset.currentTab = '-1'
+  main.querySelector('details').open = true
+  main.querySelector('input').value = 'unsaved'
+  await visit(() => window.history.back())
+  assert.equal(main.querySelector('span').textContent, 'newsdraft')
+  assert.equal(main.scrollTop, 320)
+  await visit(() => window.history.forward())
+  assert.equal(main.querySelector('form').dataset.tab, '-1')
+  assert.equal(main.querySelector('details').open, true)
+  assert.equal(main.querySelector('input').value, 'original')
+})

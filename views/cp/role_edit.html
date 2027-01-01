@@ -6,12 +6,12 @@
   <h1>{{.Role.Title}}</h1>
   {{if .Editable}}
   <form method="POST" action="{{.Link "/roles"}}/{{.Role.Handle}}/delete" data-confirm="Delete “{{.Role.Title}}”? Everyone with this role loses it.">{{csrfField}}<button class="secondary"><cms-icon name="Trash2"></cms-icon>Delete role</button></form>
-  <button type="submit" form="role" class="primary">Save changes</button>
+  <button data-cp-save type="submit" form="role" class="primary">Save changes</button>
   {{end}}
 </div>
 {{with .Error}}<div class="notice failure" role="alert"><cms-icon name="CircleAlert"></cms-icon>{{.}}</div>{{end}}
 {{if not .Editable}}<p class="hint values-note">You can look at this role but not change it, because it has access that you don’t have.</p>{{end}}
-<form id="role" method="POST" action="{{.Link "/roles"}}/{{.Role.Handle}}" x-data="{dirty:false}" :data-dirty="dirty" @input="dirty=true" @discard="dirty=false">
+<form id="role" method="POST" action="{{.Link "/roles"}}/{{.Role.Handle}}" x-data="{dirty:false}" :data-dirty="dirty" @input="dirty=true" @discard="dirty=false" data-cp-async>
   {{csrfField}}
   <fieldset class="record-fields" {{if not .Editable}}disabled{{end}}>
     <section class="setting-group">

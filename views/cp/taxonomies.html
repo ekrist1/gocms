@@ -22,7 +22,7 @@
 </div>
 {{if $configure}}
 <dialog class="cp-modal" id="create-taxonomy" aria-label="Create taxonomy"{{if .Form.Error}} data-open{{end}}>
-  <form method="POST" action="{{.Link "/taxonomies"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}">
+  <form method="POST" action="{{.Link "/taxonomies"}}" x-data="naming" data-title="{{.Form.Title}}" data-handle="{{.Form.Handle}}" data-cp-async>
     {{csrfField}}
     <header><cms-icon name="Tags"></cms-icon><h2>Create taxonomy</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
     <div class="modal-body">

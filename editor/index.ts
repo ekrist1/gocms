@@ -1,10 +1,11 @@
 import './panel.ts'
 import Alpine from 'alpinejs'
 import { pickAssets } from './asset-browser.ts'
-import { lookup } from './asset-data.ts'
+import { startNavigation } from './navigation.ts'
+import { loadLibrary, lookup } from './asset-data.ts'
 import './asset-field.ts'
 import './asset-manager.ts'
-import { bardEditor } from './bard.ts'
+import { bardEditor, destroyEditors } from './bard.ts'
 import './blueprint-builder.ts'
 import { within } from './controls.ts'
 import './custom-field.ts'
@@ -57,13 +58,23 @@ window.cmsBardEditor = bardEditor
 window.Alpine = Alpine
 Alpine.start()
 
-for (const root of document.querySelectorAll<HTMLElement>('.bard'))
-  // Those inside other fields have been started by them.
-  if (!root.closest('cms-form-control'))
-    bardEditor(
-      root,
-      within(
-        JSON.parse(root.dataset.problems || '{}'),
-        root.dataset.handle || '',
-      ),
-    )
+function mountPage() {
+  document
+    .querySelectorAll<HTMLDialogElement>('dialog[data-open]')
+    .forEach((dialog) => dialog.showModal())
+  for (const root of document.querySelectorAll<HTMLElement>('.bard'))
+    // Those inside other fields have been started by them.
+    if (!root.closest('cms-form-control'))
+      bardEditor(
+        root,
+        within(
+          JSON.parse(root.dataset.problems || '{}'),
+          root.dataset.handle || '',
+        ),
+      )
+}
+mountPage()
+startNavigation(mountPage, (page) => {
+  destroyEditors()
+  loadLibrary(page)
+})

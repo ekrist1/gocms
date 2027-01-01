@@ -2,11 +2,11 @@
 
 {{define "content"}}
 {{$robots := .SiteSEO.Robots | default "index, follow"}}{{$card := .SiteSEO.TwitterCard | default "summary_large_image"}}
-<form method="POST" action="{{.CPPrefix}}/seo" class="settings-form" x-data="seo" data-image="{{.SiteSEO.OGImage}}" data-image-url="{{.ImageURL}}" data-site="{{.SiteName}}" :data-dirty="dirty" @input="read();dirty=true" @change="read();dirty=true" @discard="dirty=false">
+<form method="POST" action="{{.CPPrefix}}/seo" class="settings-form" x-data="seo" data-image="{{.SiteSEO.OGImage}}" data-image-url="{{.ImageURL}}" data-site="{{.SiteName}}" :data-dirty="dirty" @input="read();dirty=true" @change="read();dirty=true" @discard="dirty=false" data-cp-async>
   {{csrfField}}
   <div class="page-heading">
     <h1>SEO defaults</h1>
-    <button type="submit" class="primary">Save changes</button>
+    <button data-cp-save type="submit" class="primary">Save changes</button>
   </div>
   <p class="hint values-note">Used on every page that doesn’t set its own.</p>
 

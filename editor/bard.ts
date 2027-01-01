@@ -211,6 +211,12 @@ interface Config {
   builtin_sets?: unknown
 }
 
+const cleanup = new WeakMap<HTMLElement, () => void>()
+export function destroyEditors() {
+  for (const root of document.querySelectorAll<HTMLElement>('.bard'))
+    cleanup.get(root)?.()
+}
+
 /**
  * Starts the editor on its textarea. Returns a function that ends it.
  *
@@ -577,5 +583,10 @@ export function bardEditor(root: HTMLElement, problems: Problems = {}) {
   })
   const permanent = states.length
   visual()
-  return () => editor?.destroy()
+  const destroy = () => {
+    cleanup.delete(root)
+    if (!editor.isDestroyed) editor.destroy()
+  }
+  cleanup.set(root, destroy)
+  return destroy
 }

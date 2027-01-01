@@ -14,4 +14,5 @@ var All = []db.Migration{
 	{Name: "2026_01_01_000007_create_cms_seo_redirects_tables", Run: createCMSSEORedirectsTables},
 	{Name: "2027_01_01_000008_create_cms_entry_revisions", Run: createEntryRevisions},
 	{Name: "2027_01_01_000009_create_asset_folders", Run: createAssetFolders},
+	{Name: "2027_01_01_000010_create_shared_sets", Run: createSharedSets},
 }

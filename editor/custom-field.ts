@@ -15,15 +15,16 @@ export interface FieldType {
 // without reporting it.
 const copy = (value: unknown) => JSON.parse(JSON.stringify(value ?? null))
 
+let source: string | undefined
 let types: Record<string, FieldType> | undefined
 /** The field types from other packages that have an element. */
 export function fieldType(type: string | undefined): FieldType | undefined {
-  if (!types) {
-    const form = document.querySelector<HTMLElement>('[data-field-types]')
-    types = JSON.parse(form?.dataset.fieldTypes || '{}') as Record<
-      string,
-      FieldType
-    >
+  const form =
+    document.querySelector<HTMLElement>('[data-field-types]')?.dataset
+      .fieldTypes
+  if (!types || form !== source) {
+    source = form
+    types = JSON.parse(form || '{}') as Record<string, FieldType>
   }
   return type && Object.hasOwn(types, type) ? types[type] : undefined
 }

@@ -1,3 +1,4 @@
+import { afterSave } from './navigation.ts'
 import { slug } from './text.ts'
 import { html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
@@ -47,7 +48,25 @@ interface Data {
   fields?: FieldRow[]
   [key: string]: unknown
 }
-type Kind = 'Blueprint' | 'Fieldset'
+type Kind = 'Blueprint' | 'Fieldset' | 'Set'
+const kinds: Record<Kind, { icon: string; query: string; empty: string }> = {
+  Blueprint: {
+    icon: 'Columns3',
+    query: '',
+    empty: 'Create a blueprint to define your first form.',
+  },
+  Fieldset: {
+    icon: 'ListTree',
+    query: '?kind=fieldset',
+    empty: 'Create a fieldset to reuse fields across blueprints.',
+  },
+  Set: {
+    icon: 'Blocks',
+    query: '?kind=set',
+    empty:
+      'Create a set, such as a video or a product, to use in the rich text and blocks of any blueprint.',
+  },
+}
 // The capitals come from the Go struct.
 interface Definition {
   ID: number
@@ -96,7 +115,19 @@ const parseOptions = (text: string) =>
       }),
   )
 
-/** Lists blueprints or fieldsets, and edits their tabs, sections and fields. */
+/** Every object of sets in a definition, however deep. */
+function allSets(value: unknown): Record<string, SetConfig>[] {
+  if (!value || typeof value !== 'object') return []
+  const { sets } = value as { sets?: unknown }
+  return [
+    ...(sets && typeof sets === 'object' && !Array.isArray(sets)
+      ? [sets as Record<string, SetConfig>]
+      : []),
+    ...Object.values(value).flatMap(allSets),
+  ]
+}
+
+/** Lists blueprints, fieldsets or shared sets, and edits their tabs, sections and fields. */
 @customElement('cms-blueprint-builder')
 export class BlueprintBuilder extends EditorElement {
   @property() heading = ''
@@ -136,10 +167,14 @@ export class BlueprintBuilder extends EditorElement {
     follows: boolean
   } | null = null
   @state() private fieldError = ''
+  // The shared sets being chosen for a field.
+  @state() private picking: { query: string; chosen: string[] } | null = null
   // Whether to choose the next field's type after adding this one.
   private another = false
   // Whether to go on to what is inside the field after storing it.
   private goInside = false
+  // Whether the handle of a new shared set was typed, instead of following its name.
+  private ownHandle = false
   private dragged: { section: Section; index: number } | null = null
 
   private fieldIcon(row: FieldRow) {
@@ -150,8 +185,9 @@ export class BlueprintBuilder extends EditorElement {
   private type(handle = 'text') {
     return allTypes(this.types).find((t) => t.handle === handle)
   }
-  private get isSet() {
-    return this.item?.Kind === 'Fieldset'
+  // Fieldsets and shared sets are one list of fields, without tabs.
+  private get flat() {
+    return !!this.item && this.item.Kind !== 'Blueprint'
   }
   private get tabs() {
     return this.item?.Data.tabs || {}
@@ -160,7 +196,7 @@ export class BlueprintBuilder extends EditorElement {
     if (!this.item) return []
     const field = this.inside.at(-1)
     if (field) return hasSets(field.type) ? this.sets(field) : [this.own(field)]
-    return this.isSet
+    return this.flat
       ? [this.item.Data as Section]
       : this.tabs[this.tab]?.sections || []
   }
@@ -174,6 +210,17 @@ export class BlueprintBuilder extends EditorElement {
     const list = (sets: Record<string, unknown>): Section[] =>
       inOrder(sets).flatMap(([handle, config]) => {
         if (config.sets) return list(config.sets)
+        if (config.shared) {
+          const data = this.shared(handle)?.Data as SetConfig | undefined
+          return [
+            {
+              fields: [],
+              display: data?.display || handle,
+              instructions: data?.instructions,
+              set: { handle, config, within: sets },
+            },
+          ]
+        }
         return [
           {
             ...this.own(config),
@@ -185,12 +232,37 @@ export class BlueprintBuilder extends EditorElement {
       })
     return list((field.sets as Record<string, unknown>) ?? {})
   }
+  /** A set in the library. */
+  private shared(handle: string) {
+    return this.catalog.find((i) => i.Kind === 'Set' && i.Handle === handle)
+  }
+  // The definitions that use a shared set, apart from the set itself.
+  private uses(handle: string) {
+    return this.catalog.filter(
+      (i) =>
+        !(i.Kind === 'Set' && i.Handle === handle) &&
+        allSets(i.Data).some((sets) => sets[handle]?.shared),
+    )
+  }
+  private link(item: Definition) {
+    const { query } = kinds[item.Kind]
+    const edit = encodeURIComponent(item.Namespace + '/' + item.Handle)
+    return this.action + (query ? query + '&' : '?') + 'edit=' + edit
+  }
+  // The handles that the fields here can't have, since rows store them already.
+  // A shared set can be in both blocks and rich text.
+  private get reserved(): string[] {
+    const type =
+      this.inside.at(-1)?.type ??
+      (this.item?.Kind === 'Set' ? 'replicator' : '')
+    return reserved[type] ?? []
+  }
   // The handles that a field of a section can't use.
   private taken(section: Section, except?: FieldRow) {
     const type = this.inside.at(-1)?.type
     const lists = type ? [section] : this.groups(this.item!.Data)
     return new Set([
-      ...(type ? (reserved[type] ?? []) : []),
+      ...this.reserved,
       ...lists.flatMap((s) =>
         s.fields.filter((f) => f !== except).map((f) => f.handle),
       ),
@@ -223,7 +295,7 @@ export class BlueprintBuilder extends EditorElement {
   }
   // Every list of fields in the definition.
   private groups(data: Data): Section[] {
-    return this.isSet
+    return this.flat
       ? [data as Section]
       : Object.values(data.tabs || {}).flatMap((t) => t.sections)
   }
@@ -235,12 +307,13 @@ export class BlueprintBuilder extends EditorElement {
 
   private open(item: Definition) {
     this.item = structuredClone(item)
+    this.ownHandle = false
     const data = (this.item.Data ??= {})
     this.inside = []
     this.raw = null
     this.error = ''
     this.dirty = false
-    if (this.isSet) {
+    if (this.flat) {
       data.fields ??= []
       return
     }
@@ -282,7 +355,7 @@ export class BlueprintBuilder extends EditorElement {
       Title: '',
       Handle: '',
       Namespace: '',
-      Data: this.kind === 'Fieldset' ? { fields: [] } : { tabs: { main } },
+      Data: this.kind === 'Blueprint' ? { tabs: { main } } : { fields: [] },
     })
   }
   private async close() {
@@ -420,14 +493,124 @@ export class BlueprintBuilder extends EditorElement {
     if (icon) config.icon = icon
     const sets = old?.within ?? ((field.sets ??= {}) as Record<string, unknown>)
     if (old && old.handle !== handle) delete sets[old.handle]
-    // A new set goes last, also when the others have an order.
-    if (!old) {
-      const orders = inOrder(sets).map(([, set]) => set.order ?? 0)
-      const last = Math.max(0, ...orders)
-      if (last) config.order = last + 1
-    }
+    if (!old) this.putLast(sets, config)
     sets[handle] = config
     return ''
+  }
+
+  // A new set goes last, also when the others have an order.
+  private putLast(sets: Record<string, unknown>, config: SetConfig) {
+    const last = Math.max(0, ...inOrder(sets).map(([, set]) => set.order ?? 0))
+    if (last) config.order = last + 1
+  }
+
+  private async pickShared() {
+    this.picking = { query: '', chosen: [] }
+    await openDialog(this, '.shared-picker')
+  }
+  private applyShared(event: Event) {
+    event.preventDefault()
+    const field = this.inside.at(-1)
+    if (!field || !this.picking) return
+    const sets = (field.sets ??= {}) as Record<string, unknown>
+    for (const handle of this.picking.chosen) {
+      const reference: SetConfig = { shared: true }
+      this.putLast(sets, reference)
+      sets[handle] = reference
+    }
+    if (this.picking.chosen.length) {
+      this.changed()
+      void this.showLast()
+    }
+    this.closeDialogs()
+  }
+  // Moves a field's own set to the library and uses it from there.
+  private async share({ handle, config, within }: NonNullable<Section['set']>) {
+    const name = config.display || handle
+    const exists = !!this.shared(handle)
+    const ok = await ask(
+      exists
+        ? {
+            title: `Use the shared “${name}”?`,
+            description:
+              'The library has a set with this handle. This field will use that one, with its fields, instead of its own. Existing entry data will be kept.',
+            action: 'Use shared set',
+          }
+        : {
+            title: `Share “${name}”?`,
+            description:
+              'It moves to Sets, where any blueprint can use it. Later changes there apply everywhere.',
+            action: 'Share set',
+          },
+    )
+    if (!ok) return
+    this.error = ''
+    try {
+      if (!exists) {
+        const { order: _, ...data } = structuredClone(config)
+        await this.store('Set', 0, handle, '', data)
+        const set = { Kind: 'Set', ID: -1, Namespace: '', Handle: handle } as const
+        this.catalog = [
+          ...this.catalog,
+          { ...set, Title: name, Data: data as Data },
+        ]
+      }
+      const reference: SetConfig = { shared: true }
+      if (config.order !== undefined) reference.order = config.order
+      within[handle] = reference
+      this.changed()
+    } catch (e) {
+      this.error = message(e)
+      scrollTo?.({ top: 0 })
+    }
+  }
+  private async store(
+    kind: Kind,
+    id: number,
+    handle: string,
+    namespace: string,
+    data: object,
+  ) {
+    const response = await fetch(this.action, {
+      method: 'POST',
+      body: new URLSearchParams({
+        _token: token(),
+        kind,
+        id: String(id),
+        handle,
+        namespace,
+        data_json: JSON.stringify(data),
+      }),
+    })
+    if (!response.ok || response.url.endsWith('/login'))
+      throw Error(
+        'Could not save. Check your access, handles and fieldset imports.',
+      )
+    if (response.redirected) {
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html')
+      const error = page.querySelector('.cp-page > .notice.failure')
+      if (error) throw Error(error.textContent?.trim())
+    }
+  }
+  private async deleteShared(item: Definition) {
+    const ok = await ask({
+      title: `Delete “${item.Title}”?`,
+      description: 'Existing entry data will be kept.',
+      action: 'Delete set',
+      destructive: true,
+    })
+    if (!ok) return
+    this.dirty = false
+    const form = document.createElement('form')
+    form.method = 'post'
+    form.action = `${this.action}/sets/${item.Handle}/delete`
+    const field = document.createElement('input')
+    field.type = 'hidden'
+    field.name = '_token'
+    field.value = token()
+    form.append(field)
+    document.body.append(form)
+    form.submit()
   }
 
   private async editField(
@@ -492,9 +675,8 @@ export class BlueprintBuilder extends EditorElement {
         return
       }
       if (this.taken(section, section.fields[index]).has(handle)) {
-        const type = this.inside.at(-1)?.type ?? ''
-        this.fieldError = reserved[type]?.includes(handle)
-          ? `“${handle}” is used by the field itself. Choose another handle.`
+        this.fieldError = this.reserved.includes(handle)
+          ? `“${handle}” is used by the ${this.item.Kind === 'Set' && !this.inside.length ? 'set' : 'field'} itself. Choose another handle.`
           : 'This handle is already in use.'
         return
       }
@@ -598,7 +780,8 @@ export class BlueprintBuilder extends EditorElement {
 
   private async save(event: Event) {
     event.preventDefault()
-    if (!this.item) return
+    if (!this.item || this.inert) return
+    this.inert = true
     this.error = ''
     try {
       const data: Data =
@@ -616,25 +799,25 @@ export class BlueprintBuilder extends EditorElement {
           seen.add(handle)
         }
       const { Kind, ID, Handle, Namespace } = this.item
-      const response = await fetch(this.action, {
-        method: 'POST',
-        body: new URLSearchParams({
-          _token: token(),
-          kind: Kind,
-          id: String(ID),
-          handle: Handle,
-          namespace: Namespace,
-          data_json: JSON.stringify(data),
-        }),
-      })
-      if (!response.ok || response.url.endsWith('/login'))
+      const taken = this.catalog.some(
+        (i) =>
+          i.ID &&
+          i.Kind === Kind &&
+          i.Namespace === Namespace.trim() &&
+          i.Handle === Handle.trim(),
+      )
+      // Saving would leave this page, and lose the form.
+      if (!ID && taken)
         throw Error(
-          'Could not save. Check your access, handles and fieldset imports.',
+          `A ${Kind.toLowerCase()} with the handle “${Handle}” already exists.`,
         )
+      await this.store(Kind, ID, Handle, Namespace, data)
       this.dirty = false
-      location.assign(this.action + (this.isSet ? '?kind=fieldset' : ''))
+      if (this.isConnected) afterSave(this.action + kinds[Kind].query, 'Changes saved.')
     } catch (e) {
       this.error = message(e)
+    } finally {
+      this.inert = false
     }
   }
 
@@ -650,11 +833,11 @@ export class BlueprintBuilder extends EditorElement {
       if (row.Kind !== this.kind || !words.toLowerCase().includes(query))
         continue
       const [type, ...rest] = row.Namespace.split('.')
-      const name = type || 'Fieldsets'
+      const name = type || (row.Kind === 'Set' ? 'Shared sets' : 'Fieldsets')
       if (!groups.has(name)) groups.set(name, [])
       groups.get(name)!.push({ ...row, owner: rest.join('.') || row.Handle })
     }
-    const set = this.kind === 'Fieldset'
+    const set = this.kind !== 'Blueprint'
     const owner = (group: string) =>
       set
         ? 'Handle'
@@ -666,7 +849,7 @@ export class BlueprintBuilder extends EditorElement {
           'Owner')
     return html`<div class="page-heading">
         <h1>
-          <cms-icon name=${set ? 'ListTree' : 'Columns3'}></cms-icon
+          <cms-icon name=${kinds[this.kind].icon}></cms-icon
           >${this.heading}
         </h1>
         <button type="button" class="primary" @click=${() => this.create()}>
@@ -702,13 +885,22 @@ export class BlueprintBuilder extends EditorElement {
                       @click=${() => this.open(row)}
                     >
                       <cms-icon
-                        name=${set ? 'ListTree' : 'PanelsTopLeft'}
+                        name=${row.Kind === 'Set'
+                          ? setIcon(row.Data?.icon as string, builtinSets[row.Handle]?.icon)
+                          : set
+                            ? 'ListTree'
+                            : 'PanelsTopLeft'}
                       ></cms-icon>
                       <span class="dot ${row.ID ? '' : 'built-in'}"></span>
                       <span>${row.Title}</span>
                       ${row.ID
                         ? nothing
                         : html`<small class="hint">Built-in</small>`}
+                      ${row.Kind === 'Set'
+                        ? html`<small class="hint"
+                            >${this.usedIn(this.uses(row.Handle).length)}</small
+                          >`
+                        : nothing}
                       <code>${row.owner}</code
                       ><cms-icon name="ChevronRight"></cms-icon>
                     </button>`,
@@ -723,11 +915,13 @@ export class BlueprintBuilder extends EditorElement {
             <p>
               ${this.query
                 ? 'No matches. Try a different search.'
-                : set
-                  ? 'Create a fieldset to reuse fields across blueprints.'
-                  : 'Create a blueprint to define your first form.'}
+                : kinds[this.kind].empty}
             </p>
           </div>`}`
+  }
+
+  private usedIn(n: number) {
+    return n ? 'Used in ' + plural(n, 'place') : 'Not used yet'
   }
 
   private editor(item: Definition) {
@@ -742,7 +936,7 @@ export class BlueprintBuilder extends EditorElement {
           <cms-icon name="ArrowLeft"></cms-icon>
         </button>
         <h1>
-          <cms-icon name=${this.isSet ? 'ListTree' : 'Columns3'}></cms-icon
+          <cms-icon name=${kinds[item.Kind].icon}></cms-icon
           ><span
             >${item.Title ? 'Edit' : 'Create'} ${item.Kind.toLowerCase()}</span
           >
@@ -755,7 +949,16 @@ export class BlueprintBuilder extends EditorElement {
           <cms-icon name="CodeXml"></cms-icon
           ><span>${raw ? 'Visual editor' : 'JSON'}</span>
         </button>
-        <button class="primary" form="definition" type="submit">
+        ${item.Kind === 'Set' && item.ID && !this.uses(item.Handle).length
+          ? html`<button
+              type="button"
+              class="secondary"
+              @click=${() => this.deleteShared(item)}
+            >
+              <cms-icon name="Trash2"></cms-icon><span>Delete set</span>
+            </button>`
+          : nothing}
+        <button class="primary" data-cp-save form="definition" type="submit">
           Save changes
         </button>
       </div>
@@ -783,6 +986,13 @@ export class BlueprintBuilder extends EditorElement {
         ${this.section ? this.sectionForm(this.section) : nothing}
       </dialog>
       <dialog
+        class="cp-modal shared-picker"
+        aria-label="Use shared sets"
+        @close=${() => (this.picking = null)}
+      >
+        ${this.picking ? this.sharedForm(this.picking) : nothing}
+      </dialog>
+      <dialog
         class="cp-modal field-modal field-editor"
         aria-label="Field settings"
         @close=${() => (this.field = null)}
@@ -792,6 +1002,7 @@ export class BlueprintBuilder extends EditorElement {
   }
 
   private settings(item: Definition, raw: boolean) {
+    const set = item.Kind === 'Set'
     return html`<form
       id="definition"
       class="setting-group"
@@ -801,13 +1012,22 @@ export class BlueprintBuilder extends EditorElement {
       <h2>Settings</h2>
       <label class="setting"
         ><span
-          >Title<small>Use a singular name like Article or Product.</small></span
+          >${set ? 'Name' : 'Title'}<small
+            >${set
+              ? 'Editors see it in the / menu.'
+              : 'Use a singular name like Article or Product.'}</small
+          ></span
         ><input
           class="control"
-          placeholder=${item.Title || 'Article'}
+          name="title"
+          placeholder=${item.Title || (set ? 'Video' : 'Article')}
           ?readonly=${raw}
-          .value=${item.Data.title ?? ''}
-          @input=${(e: Event) => (item.Data.title = typed(e))}
+          ?required=${set}
+          .value=${String(item.Data[set ? 'display' : 'title'] ?? '')}
+          @input=${(e: Event) => {
+            item.Data[set ? 'display' : 'title'] = typed(e)
+            if (set && !item.ID && !this.ownHandle) item.Handle = slug(typed(e))
+          }}
       /></label>
       <label class="setting"
         ><span>Handle<small>Used in templates and API requests.</small></span
@@ -819,9 +1039,12 @@ export class BlueprintBuilder extends EditorElement {
           placeholder="article"
           ?readonly=${!!item.ID}
           .value=${item.Handle}
-          @input=${(e: Event) => (item.Handle = typed(e))}
+          @input=${(e: Event) => {
+            item.Handle = typed(e)
+            this.ownHandle = !!item.Handle
+          }}
       /></label>
-      ${this.isSet
+      ${this.flat
         ? nothing
         : html`<label class="setting"
             ><span
@@ -838,14 +1061,140 @@ export class BlueprintBuilder extends EditorElement {
               .value=${item.Namespace}
               @input=${(e: Event) => (item.Namespace = typed(e))}
           /></label>`}
+      ${set && !raw ? this.setSettings(item) : nothing}
+    </form>`
+  }
+
+  private setSettings(item: Definition) {
+    const data = item.Data as SetConfig
+    const uses = item.ID ? this.uses(item.Handle) : []
+    return html`<label class="setting"
+        ><span>Description<small>Shown below the name in the menu.</small></span
+        ><input
+          class="control"
+          placeholder="A video with a caption"
+          .value=${data.instructions ?? ''}
+          @input=${(e: Event) => (data.instructions = typed(e) || undefined)}
+      /></label>
+      <div class="setting">
+        <span>Icon</span>${this.icons(
+          setIcon(data.icon, builtinSets[item.Handle]?.icon),
+          (name) => {
+            data.icon = name
+            this.changed()
+          },
+        )}
+      </div>
+      ${item.ID
+        ? html`<div class="setting">
+            <span
+              >Used in<small
+                >${uses.length
+                  ? 'Your changes apply in all of these.'
+                  : 'Choose it on a rich text or blocks field in a blueprint.'}</small
+              ></span
+            >
+            <div class="set-uses">
+              ${uses.length
+                ? uses.map((u) => html`<a href=${this.link(u)}>${u.Title}</a>`)
+                : 'Nothing yet'}
+            </div>
+          </div>`
+        : nothing}`
+  }
+
+  private icons(shown: string, choose: (name: string) => void) {
+    return html`<div class="icon-choices" role="group" aria-label="Icon">
+      ${setIcons.map(
+        (name) =>
+          html`<button
+            type="button"
+            title=${name.replace(/(?!^)([A-Z])/g, ' $1')}
+            aria-pressed=${name === shown}
+            @click=${() => choose(name)}
+          >
+            <cms-icon name=${name}></cms-icon>
+          </button>`,
+      )}
+    </div>`
+  }
+
+  private sharedForm({ query, chosen }: NonNullable<typeof this.picking>) {
+    const here = new Set(this.sections.map((s) => s.set?.handle))
+    const words = query.trim().toLowerCase()
+    const list = this.catalog.filter(
+      (i) =>
+        i.Kind === 'Set' &&
+        !(this.item?.Kind === 'Set' && this.item.Handle === i.Handle) &&
+        [i.Title, i.Handle, i.Data.instructions]
+          .join(' ')
+          .toLowerCase()
+          .includes(words),
+    )
+    return html`<form @submit=${this.applyShared}>
+      <header>
+        <cms-icon name="Blocks"></cms-icon>
+        <h2>Use shared sets</h2>
+      </header>
+      <div class="modal-body">
+        <label class="search-box"
+          ><cms-icon name="Search"></cms-icon
+          ><input
+            type="search"
+            autofocus
+            placeholder="Search sets"
+            aria-label="Search sets"
+            .value=${query}
+            @input=${(e: Event) => (this.picking = { query: typed(e), chosen })}
+        /></label>
+        <div class="shared-list">
+          ${list.map((i) => {
+            const used = here.has(i.Handle)
+            const help = used
+              ? this.inside.at(-1)?.sets?.[i.Handle as never]
+                ? 'Already in this field'
+                : 'Already in a group of this field'
+              : i.Data.instructions
+            return html`<label
+              ><input
+                type="checkbox"
+                value=${i.Handle}
+                ?disabled=${used}
+                .checked=${used || chosen.includes(i.Handle)}
+                @change=${(e: Event) => {
+                  const on = (e.target as HTMLInputElement).checked
+                  const others = chosen.filter((h) => h !== i.Handle)
+                  this.picking = {
+                    query,
+                    chosen: on ? [...others, i.Handle] : others,
+                  }
+                }}
+              /><cms-icon
+                name=${setIcon(i.Data.icon as string, builtinSets[i.Handle]?.icon)}
+              ></cms-icon
+              ><span
+                >${i.Title}${help ? html`<small>${help}</small>` : nothing}</span
+              ></label
+            >`
+          })}
+          ${list.length ? nothing : html`<p class="hint">No set matches.</p>`}
+        </div>
+      </div>
+      <footer>
+        <button class="secondary" type="button" @click=${this.closeDialogs}>
+          Cancel</button
+        ><button class="primary" ?disabled=${!chosen.length}>
+          ${chosen.length > 1 ? `Add ${chosen.length} sets` : 'Add set'}
+        </button>
+      </footer>
     </form>`
   }
 
   // Shows which field is open, with a way back to each level above it.
   private trail() {
     const { inside } = this
-    const top = this.isSet
-      ? 'Fieldset'
+    const top = this.flat
+      ? this.item!.Title || this.item!.Kind
       : this.tabs[this.tab]?.display || this.tab
     return html`<nav class="builder-trail" aria-label="Open field">
       ${[top, ...inside.map((f) => f.display || f.type || '')].map((name, i) =>
@@ -873,9 +1222,9 @@ export class BlueprintBuilder extends EditorElement {
                 : 'Editors add these blocks in any order.'}
             </p>
             ${field.type === 'bard' ? this.builtins(field) : nothing}
-            ${this.sections.length > 1 ? this.addButton('add-first') : nothing}`
+            ${this.sections.length > 1 ? this.addButtons('add-first') : nothing}`
           : nothing}`
-      : this.isSet
+      : this.flat
       ? nothing
       : html`<div class="builder-tabs">
           ${keys.map(
@@ -919,19 +1268,36 @@ export class BlueprintBuilder extends EditorElement {
           </button>
         </div>`}
     ${this.sections.map((s, n) => this.sectionCard(s, n))}
-    ${(field ? !sets : this.isSet)
+    ${(field ? !sets : this.flat)
       ? nothing
-      : this.addButton()}`
+      : this.addButtons()}
+    ${this.item?.Kind === 'Set' && !field && this.item.ID
+      ? this.starter(this.item.Handle, this.item.Data as SetConfig)
+      : nothing}`
   }
 
-  private addButton(where = '') {
-    return html`<button
-      type="button"
-      class="secondary add-section ${where}"
-      @click=${() => this.editSection()}
-    >
-      <cms-icon name="Plus"></cms-icon>Add ${this.piece}
-    </button>`
+  private addButtons(where = '') {
+    const library = this.catalog.some(
+      (i) => i.Kind === 'Set' && !(this.item?.Kind === 'Set' && i.Handle === this.item.Handle),
+    )
+    return html`<div class="add-buttons ${where}">
+      <button
+        type="button"
+        class="secondary add-section"
+        @click=${() => this.editSection()}
+      >
+        <cms-icon name="Plus"></cms-icon>Add ${this.piece}
+      </button>
+      ${this.inside.length && library
+        ? html`<button
+            type="button"
+            class="secondary use-shared"
+            @click=${() => this.pickShared()}
+          >
+            <cms-icon name="Blocks"></cms-icon>Use shared sets
+          </button>`
+        : nothing}
+    </div>`
   }
 
   private builtins(field: FieldConfig) {
@@ -966,13 +1332,8 @@ export class BlueprintBuilder extends EditorElement {
   }
 
   // How to show a set on the page, for one that nothing shows yet.
-  private starter({ handle, config }: NonNullable<Section['set']>) {
-    if (
-      this.inside.at(-1)?.type !== 'bard' ||
-      handle in builtinSets ||
-      this.shownSets.includes(handle)
-    )
-      return nothing
+  private starter(handle: string, config: SetConfig) {
+    if (handle in builtinSets || this.shownSets.includes(handle)) return nothing
     const code = starterTemplate(handle, config)
     return html`<details class="set-starter">
       <summary>
@@ -981,7 +1342,7 @@ export class BlueprintBuilder extends EditorElement {
       </summary>
       <p>
         Save this as <code>resources/views/sets/${handle}.html</code> and change
-        it as you like. Until then, the page lists the set’s names and values.
+        it as you like. Until then, rich text lists the set’s names and values.
       </p>
       <textarea
         class="control font-mono"
@@ -992,6 +1353,20 @@ export class BlueprintBuilder extends EditorElement {
         @focus=${(e: Event) => (e.target as HTMLTextAreaElement).select()}
       ></textarea>
     </details>`
+  }
+
+  private sharedFields(library?: Definition) {
+    if (!library)
+      return html`<p class="hint">
+        This shared set no longer exists, so editors can’t add it. Remove it
+        here, or create a set with this handle again.
+      </p>`
+    const names = ((library.Data.fields ?? []) as FieldRow[]).map(
+      (f) => f.import || config(f)?.display || f.handle,
+    )
+    return html`<p class="hint shared-fields">
+      ${names.join(', ') || 'No fields yet'}
+    </p>`
   }
 
   private sectionCard(s: Section, n: number) {
@@ -1011,16 +1386,21 @@ export class BlueprintBuilder extends EditorElement {
         <cms-icon name=${icon}></cms-icon>
       </button>`
     const { piece: part } = this
-    const plain = !s.set && (this.isSet || this.inside.length > 0)
+    const plain = !s.set && (this.flat || this.inside.length > 0)
+    const shared = !!s.set?.config.shared
+    const library = shared ? this.shared(s.set!.handle) : undefined
+    const look = (library?.Data ?? s.set?.config) as SetConfig | undefined
     return html`<section class="builder-section">
       <header>
         <h2>
           ${s.set
             ? html`<cms-icon
-                name=${setIcon(s.set.config.icon, builtinSets[s.set.handle]?.icon)}
+                name=${setIcon(look?.icon, builtinSets[s.set.handle]?.icon)}
               ></cms-icon>`
             : nothing}${plain ? 'Fields' : s.display || 'Section'}${s.set
-            ? html` <code>${s.set.handle}</code>`
+            ? html` <code>${s.set.handle}</code>${shared
+                  ? html` <span class="shared-mark">Shared</span>`
+                  : nothing}`
             : nothing}
         </h2>
         ${plain
@@ -1041,7 +1421,16 @@ export class BlueprintBuilder extends EditorElement {
                       : this.move(sections, n, n + 1),
                   )
                 : nothing}
-              ${action('Edit ' + part, 'Pencil', () => this.editSection(n))}
+              ${shared
+                ? library
+                  ? html`<a
+                      class="icon-action"
+                      title="Edit shared set"
+                      href=${this.link(library)}
+                      ><cms-icon name="Pencil"></cms-icon
+                    ></a>`
+                  : nothing
+                : action('Edit ' + part, 'Pencil', () => this.editSection(n))}
               ${sections.length > 1 || s.set
                 ? action(
                     'Remove ' + part,
@@ -1056,14 +1445,14 @@ export class BlueprintBuilder extends EditorElement {
             </div>`}
       </header>
       ${s.instructions ? html`<p class="hint">${s.instructions}</p>` : nothing}
-      <div class="field-grid">
+      ${shared ? this.sharedFields(library) : html`<div class="field-grid">
         ${s.fields.map((f, i) => this.fieldTile(s, f, i))}
       </div>
       <div class="builder-tools">
         <button type="button" @click=${() => this.addField(s)}>
           <cms-icon name="Plus"></cms-icon>Add field
         </button>
-        ${fieldsets.length && !this.isSet
+        ${fieldsets.length && this.item?.Kind !== 'Fieldset'
           ? html`<button
               type="button"
               @click=${() =>
@@ -1072,8 +1461,15 @@ export class BlueprintBuilder extends EditorElement {
               <cms-icon name="Link2"></cms-icon>Link fieldset
             </button>`
           : nothing}
-      </div>
-      ${s.set ? this.starter(s.set) : nothing}
+        ${s.set
+          ? html`<button type="button" @click=${() => this.share(s.set!)}>
+              <cms-icon name="Blocks"></cms-icon>Share ${part}
+            </button>`
+          : nothing}
+      </div>`}
+      ${s.set && this.inside.at(-1)?.type === 'bard' && (library || !shared)
+        ? this.starter(s.set.handle, look!)
+        : nothing}
     </section>`
   }
 
@@ -1200,24 +1596,12 @@ export class BlueprintBuilder extends EditorElement {
                   >`
                 : nothing}</label
             >
-            <div class="icon-picker" role="group" aria-label="Icon">
+            <div class="icon-picker">
               <span>Icon</span>
-              <div>
-                ${setIcons.map(
-                  (name) =>
-                    html`<button
-                      type="button"
-                      title=${name.replace(/(?!^)([A-Z])/g, ' $1')}
-                      aria-pressed=${name === shown}
-                      @click=${() => {
-                        this.section!.icon = name
-                        this.requestUpdate()
-                      }}
-                    >
-                      <cms-icon name=${name}></cms-icon>
-                    </button>`,
-                )}
-              </div>
+              ${this.icons(shown, (name) => {
+                this.section!.icon = name
+                this.requestUpdate()
+              })}
             </div>`
           : nothing}
         <label

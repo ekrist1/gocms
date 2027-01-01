@@ -8,6 +8,14 @@ The example site has a complete one: a contact form with a page for its submissi
 
 ## Add pages to the control panel
 
+Control panel links load the next page into the existing layout. Keep using ordinary links and server-rendered pages. Forms submit through the browser by default. Use `data-cp-reload` on a link that needs a fresh document.
+
+The panel can prefetch built-in collection, taxonomy, navigation and global listings on hover or keyboard focus. Extension routes are excluded. Back and Forward fetch the page again and restore scroll position and list filters from memory. The panel keeps up to 40 views in the current tab. Reloading clears this history of view preferences.
+
+To save asynchronously, mark a URL-encoded POST form with `data-cp-async` and include `{{csrfField}}`. Return a panel page with HTTP 422 and a `.notice.failure` for validation errors. On success, flash a message and redirect to the saved page. Mark the primary save button with `data-cp-save` for Ctrl/Cmd+S. The shortcut skips open dialogs and uses the working-copy button for revisioned entries.
+
+For page-specific setup, use Alpine's `init` and `destroy` methods or a custom element's `connectedCallback` and `disconnectedCallback`. The panel dispatches `cms-navigated` on `document` after replacing the content. Pages with different head resources or scripts in the body load normally. The panel loads registered field modules as needed.
+
 ```go
 func (Forms) Register(app *laravel.Registrar) error {
 	app.Views("forms", views)

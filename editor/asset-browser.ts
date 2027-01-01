@@ -4,6 +4,8 @@ import { ifDefined } from 'lit/directives/if-defined.js'
 import { live } from 'lit/directives/live.js'
 import { repeat } from 'lit/directives/repeat.js'
 import { styleMap } from 'lit/directives/style-map.js'
+import { assetView } from './page-state.ts'
+import { pushAddress } from './navigation.ts'
 import { request, upload } from './api.ts'
 import {
   details,
@@ -101,16 +103,30 @@ export class AssetBrowser extends PanelElement {
   private emit(name: string, detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, { detail }))
   }
+  get viewState() {
+    return { page: this.target.page, query: this.query, sort: this.sort }
+  }
   private readAddress = () => {
+    clearTimeout(this.timer)
+    const view = assetView()
     const url = new URLSearchParams(location.search)
     this.target = {
       container: url.get('container') || this.container,
       folder: url.get('folder') || '',
-      page: 1,
+      page: view?.page ?? 1,
     }
     this.picked = []
-    this.query = ''
-    void this.load()
+    this.query = view?.query ?? ''
+    this.sort = view?.sort ?? 'name'
+    const main = this.closest('main')
+    if (main) main.scrollTop = 0
+    const request = this.load()
+    const id = this.latest
+    if (main && view)
+      void request.then(async () => {
+        await this.updateComplete
+        if (this.isConnected && this.latest === id) main.scrollTop = view.top
+      })
   }
 
   private get current(): Container | undefined {
@@ -167,14 +183,13 @@ export class AssetBrowser extends PanelElement {
   private go(container: string, folder: string) {
     if (!this.pick || container !== this.listing.container) this.picked = []
     clearTimeout(this.timer)
+    if (!this.pick) {
+      pushAddress('?' + new URLSearchParams({ container, folder }))
+      const main = this.closest('main')
+      if (main) main.scrollTop = 0
+    }
     this.target = { container, folder, page: 1 }
     this.query = ''
-    if (!this.pick)
-      history.pushState(
-        null,
-        '',
-        '?' + new URLSearchParams({ container, folder }),
-      )
     return this.load()
   }
   private turn(page: number) {
@@ -557,6 +572,7 @@ export class AssetBrowser extends PanelElement {
       <select
         class="control"
         aria-label="Sort"
+        .value=${live(this.sort)}
         @change=${(e: Event) => {
           this.sort = (e.target as HTMLSelectElement).value
           this.turn(1)

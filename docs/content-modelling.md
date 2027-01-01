@@ -122,9 +122,29 @@ Sets are blocks with their own fields that editors add to rich text, such as a v
 3. Add its fields. Any field type works, including images, rows and fieldsets.
 4. Save, then [add a template](extending.md#render-your-own-sets) that shows it on the page. Until then the page lists the set's names and values.
 
-The arrows on each set change its place in the menu. To use the same fields in several sets, put them in a [fieldset](#fieldsets).
+The arrows on each set change its place in the menu. To use the same fields in several different sets, put them in a [fieldset](#fieldsets).
 
 Under **Built-in sets**, choose which of the ready-made ones the field offers. Text that already has a set keeps it when you turn the set off or remove it.
+
+### Shared sets
+
+A shared set is defined once and used in any blueprint. When you change it, the change applies everywhere.
+
+- **Create one** under **Sets** in the sidebar, or choose **Share set** on a set that a field already has. Save the blueprint afterwards.
+- **Use it** by opening a rich text or blocks field and choosing **Use shared sets**.
+- **See where it's used** on its page. A set can be deleted once nothing uses it.
+
+If two blueprints have their own set with the same handle, share the first. Then choose **Share set** on the second to make it use the shared one.
+
+Shared sets can hold rich text or blocks that use other shared sets, up to three levels deep. A set can't hold itself.
+
+In a blueprint's JSON, a shared set is stored by its handle:
+
+```json
+"sets": {
+  "video": { "shared": true, "order": 1 }
+}
+```
 
 ### Rich text settings
 

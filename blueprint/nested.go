@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// expand resolves the fieldsets inside a field's own fields and sets, so that
-// whoever reads the configuration finds plain fields. stack holds the fieldsets
+// expand resolves the fieldsets and shared sets inside a field's own fields and sets, so that
+// whoever reads the configuration finds plain fields. stack holds those
 // being resolved. One that contains itself is left out.
 func expand(ctx context.Context, config map[string]any, stack []string) map[string]any {
 	_, hasFields := config["fields"].([]any)
@@ -22,14 +22,7 @@ func expand(ctx context.Context, config map[string]any, stack []string) map[stri
 	}
 	if sets, ok := config["sets"].(map[string]any); ok {
 		// A group of sets has sets too, so this handles both.
-		expanded := make(map[string]any, len(sets))
-		for name, set := range sets {
-			if config, ok := set.(map[string]any); ok {
-				set = expand(ctx, config, stack)
-			}
-			expanded[name] = set
-		}
-		out["sets"] = expanded
+		out["sets"] = expandSets(ctx, sets, stack)
 	}
 	return out
 }

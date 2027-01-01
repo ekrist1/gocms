@@ -38,7 +38,14 @@ func RegisterNav(p *panel.Panel, site string) {
 			return items, err
 		}},
 		panel.Item{Title: "Assets", Icon: "Images", Path: "/assets", Order: 30},
-		panel.Item{Title: "Globals", Icon: "Globe", Path: "/globals", Order: 40},
+		panel.Item{Title: "Globals", Icon: "Globe", Path: "/globals", Order: 40, Children: func(r *web.Request) ([]panel.Item, error) {
+			rows, err := model.Query[models.GlobalSet]().OrderBy("title").Get(r)
+			items := make([]panel.Item, 0, len(rows))
+			for _, row := range rows {
+				items = append(items, panel.Item{Title: row.Title, Path: "/globals/" + row.Handle})
+			}
+			return items, err
+		}},
 	)
 	p.Nav(panel.Fields,
 		panel.Item{Title: "Blueprints", Icon: "Columns3", Path: "/blueprints", Permission: "configure blueprints", Order: 10},

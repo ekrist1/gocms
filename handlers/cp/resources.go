@@ -1,17 +1,22 @@
 package cp
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/models"
@@ -168,66 +173,102 @@ func (c *Controller) TermDelete(r *web.Request) *web.Response {
 // --- Globals ---
 
 type GlobalItem struct {
-	Set      models.GlobalSet
-	DataJSON string
+	Set     models.GlobalSet
+	Names   []string // of its values
+	Updated time.Time
 }
 
 type GlobalsPage struct {
 	LayoutData
 	Items []GlobalItem
+	Form  CreateForm
 }
 
 func (c *Controller) GlobalsIndex(r *web.Request) *web.Response {
+	return c.globalsPage(r, CreateForm{})
+}
+
+func (c *Controller) globalsPage(r *web.Request, form CreateForm) *web.Response {
 	sets, err := model.Query[models.GlobalSet]().OrderBy("title").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	ld := c.layout(r, "Globals")
-	items := make([]GlobalItem, 0, len(sets))
-	for _, s := range sets {
-		gv, _ := model.Query[models.GlobalVariables]().
-			WhereEq("handle", s.Handle).
-			WhereEq("site", c.DefaultSite).
-			First(r)
-		data := gv.Data.V
-		if data == nil {
-			data = map[string]any{}
-		}
-		b, _ := json.MarshalIndent(data, "", "  ")
-		items = append(items, GlobalItem{Set: s, DataJSON: string(b)})
+	rows, err := model.Query[models.GlobalVariables]().WhereEq("site", c.DefaultSite).Get(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	return web.View("cms::cp.globals", GlobalsPage{LayoutData: ld, Items: items})
+	items := make([]GlobalItem, 0, len(sets))
+	for _, set := range sets {
+		item := GlobalItem{Set: set, Updated: set.UpdatedAt}
+		for _, row := range rows {
+			if row.Handle == set.Handle {
+				item.Names = slices.Sorted(maps.Keys(row.Data.V))
+				item.Updated = row.UpdatedAt
+			}
+		}
+		items = append(items, item)
+	}
+	res := web.View("cms::cp.globals", GlobalsPage{LayoutData: c.layout(r, "Globals"), Items: items, Form: form})
+	if form.Error != "" {
+		res = res.WithStatus(422)
+	}
+	return res
 }
 
 func (c *Controller) GlobalStore(r *web.Request) *web.Response {
-	var form struct {
-		Title  string `json:"title"`
-		Handle string `json:"handle"`
-	}
+	var form CreateForm
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	title := strings.TrimSpace(form.Title)
-	handle := strings.ToLower(strings.TrimSpace(form.Handle))
-	if handle == "" {
-		handle = slugify(title)
+	if form.Error = form.prepare(); form.Error != "" {
+		return c.globalsPage(r, form)
 	}
-	if title == "" || handle == "" {
-		c.flashError(r, "Global set title is required.")
-		return web.Redirect(c.CPPrefix + "/globals")
-	}
-	gs := models.GlobalSet{Handle: handle, Title: title, Settings: db.NewJSON(map[string]any{})}
+	gs := models.GlobalSet{Handle: form.Handle, Title: form.Title, Settings: db.NewJSON(map[string]any{})}
 	if err := model.Create(r, &gs); err != nil {
-		return c.saveFailed(r, err, "/globals", "A global set with the handle “"+handle+"” already exists.")
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
+		}
+		form.Error = "A global set with the handle “" + form.Handle + "” already exists."
+		return c.globalsPage(r, form)
 	}
-	gv := models.GlobalVariables{Handle: handle, Site: c.DefaultSite, Data: db.NewJSON(map[string]any{})}
+	gv := models.GlobalVariables{Handle: gs.Handle, Site: c.DefaultSite, Data: db.NewJSON(map[string]any{})}
 	_ = model.Create(r, &gv)
-	c.flash(r, "Global set \""+title+"\" created.")
-	return web.Redirect(c.CPPrefix + "/globals")
+	c.flash(r, "Global set \""+gs.Title+"\" created.")
+	return web.Redirect(c.CPPrefix + "/globals/" + gs.Handle)
+}
+
+type GlobalEditPage struct {
+	LayoutData
+	Set      models.GlobalSet
+	DataJSON string
+}
+
+func (c *Controller) GlobalEdit(r *web.Request) *web.Response {
+	set, err := model.Query[models.GlobalSet]().WhereEq("handle", r.PathValue("global")).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	data := map[string]any{}
+	row, err := model.Query[models.GlobalVariables]().WhereEq("handle", set.Handle).WhereEq("site", c.DefaultSite).First(r)
+	if err == nil && row.Data.V != nil {
+		data = row.Data.V
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return web.Fail(err)
+	}
+	b, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.View("cms::cp.global_edit", GlobalEditPage{LayoutData: c.layout(r, set.Title), Set: set, DataJSON: string(b)})
 }
 
 func (c *Controller) GlobalSave(r *web.Request) *web.Response {
 	handle := r.PathValue("global")
+	set, err := model.Query[models.GlobalSet]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	page := c.CPPrefix + "/globals/" + handle
 	var form struct {
 		DataJSON string `json:"data_json"`
 	}
@@ -237,7 +278,10 @@ func (c *Controller) GlobalSave(r *web.Request) *web.Response {
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(form.DataJSON), &parsed); err != nil {
 		c.flashError(r, "Invalid JSON: "+err.Error())
-		return web.Redirect(c.CPPrefix + "/globals")
+		return web.Redirect(page)
+	}
+	if parsed == nil {
+		parsed = map[string]any{}
 	}
 	gv, err := model.Query[models.GlobalVariables]().
 		WhereEq("handle", handle).
@@ -252,8 +296,8 @@ func (c *Controller) GlobalSave(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	c.flash(r, "Globals \""+handle+"\" saved.")
-	return web.Redirect(c.CPPrefix + "/globals")
+	c.flash(r, set.Title+" saved.")
+	return web.Redirect(page)
 }
 
 // --- Blueprints & Fieldsets ---
@@ -442,121 +486,238 @@ func (c *Controller) TokenStore(r *web.Request) *web.Response {
 
 type SEOPage struct {
 	LayoutData
-	SiteSEO models.SEODefaultData
+	SiteSEO  models.SEODefaultData
+	ImageURL string // of the sharing image
+	Root     string
+}
+
+// RobotsChoices are the usual instructions for search engines.
+func (SEOPage) RobotsChoices() map[string]string {
+	return map[string]string{
+		"index, follow":     "Show pages and follow their links",
+		"index, nofollow":   "Show pages, don’t follow links",
+		"noindex, follow":   "Leave pages out, follow their links",
+		"noindex, nofollow": "Leave pages out, don’t follow links",
+	}
 }
 
 func (c *Controller) SEOIndex(r *web.Request) *web.Response {
-	rec, _ := model.Query[models.SEODefault]().
-		WhereEq("handle", "site").
-		WhereEq("site", c.DefaultSite).
-		First(r)
+	rec, err := c.siteSEO(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 	return web.View("cms::cp.seo", SEOPage{
-		LayoutData: c.layout(r, "SEO Settings"),
+		LayoutData: c.layout(r, "SEO defaults"),
 		SiteSEO:    rec.Data.V,
+		ImageURL:   assets.ResolveRef(r, rec.Data.V.OGImage),
+		Root:       r.Root(),
 	})
+}
+
+// siteSEO returns the site's SEO defaults, which have no ID until they are saved.
+func (c *Controller) siteSEO(r *web.Request) (models.SEODefault, error) {
+	rec, err := model.Query[models.SEODefault]().WhereEq("handle", "site").WhereEq("site", c.DefaultSite).First(r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.SEODefault{Handle: "site", Site: c.DefaultSite}, nil
+	}
+	return rec, err
 }
 
 func (c *Controller) SEOSave(r *web.Request) *web.Response {
 	var form struct {
-		SiteName          string `json:"site_name"`
-		TitleSeparator    string `json:"title_separator"`
-		Description       string `json:"description"`
-		Robots            string `json:"robots"`
-		OGImage           string `json:"og_image"`
-		TwitterCard       string `json:"twitter_card"`
-		TwitterHandle     string `json:"twitter_handle"`
-		SitemapChangeFreq string `json:"sitemap_changefreq"`
-		RobotsTxt         string `json:"robots_txt"`
+		SiteName       string `json:"site_name"`
+		TitleSeparator string `json:"title_separator"`
+		Description    string `json:"description"`
+		Robots         string `json:"robots"`
+		OGImage        string `json:"og_image"`
+		TwitterCard    string `json:"twitter_card"`
+		TwitterHandle  string `json:"twitter_handle"`
+		RobotsTxt      string `json:"robots_txt"`
+		// Only on the form when there is one. It is a map for the same reason as
+		// the views of a collection.
+		Template formValues `json:"template"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	data := models.SEODefaultData{
-		SiteName:          strings.TrimSpace(form.SiteName),
-		TitleSeparator:    strings.TrimSpace(form.TitleSeparator),
-		Description:       strings.TrimSpace(form.Description),
-		Robots:            strings.TrimSpace(form.Robots),
-		OGImage:           strings.TrimSpace(form.OGImage),
-		TwitterCard:       strings.TrimSpace(form.TwitterCard),
-		TwitterHandle:     strings.TrimSpace(form.TwitterHandle),
-		SitemapChangeFreq: strings.TrimSpace(form.SitemapChangeFreq),
-		RobotsTxt:         form.RobotsTxt,
+	rec, err := c.siteSEO(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	existing, err := model.Query[models.SEODefault]().
-		WhereEq("handle", "site").
-		WhereEq("site", c.DefaultSite).
-		First(r)
-	if err == nil {
-		_ = model.Update(r, &existing, db.Values{"data": db.NewJSON(data)})
+	// Keep the settings that aren't on the form, such as structured data.
+	data := rec.Data.V
+	data.SiteName = strings.TrimSpace(form.SiteName)
+	data.TitleSeparator = strings.TrimSpace(form.TitleSeparator)
+	data.Description = strings.TrimSpace(form.Description)
+	data.Robots = strings.TrimSpace(form.Robots)
+	data.OGImage = strings.TrimSpace(form.OGImage)
+	data.TwitterCard = strings.TrimSpace(form.TwitterCard)
+	data.TwitterHandle = strings.TrimSpace(form.TwitterHandle)
+	data.RobotsTxt = form.RobotsTxt
+	if title, ok := form.Template.strings()["title"]; ok {
+		data.TitleTemplate = strings.TrimSpace(title)
+	}
+	if rec.ID != 0 {
+		err = model.Update(r, &rec, db.Values{"data": db.NewJSON(data)})
 	} else {
-		rec := models.SEODefault{Handle: "site", Site: c.DefaultSite, Data: db.NewJSON(data)}
-		_ = model.Create(r, &rec)
+		rec.Data = db.NewJSON(data)
+		err = model.Create(r, &rec)
 	}
-	c.flash(r, "SEO settings saved.")
+	if err != nil {
+		return web.Fail(err)
+	}
+	c.flash(r, "SEO defaults saved.")
 	return web.Redirect(c.CPPrefix + "/seo")
+}
+
+// RedirectForm is what the redirect dialog holds.
+type RedirectForm struct {
+	ID          string `json:"id"`
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+	Type        int64  `json:"type"`
+	MatchType   string `json:"match_type"`
+	Description string `json:"description"`
+	Enabled     *bool  `json:"enabled"`
+}
+
+// JSON returns the form for the dialog's script.
+func (f RedirectForm) JSON() (string, error) {
+	b, err := json.Marshal(f)
+	return string(b), err
+}
+
+// prepare tidies the form and returns what is wrong with it.
+func (f *RedirectForm) prepare() string {
+	f.Source, f.Destination = strings.TrimSpace(f.Source), strings.TrimSpace(f.Destination)
+	f.Description = strings.TrimSpace(f.Description)
+	if f.Type == 0 {
+		f.Type = http.StatusMovedPermanently
+	}
+	if f.MatchType == "" {
+		f.MatchType = "exact"
+	}
+	if f.Type == http.StatusGone {
+		f.Destination = ""
+	}
+	switch {
+	case redirectTypes[f.Type] == "":
+		return "Choose one of the types in the list."
+	case !slices.Contains([]string{"exact", "wildcard", "regex"}, f.MatchType):
+		return "Choose one of the matches in the list."
+	case f.Source == "":
+		return "Enter the address to redirect from."
+	case f.Destination == "" && f.Type != http.StatusGone:
+		return "Enter where to send visitors, or choose “Gone” as the type."
+	}
+	if f.MatchType == "regex" {
+		if _, err := regexp.Compile(f.Source); err != nil {
+			return "The pattern isn’t valid: " + strings.TrimPrefix(err.Error(), "error parsing regexp: ") + "."
+		}
+		return ""
+	}
+	if strings.Contains(f.Source, "://") {
+		return "Enter only the path to redirect from, such as /old-page."
+	}
+	if !strings.HasPrefix(f.Source, "/") {
+		f.Source = "/" + f.Source
+	}
+	if f.MatchType == "wildcard" && !strings.Contains(f.Source, "*") {
+		return "Put a * in the address, or choose “Exactly this address”."
+	}
+	if f.MatchType == "exact" && f.Type != http.StatusGone && strings.EqualFold(strings.TrimRight(f.Source, "/"), strings.TrimRight(f.Destination, "/")) {
+		return "This would redirect the page to itself."
+	}
+	return ""
+}
+
+var redirectTypes = map[int64]string{
+	301: "Permanent", 302: "Temporary", 307: "Temporary, keeps the method", 308: "Permanent, keeps the method", 410: "Gone",
+}
+
+// RedirectRow is a redirect in the list.
+type RedirectRow struct {
+	models.Redirect
+	Kind string
+	Form RedirectForm
 }
 
 type RedirectsPage struct {
 	LayoutData
-	Redirects []models.Redirect
+	Redirects []RedirectRow
+	Form      RedirectForm
+	FormError string
 }
 
 func (c *Controller) RedirectsIndex(r *web.Request) *web.Response {
-	items, _ := model.Query[models.Redirect]().OrderBy("source").Get(r)
-	return web.View("cms::cp.redirects", RedirectsPage{
+	return c.redirectsPage(r, RedirectForm{}, "")
+}
+
+func (c *Controller) redirectsPage(r *web.Request, form RedirectForm, problem string) *web.Response {
+	items, err := model.Query[models.Redirect]().OrderBy("source").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	rows := make([]RedirectRow, 0, len(items))
+	for _, item := range items {
+		f := RedirectForm{
+			ID: item.ID, Source: item.Source, Destination: item.Destination, Type: item.Type,
+			MatchType: item.MatchType, Enabled: new(item.Enabled),
+		}
+		if item.Description != nil {
+			f.Description = *item.Description
+		}
+		rows = append(rows, RedirectRow{Redirect: item, Kind: redirectTypes[item.Type], Form: f})
+	}
+	res := web.View("cms::cp.redirects", RedirectsPage{
 		LayoutData: c.layout(r, "Redirects"),
-		Redirects:  items,
+		Redirects:  rows,
+		Form:       form,
+		FormError:  problem,
 	})
+	if problem != "" {
+		res = res.WithStatus(422)
+	}
+	return res
 }
 
 func (c *Controller) RedirectStore(r *web.Request) *web.Response {
-	var form struct {
-		Source      string `json:"source"`
-		Destination string `json:"destination"`
-		Type        int64  `json:"type"`
-		MatchType   string `json:"match_type"`
-		Description string `json:"description"`
-	}
+	var form RedirectForm
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	src := strings.TrimSpace(form.Source)
-	if src == "" {
-		c.flashError(r, "Source path is required.")
-		return web.Redirect(c.CPPrefix + "/redirects")
-	}
-	if form.Type == 0 {
-		form.Type = http.StatusMovedPermanently
-	}
-	if form.MatchType == "" {
-		form.MatchType = "exact"
-	}
-	var desc *string
-	if d := strings.TrimSpace(form.Description); d != "" {
-		desc = &d
-	}
-	rec := models.Redirect{
-		Source:      src,
-		Destination: strings.TrimSpace(form.Destination),
-		Type:        form.Type,
-		MatchType:   form.MatchType,
-		Enabled:     true,
-		Description: desc,
-	}
-	if id := r.PathValue("redirect"); id != "" {
-		old, err := model.Find[models.Redirect](r, id)
-		if err != nil {
+	form.ID = r.PathValue("redirect")
+	var old models.Redirect
+	if form.ID != "" {
+		var err error
+		if old, err = model.Find[models.Redirect](r, form.ID); err != nil {
 			return web.Fail(err)
 		}
-		if err := model.Update(r, &old, db.Values{"source": src, "destination": rec.Destination, "type": rec.Type, "match_type": rec.MatchType, "description": desc}); err != nil {
+	}
+	if problem := form.prepare(); problem != "" {
+		return c.redirectsPage(r, form, problem)
+	}
+	var desc *string
+	if form.Description != "" {
+		desc = &form.Description
+	}
+	if form.ID != "" {
+		values := db.Values{"source": form.Source, "destination": form.Destination, "type": form.Type, "match_type": form.MatchType, "description": desc}
+		if form.Enabled != nil {
+			values["enabled"] = *form.Enabled
+		}
+		if err := model.Update(r, &old, values); err != nil {
 			return web.Fail(err)
 		}
 		c.flash(r, "Redirect saved.")
 		return web.Redirect(c.CPPrefix + "/redirects")
 	}
+	rec := models.Redirect{
+		Source: form.Source, Destination: form.Destination, Type: form.Type, MatchType: form.MatchType,
+		Enabled: form.Enabled == nil || *form.Enabled, Description: desc,
+	}
 	if err := model.Create(r, &rec); err != nil {
-		c.flashError(r, err.Error())
-		return web.Redirect(c.CPPrefix + "/redirects")
+		return web.Fail(err)
 	}
 	c.flash(r, "Redirect created.")
 	return web.Redirect(c.CPPrefix + "/redirects")
@@ -567,7 +728,9 @@ func (c *Controller) RedirectDelete(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	_ = model.Delete(r, &rec)
+	if err := model.Delete(r, &rec); err != nil {
+		return web.Fail(err)
+	}
 	c.flash(r, "Redirect deleted.")
 	return web.Redirect(c.CPPrefix + "/redirects")
 }

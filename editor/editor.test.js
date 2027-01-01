@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { JSDOM } from 'jsdom'
 import globals from './globals.ts'
+import { redirects } from './forms.ts'
+import { slug } from './text.ts'
 
 const bundle = fs.readFileSync(
   new URL('../public/bard.js', import.meta.url),
@@ -205,6 +207,26 @@ test('blueprint editing keeps unknown settings and saves only valid fields', asy
   assert.equal(title.field.custom, true)
   assert.match(find('.notice.failure').textContent, /Could not save/)
   assert.equal(el.catalog[0].Data.fields.length, 1, 'the list is unchanged')
+})
+
+test('global values are checked before they are saved', () => {
+  const form = globals()
+  form.load('{"limit":3}')
+  form.rows[0].value = 'many'
+  assert.throws(() => form.serialize(), /number/)
+  form.load('{"name":"Site"}')
+  form.retype(form.rows[0], 'Data')
+  assert.deepEqual(JSON.parse(form.serialize()), { name: 'Site' })
+  form.rows[0].value = '{'
+  assert.throws(() => form.serialize(), /JSON/)
+})
+
+test('a redirect keeps its settings in the dialog', () => {
+  const list = redirects()
+  const saved = { id: 'x', source: '/a', destination: '/b', type: 302, match_type: 'exact', description: 'why', enabled: false }
+  assert.deepEqual(list.read(JSON.stringify(saved)), { ...saved, type: '302' })
+  assert.equal(list.read().enabled, true)
+  assert.equal(slug('Ærlige Ønsker!', '-'), 'aerlige-onsker')
 })
 
 test('global settings preserve typed values and reject duplicate keys', () => {

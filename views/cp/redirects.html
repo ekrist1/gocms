@@ -1,77 +1,62 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div x-data="{editing:null}" class="grid lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div class="px-6 py-4 border-b border-slate-200 font-semibold text-slate-900">Active redirects</div>
-        <table class="w-full text-sm text-left">
-            <thead class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                <tr>
-                    <th class="px-4 py-3">Source</th>
-                    <th class="px-4 py-3">Destination</th>
-                    <th class="px-4 py-3">Code</th>
-                    <th class="px-4 py-3">Hits</th>
-                    <th class="px-4 py-3"></th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                {{range .Redirects}}
-                <tr>
-                    <td class="px-4 py-3 font-mono text-xs">{{.Source}} <span class="text-slate-400">({{.MatchType}})</span></td>
-                    <td class="px-4 py-3 font-mono text-xs text-slate-600">{{.Destination | default "—"}}</td>
-                    <td class="px-4 py-3"><span class="px-2 py-0.5 rounded bg-slate-100 text-xs font-mono">{{.Type}}</span></td>
-                    <td class="px-4 py-3 text-xs text-slate-500">{{.Hits}}</td>
-                    <td class="px-4 py-3"><div class="row-actions">
-                        <button type="button" class="icon-action" title="Edit redirect" aria-label="Edit {{.Source}}" data-id="{{.ID}}" data-source="{{.Source}}" data-destination="{{.Destination}}" data-type="{{.Type}}" data-match_type="{{.MatchType}}" data-description="{{with .Description}}{{.}}{{end}}" @click="editing={...$el.dataset};$nextTick(()=>$refs.edit.scrollIntoView({block:'nearest'}))"><cms-icon name="Pencil"></cms-icon></button>
-                        <form method="POST" action="{{$.CPPrefix}}/redirects/{{.ID}}/delete" data-confirm="Delete redirect?">
-                            {{csrfField}}
-                            <button type="submit" class="icon-action destructive" title="Delete redirect" aria-label="Delete {{.Source}}"><cms-icon name="Trash2"></cms-icon></button>
-                        </form>
-                    </div></td>
-                </tr>
-                {{else}}
-                <tr><td colspan="5" class="px-6 py-10 text-center text-slate-500">No redirects configured.</td></tr>
-                {{end}}
-            </tbody>
-        </table>
-    </div>
+<div x-data="redirects" data-base="{{.CPPrefix}}/redirects" data-form="{{.Form.JSON}}">
+<div class="page-heading">
+  <h1>Redirects</h1>
+  <button type="button" class="primary" @click="open()"><cms-icon name="Plus"></cms-icon>Create redirect</button>
+</div>
+{{if .Redirects}}
+<div class="filter-bar">
+  <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search addresses and notes" aria-label="Search redirects" x-model="q"></label>
+</div>
+{{end}}
+<div class="list-shell">
+  <table class="entry-table">
+    <thead><tr><th>From and to</th><th>Type</th><th>Visits</th><th>Last visit</th><th aria-label="Actions"></th></tr></thead>
+    <tbody>
+    {{range .Redirects}}
+      <tr data-search="{{.Source}} {{.Destination}} {{.Form.Description}}" x-show="matches($el)">
+        <td>
+          <code class="redirect-from">{{.Source}}</code>{{if eq .MatchType "wildcard"}} <span class="pill">Wildcard</span>{{else if eq .MatchType "regex"}} <span class="pill">Pattern</span>{{end}}{{if not .Enabled}} <span class="status" data-state="draft">Off</span>{{end}}
+          {{with .Destination}}<code class="redirect-to"><span aria-label="to">→</span> {{.}}</code>{{end}}
+          {{with .Form.Description}}<small class="hint">{{.}}</small>{{end}}
+        </td>
+        <td>{{.Kind | default "Redirect"}} <span class="hint">{{.Type}}</span></td>
+        <td class="number">{{.Hits}}</td>
+        <td class="hint">{{with .LastHitAt}}{{.Format "Jan 2, 2006"}}{{else}}—{{end}}</td>
+        <td><div class="row-actions">
+          <button type="button" class="icon-action" title="Edit redirect" aria-label="Edit {{.Source}}" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)"><cms-icon name="Pencil"></cms-icon></button>
+          <form method="POST" action="{{$.CPPrefix}}/redirects/{{.ID}}/delete" data-confirm="Delete the redirect from {{.Source}}?">
+            {{csrfField}}<button type="submit" class="icon-action destructive" title="Delete redirect" aria-label="Delete {{.Source}}"><cms-icon name="Trash2"></cms-icon></button>
+          </form>
+        </div></td>
+      </tr>
+    {{else}}<tr><td class="empty-list" colspan="5">No redirects yet. Add one when a page moves, so that old links keep working.</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{if .Redirects}}<p class="empty-list" x-cloak x-show="!Array.from($root.querySelectorAll('tr[data-search]')).some(el=>matches(el))">No redirects match your search.</p>{{end}}
+</div>
+{{if .Redirects}}<div class="list-caption"><span>{{len .Redirects}} {{if eq (len .Redirects) 1}}redirect{{else}}redirects{{end}}. If several match, the oldest is used.</span></div>{{end}}
 
-    <div class="bg-white rounded-xl border border-slate-200 p-6 h-fit">
-        <h2 class="font-semibold text-slate-900 mb-4" x-text="editing?'Edit redirect':'Add redirect'"></h2>
-        <form method="POST" x-ref="edit" data-base="{{.CPPrefix}}/redirects" :action="$el.dataset.base+(editing?'/'+editing.id:'')" class="space-y-4">
-            {{csrfField}}
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Source Path</label>
-                <input name="source" :value="editing?.source ?? ''" required placeholder="/old-page or /blog/*" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Destination URL</label>
-                <input name="destination" :value="editing?.destination ?? ''" placeholder="/new-page or /articles/$1" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono">
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">HTTP Code</label>
-                    <select name="type" :value="editing?.type ?? '301'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        <option value="301">301 Permanent</option>
-                        <option value="302">302 Temporary</option>
-                        <option value="307">307 Temp (strict)</option>
-                        <option value="308">308 Perm (strict)</option>
-                        <option value="410">410 Gone</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">Match Type</label>
-                    <select name="match_type" :value="editing?.match_type ?? 'exact'" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        <option value="exact">Exact</option>
-                        <option value="wildcard">Wildcard (*)</option>
-                        <option value="regex">Regex</option>
-                    </select>
-                </div>
-            </div>
-            <label class="block text-xs font-medium text-slate-700">Description<input name="description" :value="editing?.description ?? ''" class="control"></label>
-            <button type="submit" class="w-full rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Save redirect</button>
-            <button type="button" x-show="editing" @click="editing=null" class="secondary">Cancel</button>
-        </form>
+<dialog class="cp-modal field-modal" x-ref="dialog" aria-label="Redirect"{{if .FormError}} data-open{{end}}>
+  <form method="POST" action="{{.CPPrefix}}/redirects" :action="$root.dataset.base+(form.id&&'/'+form.id)">
+    {{csrfField}}
+    <input type="hidden" name="enabled" :value="String(form.enabled)">
+    <header><cms-icon name="ArrowRightLeft"></cms-icon><h2 x-text="form.id?'Edit redirect':'Create redirect'">Create redirect</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body">
+      {{with .FormError}}<div class="notice failure" role="alert" x-show="problem">{{.}}</div>{{end}}
+      <div class="form-grid">
+        <label class="full">Match<select class="control" name="match_type" x-model="form.match_type"><option value="exact">Exactly this address</option><option value="wildcard">Every address like it, with *</option><option value="regex">A pattern (regular expression)</option></select></label>
+        <label class="full">From<input class="control font-mono" name="source" required autofocus autocomplete="off" :placeholder="example[0]" x-model="form.source"></label>
+        <label class="full">Type<select class="control" name="type" x-model="form.type"><option value="301">Permanent (301)</option><option value="302">Temporary (302)</option><option value="308">Permanent, keeps the method (308)</option><option value="307">Temporary, keeps the method (307)</option><option value="410">Gone, no new address (410)</option></select><small class="hint" x-text="advice"></small></label>
+        <label class="full" x-show="form.type!=='410'">To<input class="control font-mono" name="destination" autocomplete="off" :required="form.type!=='410'" :placeholder="example[1]" x-model="form.destination"><small class="hint" x-show="form.match_type!=='exact'" x-text="form.match_type==='wildcard'?'$1 is what the first * stands for, $2 the second.':'$1 is what the first pair of parentheses matched.'"></small></label>
+        <label class="full">Note<input class="control" name="description" autocomplete="off" placeholder="Why it is here" x-model="form.description"></label>
+        <label class="toggle-label full"><input class="switch" type="checkbox" role="switch" x-model="form.enabled">In use</label>
+      </div>
     </div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Save redirect</button></footer>
+  </form>
+</dialog>
 </div>
 {{end}}

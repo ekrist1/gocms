@@ -51,6 +51,7 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		// Globals
 		r.Get("/globals", c.GlobalsIndex).Name("globals.index")
 		r.Post("/globals", c.GlobalStore).Middleware(middleware.RequirePermission{Permission: "configure globals"}).Name("globals.store")
+		r.Get("/globals/{global}", c.GlobalEdit).Name("globals.edit")
 		r.Post("/globals/{global}", c.GlobalSave).Middleware(middleware.RequirePermission{Permission: "edit globals"}).Name("globals.save")
 
 		// Navigation

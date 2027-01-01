@@ -1,59 +1,65 @@
 {{template "cms::cp.layout" .}}
 
 {{define "content"}}
-<div class="bg-white rounded-xl border border-slate-200 p-6 max-w-3xl">
-    <div class="flex items-center justify-between mb-6">
-        <div>
-            <h2 class="font-semibold text-slate-900">Site-Wide SEO Defaults</h2>
-            <p class="text-xs text-slate-500">Cascades automatically to entries, terms, <code>/sitemap.xml</code>, and <code>/robots.txt</code>.</p>
-        </div>
-        <div class="flex gap-2 text-xs">
-            <a href="/sitemap.xml" target="_blank" class="px-2.5 py-1 rounded bg-slate-100 text-slate-700 hover:bg-slate-200">sitemap.xml ↗</a>
-            <a href="/robots.txt" target="_blank" class="px-2.5 py-1 rounded bg-slate-100 text-slate-700 hover:bg-slate-200">robots.txt ↗</a>
-        </div>
-    </div>
+{{$robots := .SiteSEO.Robots | default "index, follow"}}{{$card := .SiteSEO.TwitterCard | default "summary_large_image"}}
+<form method="POST" action="{{.CPPrefix}}/seo" class="settings-form" x-data="seo" data-image="{{.SiteSEO.OGImage}}" data-image-url="{{.ImageURL}}" data-site="{{.SiteName}}" :data-dirty="dirty" @input="read();dirty=true" @change="read();dirty=true" @discard="dirty=false">
+  {{csrfField}}
+  <div class="page-heading">
+    <h1>SEO defaults</h1>
+    <button type="submit" class="primary">Save changes</button>
+  </div>
+  <p class="hint values-note">Used on every page that doesn’t set its own.</p>
 
-    <form method="POST" action="{{.CPPrefix}}/seo" class="space-y-4">
-        {{csrfField}}
-        <div class="grid sm:grid-cols-2 gap-4">
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Site Name</label>
-                <input name="site_name" value="{{.SiteSEO.SiteName}}" placeholder="{{.SiteName}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Title Separator</label>
-                <input name="title_separator" value="{{.SiteSEO.TitleSeparator | default "·"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-        </div>
-        <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">Default Meta Description</label>
-            <textarea name="description" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">{{.SiteSEO.Description}}</textarea>
-        </div>
-        <div class="grid sm:grid-cols-2 gap-4">
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Default Robots</label>
-                <input name="robots" value="{{.SiteSEO.Robots | default "index, follow"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label for="og-image" class="block text-xs font-medium text-slate-700 mb-1">Default social sharing image</label>
-                <div class="input-action" x-data="assetInput"><input id="og-image" x-ref="input" name="og_image" value="{{.SiteSEO.OGImage}}" placeholder="Asset reference or https://…" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
-            </div>
-        </div>
-        <div class="grid sm:grid-cols-2 gap-4">
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Twitter Card</label>
-                <input name="twitter_card" value="{{.SiteSEO.TwitterCard | default "summary_large_image"}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label class="block text-xs font-medium text-slate-700 mb-1">Twitter Handle</label>
-                <input name="twitter_handle" value="{{.SiteSEO.TwitterHandle}}" placeholder="@mybrand" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            </div>
-        </div>
-        <div>
-            <label class="block text-xs font-medium text-slate-700 mb-1">Custom robots.txt (leave blank for automatic)</label>
-            <textarea name="robots_txt" rows="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono">{{.SiteSEO.RobotsTxt}}</textarea>
-        </div>
-        <button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Save SEO Settings</button>
-    </form>
-</div>
+  <div class="seo-samples" aria-label="Preview">
+    <div>
+      <h2>In search results</h2>
+      <div class="seo-result">
+        <small>{{.Root}}/a-page</small>
+        <strong x-text="title">A page · {{.SiteName}}</strong>
+        <p x-text="v.description||'The start of the page’s own text is shown here when there is no description.'"></p>
+      </div>
+    </div>
+    <div>
+      <h2>When shared</h2>
+      <div class="seo-card" :class="v.twitter_card==='summary'&&'small'">
+        <div class="seo-picture"><img alt="" x-show="picture" :src="picture||null"><cms-icon name="Image" x-show="!picture"></cms-icon></div>
+        <div><small x-text="v.site_name||$root.dataset.site"></small><strong>A page</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="setting-group">
+    <h2>Search results</h2>
+    <label class="setting"><span>Site name<small>Follows the title of each page.</small></span><input class="control" name="site_name" value="{{.SiteSEO.SiteName}}" placeholder="{{.SiteName}}"></label>
+    {{if .SiteSEO.TitleTemplate}}
+    <label class="setting"><span>Title template<small>%s is the page’s title. Empty it to use the separator and site name.</small></span><input class="control" name="template[title]" value="{{.SiteSEO.TitleTemplate}}"></label>
+    {{end}}
+    <label class="setting"><span>Separator<small>Goes between the two.</small></span><input class="control seo-separator" name="title_separator" value="{{.SiteSEO.TitleSeparator | default "·"}}"></label>
+    <label class="setting"><span>Description<small>For pages without a description, an excerpt or text. About 150 characters fit.</small></span><span><textarea class="control" name="description" rows="3">{{.SiteSEO.Description}}</textarea><small x-show="v.description" x-text="(v.description||'').length+' characters'"></small></span></label>
+    <label class="setting"><span>Search engines<small>What they are asked to do.</small></span><span><select class="control" name="robots">
+      {{$known := false}}{{range $value, $label := .RobotsChoices}}{{if eq $value $robots}}{{$known = true}}{{end}}{{end}}
+      {{if not $known}}<option value="{{$robots}}" selected>{{$robots}}</option>{{end}}
+      {{range $value, $label := .RobotsChoices}}<option value="{{$value}}"{{if eq $value $robots}} selected{{end}}>{{$label}}</option>{{end}}
+    </select><small class="warn" x-cloak x-show="(v.robots||'').includes('noindex')">This asks search engines to leave out the whole site.</small></span></label>
+  </section>
+
+  <section class="setting-group">
+    <h2>Sharing</h2>
+    <div class="setting"><span>Image<small>For pages without an image of their own. 1200 × 630 pixels works everywhere.</small></span>
+      <div class="input-action" x-data="assetInput"><input x-ref="input" name="og_image" value="{{.SiteSEO.OGImage}}" placeholder="Choose one, or https://…" aria-label="Sharing image" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
+    </div>
+    <label class="setting"><span>Card on X<small>How large the image is shown.</small></span><select class="control" name="twitter_card">
+      {{if and (ne $card "summary") (ne $card "summary_large_image")}}<option value="{{$card}}" selected>{{$card}}</option>{{end}}
+      <option value="summary_large_image"{{if eq $card "summary_large_image"}} selected{{end}}>Large image</option><option value="summary"{{if eq $card "summary"}} selected{{end}}>Small image</option>
+    </select></label>
+    <label class="setting"><span>Account on X</span><input class="control" name="twitter_handle" value="{{.SiteSEO.TwitterHandle}}" placeholder="@name"></label>
+  </section>
+
+  <section class="setting-group">
+    <h2>For crawlers</h2>
+    <div class="setting"><span>Sitemap<small>Made from your published pages.</small></span><a class="entry-url" href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml <cms-icon name="ExternalLink"></cms-icon></a></div>
+    <label class="setting"><span>robots.txt<small>Leave it empty to use the built-in one.</small></span><textarea class="control font-mono" name="robots_txt" rows="4">{{.SiteSEO.RobotsTxt}}</textarea></label>
+    <div class="setting"><span>Current robots.txt</span><a class="entry-url" href="/robots.txt" target="_blank" rel="noopener">/robots.txt <cms-icon name="ExternalLink"></cms-icon></a></div>
+  </section>
+</form>
 {{end}}

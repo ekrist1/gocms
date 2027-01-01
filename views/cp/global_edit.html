@@ -1,0 +1,39 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+{{$edit := .Can "edit globals"}}
+<form method="POST" action="{{.CPPrefix}}/globals/{{.Set.Handle}}" x-data="globals" data-values="{{.DataJSON}}" :data-dirty="dirty" @input="dirty=true" @discard="dirty=false" @submit="submit($event)">
+  {{csrfField}}
+  <input type="hidden" name="data_json" x-ref="payload" value="{{.DataJSON}}">
+  <div class="page-heading">
+    <a href="{{.CPPrefix}}/globals" class="icon-action" aria-label="Back to globals"><cms-icon name="ArrowLeft"></cms-icon></a>
+    <h1>{{.Set.Title}}</h1>
+    {{if $edit}}
+    <button type="button" class="secondary" @click="toggle()" :aria-pressed="raw!==null"><cms-icon name="Braces"></cms-icon><span x-text="raw===null?'JSON':'Form'">JSON</span></button>
+    <button type="submit" class="primary">Save changes</button>
+    {{end}}
+  </div>
+  <p class="hint values-note">Templates read these as <code>{{printf "{{(cmsGlobal %q).name}}" .Set.Handle}}</code></p>
+  <p class="notice failure" role="alert" x-cloak x-show="error" x-text="error"></p>
+  <fieldset class="values" {{if not $edit}}disabled{{end}} x-show="raw===null">
+    <template x-for="(row,i) in rows">
+      <div class="value-row">
+        <input class="control font-mono" x-model="row.key" aria-label="Name" placeholder="name" autocomplete="off">
+        <select class="control" :value="row.type" @change="retype(row,$el.value)" :aria-label="'Type of '+row.key">
+          <template x-for="type in types"><option :value="type" x-text="type" :selected="type===row.type"></option></template>
+        </select>
+        <div class="value-control">
+          <template x-if="row.type==='Text'"><input class="control" x-model="row.value" :aria-label="row.key" autocomplete="off"></template>
+          <template x-if="row.type==='Number'"><input class="control" type="number" step="any" x-model="row.value" :aria-label="row.key"></template>
+          <template x-if="row.type==='Switch'"><input class="switch" type="checkbox" role="switch" :checked="row.value==='true'" @change="row.value=String($el.checked)" :aria-label="row.key"></template>
+          <template x-if="row.type==='Long text'||row.type==='Data'"><textarea class="control" :class="row.type==='Data'&&'font-mono'" rows="4" x-model="row.value" :aria-label="row.key"></textarea></template>
+        </div>
+        {{if $edit}}<button type="button" class="icon-action destructive" title="Remove" :aria-label="'Remove '+row.key" @click="rows.splice(i,1);dirty=true"><cms-icon name="Trash2"></cms-icon></button>{{end}}
+      </div>
+    </template>
+    <p class="empty-list" x-cloak x-show="!rows.length">Nothing here yet.</p>
+    {{if $edit}}<button type="button" class="secondary" @click="add()"><cms-icon name="Plus"></cms-icon>Add value</button>{{end}}
+  </fieldset>
+  <textarea class="control font-mono" rows="20" aria-label="Values as JSON" spellcheck="false" x-cloak x-show="raw!==null" x-model="raw"></textarea>
+</form>
+{{end}}

@@ -25,6 +25,6 @@ Set `APP_URL` to the public address, so that links in metadata and the sitemap a
 | Wildcard | `/blog/*` | `/articles/$1` |
 | Regex | `^/p/(\d+)$` | `/products/$1` |
 
-The status can be 301, 302, 307, 308 or 410 (gone). Use 302 while you test, because browsers remember a 301. Each redirect counts its visits.
+The status can be 301, 302, 307, 308 or 410 (gone). Use 302 while you test, because browsers remember a 301. Each redirect counts its visits, and you can turn one off without deleting it.
 
 Rules are checked from oldest to newest and the first match wins. They run before pages, so a redirect hides a page with the same address. The control panel and API are never redirected.

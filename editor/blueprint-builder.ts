@@ -1,3 +1,4 @@
+import { slug } from './text.ts'
 import { html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { styleMap } from 'lit/directives/style-map.js'
@@ -64,24 +65,6 @@ const validHandle = /^[a-zA-Z0-9_-]+$/
 
 const newSection = (): Section => ({ display: 'Content', fields: [] })
 const newTab = (display: string): Tab => ({ display, sections: [newSection()] })
-// Letters that don't take apart into a plain letter and an accent.
-const letters: Record<string, string> = {
-  æ: 'ae',
-  ø: 'o',
-  å: 'a',
-  ß: 'ss',
-  œ: 'oe',
-  đ: 'd',
-  ł: 'l',
-}
-export const slug = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[æøåßœđł]/g, (c) => letters[c])
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
 const config = (row: FieldRow) =>
   typeof row.field === 'object' ? row.field : undefined
 const typed = (e: Event) => (e.target as HTMLInputElement).value

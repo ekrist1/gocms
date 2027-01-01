@@ -205,6 +205,15 @@ body.cp-shell :is(.control,input.rounded-lg):focus-visible {outline-offset:-1px;
 .list-caption {justify-content:space-between;color:var(--subtle);font-size:13px;margin-top:11px;padding:0 12px}
 .cp-shell .empty-list {text-align:center;padding:36px 20px;color:var(--subtle)}
 
+.row-note {display:block;margin-top:2px;font:13px/1.4 ui-monospace,monospace;color:var(--subtle)}
+.row-path {font:13px/1.4 ui-monospace,monospace;color:var(--subtle);overflow-wrap:anywhere}
+.entry-table .number {font-variant-numeric:tabular-nums}
+.row-names {color:var(--subtle);font-size:14px;overflow-wrap:anywhere}
+.redirect-from,.redirect-to {font:14px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+.redirect-from {font-weight:650}
+.redirect-to {display:block;color:var(--subtle)}
+.cp-shell .entry-table small.hint {display:block;white-space:normal;color:var(--subtle)}
+
 /* Dashboard */
 .figures {display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:44px;border-bottom:var(--hairline)}
 .cp-shell .figures a {padding:4px 20px 20px;color:var(--ink);border-left:var(--hairline)}
@@ -290,6 +299,32 @@ body.cp-shell :is(.type-picker header,.finder,.search-box) input:focus-visible {
 .cp-shell .width-picker button[aria-pressed=true] {border-color:var(--accent);font-weight:700;background:var(--selected)}
 .width-picker button[aria-pressed=true]::after {background:var(--accent)}
 
+.cp-shell .warn {color:var(--danger)}
+.cp-shell .seo-separator {max-width:90px}
+
+/* The values of a global set */
+.cp-shell .values-note {margin:-16px 0 24px;color:var(--subtle)}
+.values-note code {font:13px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}
+.values {border:0;margin:0;padding:0;min-width:0}
+.value-row {display:grid;grid-template-columns:minmax(0,1fr) 130px minmax(0,2fr) 32px;gap:12px;align-items:start;padding:14px 0;border-bottom:var(--hairline)}
+.value-row:first-of-type {border-top:var(--rule)}
+.value-row .icon-action {margin-top:3px}
+.value-control .switch {margin-top:7px}
+.values>.secondary {margin-top:18px}
+
+/* What the SEO defaults look like elsewhere */
+.seo-samples {display:grid;grid-template-columns:3fr 2fr;gap:36px;margin-bottom:40px;border-top:var(--rule);padding-top:13px}
+.cp-shell .seo-samples h2 {font-size:14px;font-weight:500;color:var(--subtle);margin-bottom:12px}
+.seo-result small,.seo-card small {display:block;color:var(--subtle);font-size:13px;overflow-wrap:anywhere}
+.seo-result strong {display:block;font-size:19px;font-weight:600;line-height:1.35;color:var(--link);margin:3px 0;overflow-wrap:anywhere}
+.seo-result p {font-size:14px;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.seo-card {border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;max-width:340px}
+.seo-card>div:last-child {padding:10px 13px;min-width:0}
+.seo-picture {aspect-ratio:1.91;background:var(--inset);display:grid;place-items:center;overflow:hidden}
+.seo-picture img {width:100%;height:100%;object-fit:cover}
+.seo-card.small {display:grid;grid-template-columns:96px 1fr;align-items:center}
+.seo-card.small .seo-picture {aspect-ratio:1}
+
 /* Dialogs */
 .cp-shell dialog {margin:auto;color:var(--ink);background:var(--surface);max-height:90dvh;max-width:calc(100vw - 32px);border-radius:var(--radius)}
 .cp-shell dialog::backdrop {background:#06181c99}
@@ -333,6 +368,9 @@ body.cp-shell :is(.type-picker header,.finder,.search-box) input:focus-visible {
   .figures b {font-size:40px}
   .type-columns {grid-template-columns:1fr}
   .type-columns aside {display:none}
+  .seo-samples {grid-template-columns:1fr;gap:24px}
+  .value-row {grid-template-columns:minmax(0,1fr) 120px 32px}
+  .value-control {grid-column:1/-1;grid-row:2}
 }
 @media(max-width:580px){
   .cp-page {padding:20px 16px 48px}

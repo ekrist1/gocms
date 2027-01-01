@@ -149,4 +149,4 @@ Create a taxonomy, add terms, and add a `terms` field to the blueprint. Name the
 
 ## Globals
 
-Each global set holds named values of type text, number, true/false or JSON. Read them in a template with [`cmsGlobal`](templates.md#template-functions).
+Each global set has its own page under **Globals**. It holds named values: text, long text, numbers, switches and data, which is JSON. Read them in a template with [`cmsGlobal`](templates.md#template-functions).

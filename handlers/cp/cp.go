@@ -144,13 +144,48 @@ func (c *Controller) Dashboard(r *web.Request) *web.Response {
 
 // --- Collections & Entries ---
 
+// CreateForm is what was typed in a dialog that creates something. With an Error
+// the dialog is open when the page loads.
+type CreateForm struct {
+	Error     string `json:"-"`
+	Title     string `json:"title"`
+	Handle    string `json:"handle"`
+	Route     string `json:"route"`
+	Template  string `json:"template"`
+	Revisions bool   `json:"revisions"`
+	Dated     bool   `json:"dated"`
+}
+
+// prepare tidies the title and handle, and returns what is wrong with them.
+func (f *CreateForm) prepare() string {
+	f.Title = strings.TrimSpace(f.Title)
+	f.Handle = strings.ToLower(strings.TrimSpace(f.Handle))
+	if f.Handle == "" {
+		f.Handle = slugify(f.Title)
+	}
+	switch {
+	case f.Title == "":
+		return "Enter a title."
+	case !definitionHandle.MatchString(f.Handle):
+		return "Use letters, digits, hyphens or underscores for the handle."
+	}
+	return ""
+}
+
 type CollectionsPage struct {
 	LayoutData
 	Collections []models.Collection
 	EntryCounts map[string]int
+	// Updated has the time of the latest change to an entry, by collection.
+	Updated map[string]time.Time
+	Form    CreateForm
 }
 
 func (c *Controller) CollectionsIndex(r *web.Request) *web.Response {
+	return c.collectionsPage(r, CreateForm{})
+}
+
+func (c *Controller) collectionsPage(r *web.Request, form CreateForm) *web.Response {
 	collections, err := model.Query[models.Collection]().OrderBy("title").Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -159,42 +194,40 @@ func (c *Controller) CollectionsIndex(r *web.Request) *web.Response {
 		LayoutData:  c.layout(r, "Collections"),
 		Collections: collections,
 		EntryCounts: map[string]int{},
+		Updated:     map[string]time.Time{},
+		Form:        form,
 	}
 	for _, col := range page.Collections {
 		n, _ := model.Query[models.Entry]().WhereEq("collection", col.Handle).Count(r)
 		page.EntryCounts[col.Handle] = n
+		if n > 0 {
+			if latest, err := model.Query[models.Entry]().WhereEq("collection", col.Handle).OrderByDesc("updated_at").First(r); err == nil {
+				page.Updated[col.Handle] = latest.UpdatedAt
+			}
+		}
 	}
-	return web.View("cms::cp.collections", page)
+	res := web.View("cms::cp.collections", page)
+	if form.Error != "" {
+		res = res.WithStatus(422)
+	}
+	return res
 }
 
 func (c *Controller) CollectionStore(r *web.Request) *web.Response {
-	var form struct {
-		Title     string `json:"title"`
-		Handle    string `json:"handle"`
-		Route     string `json:"route"`
-		Revisions bool   `json:"revisions"`
-		Dated     bool   `json:"dated"`
-		Template  string `json:"template"`
-	}
+	var form CreateForm
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
 	}
-	title := strings.TrimSpace(form.Title)
-	handle := strings.ToLower(strings.TrimSpace(form.Handle))
-	if handle == "" {
-		handle = slugify(title)
-	}
-	if title == "" || handle == "" {
-		c.flashError(r, "Collection title is required.")
-		return web.Redirect(c.CPPrefix + "/collections")
-	}
-	route := strings.TrimSpace(form.Route)
+	form.Error = form.prepare()
+	title, handle, route := form.Title, form.Handle, strings.TrimSpace(form.Route)
 	if route == "" {
 		route = "/" + handle + "/{slug}"
 	}
-	if !models.ValidRoute(route) {
-		c.flashError(r, models.ErrInvalidRoute.Error())
-		return web.Redirect(c.CPPrefix + "/collections")
+	if form.Error == "" && !models.ValidRoute(route) {
+		form.Error = models.ErrInvalidRoute.Error()
+	}
+	if form.Error != "" {
+		return c.collectionsPage(r, form)
 	}
 	col := models.Collection{
 		Handle: handle,
@@ -210,7 +243,11 @@ func (c *Controller) CollectionStore(r *web.Request) *web.Response {
 		}),
 	}
 	if err := model.Create(r, &col); err != nil {
-		return c.saveFailed(r, err, "/collections", "A collection with the handle “"+handle+"” already exists.")
+		if !db.IsUniqueViolation(err) {
+			return web.Fail(err)
+		}
+		form.Error = "A collection with the handle “" + handle + "” already exists."
+		return c.collectionsPage(r, form)
 	}
 
 	// Create a default Statamic blueprint with Title + Bard Content + SEO fields

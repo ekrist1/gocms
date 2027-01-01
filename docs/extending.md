@@ -323,7 +323,8 @@ Commit the built files with your change. Run the build as well after using a new
 The control panel has a look of its own, so new screens should use the same parts:
 
 - **Sidebar:** a pale tint of the page, with the coral mark on the current page. Coral is only for that, the logo and the top edge of dialogs.
-- **Rules, not boxes:** a strong line (`--rule`) starts a list or a group, and hairlines (`--hairline`) separate its rows. Use a `.panel` for a form beside a list, and don't put boxes inside boxes.
+- **Rules, not boxes:** a strong line (`--rule`) starts a list or a group, and hairlines (`--hairline`) separate its rows. Don't put boxes inside boxes.
+- **Lists get the full width:** don't put a form beside one. Open short forms in a `dialog.cp-modal`, from a button with `data-dialog="its-id"`. Inside it, `data-close` closes it. Add `data-open` to show it when the page loads, for example with what is wrong. Longer forms get a page of their own, made of `.setting-group` sections.
 - **Color:** use `--accent` for the main action and for what is selected, with `--on-accent` for text on it. `--good`, `--danger` and `--subtle` carry meaning. All have light and dark values, so never write a fixed color.
 - **Corners and shadows:** corners are `--radius`, and nothing casts a shadow. Menus and dialogs, which float above the page, have the stronger border `--edge` instead.
 - **Type:** Schibsted Grotesk, with weight and size for emphasis. Use a monospace font for handles and addresses only.

@@ -1,6 +1,7 @@
 import './panel.ts'
 import Alpine from 'alpinejs'
 import { pickAssets } from './asset-browser.ts'
+import { lookup } from './asset-data.ts'
 import './asset-field.ts'
 import './asset-manager.ts'
 import { bardEditor } from './bard.ts'
@@ -10,6 +11,7 @@ import './custom-field.ts'
 import './navigation-editor.ts'
 import './nested-field.ts'
 import './relation-field.ts'
+import { naming, redirects, seo } from './forms.ts'
 import globals from './globals.ts'
 import publish from './publish.ts'
 // Last, because it builds the fields on the page with everything above.
@@ -24,6 +26,9 @@ declare global {
 
 Alpine.data('globals', globals)
 Alpine.data('publish', publish)
+Alpine.data('naming', naming)
+Alpine.data('redirects', redirects)
+Alpine.data('seo', () => seo(lookup))
 // A text input for an image address, with a button to pick an asset instead.
 Alpine.data('assetInput', () => ({
   async browse() {

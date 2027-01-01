@@ -74,11 +74,22 @@ func ImportStatamicDir(ctx context.Context, rootDir string, defaultSite string) 
 	if err := importAssetContainers(ctx, filepath.Join(rootDir, "content", "assets"), sum); err != nil {
 		return sum, err
 	}
-	if err := importCollectionsAndEntries(ctx, filepath.Join(rootDir, "content", "collections"), defaultSite, sum); err != nil {
+	collections := map[string]*models.Collection{}
+	if err := importCollectionsAndEntries(ctx, filepath.Join(rootDir, "content", "collections"), defaultSite, sum, collections); err != nil {
 		return sum, err
 	}
 	if err := importTrees(ctx, filepath.Join(rootDir, "content", "trees", "collections"), "collection", defaultSite, sum); err != nil {
 		return sum, err
+	}
+	if err := importTrees(ctx, filepath.Join(rootDir, "content", "trees", "collections", defaultSite), "collection", defaultSite, sum); err != nil {
+		return sum, err
+	}
+	for _, col := range collections {
+		if col.Settings.V.Structure != nil {
+			if err := models.UpdateCollection(ctx, col, col.Title, col.Settings.V); err != nil {
+				return sum, fmt.Errorf("collection %s: %w", col.Handle, err)
+			}
+		}
 	}
 	if err := importNavigation(ctx, filepath.Join(rootDir, "content"), defaultSite, sum); err != nil {
 		return sum, err
@@ -405,7 +416,7 @@ func importAssetContainers(ctx context.Context, dir string, sum *Summary) error 
 
 var datedEntryFilename = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})\.(.+)$`)
 
-func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, sum *Summary) error {
+func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, sum *Summary, colMap map[string]*models.Collection) error {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -414,7 +425,6 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 		return err
 	}
 
-	colMap := map[string]*models.Collection{}
 	for _, de := range entries {
 		if de.IsDir() || !isYAML(de.Name()) {
 			continue

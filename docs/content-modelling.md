@@ -16,6 +16,17 @@ Create a collection under **Collections**, then choose **Configure** to change i
 - **Revisions** keeps a history and adds working copies.
 - **Template** and **Layout** decide how entries look. Entries can choose others. See [Templates](templates.md#let-people-choose).
 
+### Ordering
+
+Turn on **Orderable** under **Collections → Configure**. Save, then choose **Reorder** on the entry list. Drag a handle up or down to change position. Move it right to nest an entry under the one above, or left to move it out. The arrow keys on a focused handle do the same. Children move with their parent. Choose **Save order** to apply the changes. Editors need the `reorder entries` permission.
+
+- Leave **Maximum depth** blank for unlimited nesting. Set it to 1 for a flat list, or 2 for parents and children. Move deeper entries up before reducing the limit.
+- **Expect a root page** removes the first entry’s slug from its route. For example, `/docs/{slug}` gives the first entry `/docs`.
+- Ordering by itself keeps the existing route. To include ancestors, use `/{parent_uri}/{slug}`. A child named `team` under `about` gets `/about/team`. The `{depth}` placeholder starts at 1. Moving or renaming a parent updates descendant URLs. Add redirects for old URLs you still need.
+- Each site has its own order. New entries go at the end. Deleting a parent promotes its children in place. Turning ordering off keeps the tree for later.
+
+Use [`cmsTree`](templates.md#menus) to render nested entries. The saved order also applies to flat lists and pagination unless you specify a sort.
+
 ### Revisions
 
 With revisions on, **Save working copy** stores your changes without touching the live page. **Publish changes** puts them live. Open **Revision history** to load an earlier version, check it, and save it to apply it. Turning revisions off keeps the history. Deleting an entry deletes its versions.

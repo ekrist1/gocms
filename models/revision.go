@@ -58,12 +58,18 @@ func recordRevision(ctx context.Context, e *Entry, author, kind string) (*EntryR
 // It dispatches EntrySaving first, and a listener's error stops the save. If
 // anything fails, e is left as it was.
 func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working bool, author string) (*EntryRevision, error) {
-	if working && (create || !col.Settings.V.Revisions) {
-		return nil, errors.New("working copies require an existing entry with revisions enabled")
-	}
 	var revision *EntryRevision
 	given := *e
 	err := db.Transaction(ctx, func(tx context.Context) error {
+		currentCol, err := lockedCollection(tx, col.Handle)
+		if err != nil {
+			return err
+		}
+		col = &currentCol
+		if working && (create || !col.Settings.V.Revisions) {
+			return errors.New("working copies require an existing entry with revisions enabled")
+		}
+		ordered := col.Settings.V.Structure != nil
 		var previous *Entry
 		if !create {
 			current, err := model.Query[Entry]().WhereEq("id", e.ID).WhereEq("collection", col.Handle).LockForUpdate().First(tx)
@@ -71,6 +77,12 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 				return err
 			}
 			previous = &current
+		}
+		if ordered {
+			e.Order = nil
+			if previous != nil {
+				e.Order = previous.Order
+			}
 		}
 		if err := saving(tx, col, e, previous, working, author); err != nil {
 			return err
@@ -90,7 +102,7 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 				return err
 			}
 		}
-		if e.URI != nil {
+		if e.URI != nil && !(ordered && treeRoutes(col, e.Site)) {
 			if !ValidRoute(*e.URI) {
 				return ErrInvalidRoute
 			}
@@ -118,6 +130,16 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 			}
 			e.UpdatedAt = stored.UpdatedAt
 		}
+		if ordered && (create || treeRoutes(col, e.Site)) {
+			if err := syncOrder(tx, col, e.Site, false); err != nil {
+				return err
+			}
+			stored, err := model.Find[Entry](tx, e.ID)
+			if err != nil {
+				return err
+			}
+			e.Order, e.URI = stored.Order, stored.URI
+		}
 		if col.Settings.V.Revisions {
 			kind := "Draft"
 			if e.Published {
@@ -139,11 +161,20 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 
 func DeleteEntry(ctx context.Context, e *Entry) error {
 	return db.Transaction(ctx, func(tx context.Context) error {
+		col, err := lockedCollection(tx, e.Collection)
+		if err != nil {
+			return err
+		}
 		if _, err := model.Query[EntryRevision]().WhereEq("entry_id", e.ID).Delete(tx); err != nil {
 			return err
 		}
 		if err := model.Delete(tx, e); err != nil {
 			return err
+		}
+		if col.Settings.V.Structure != nil {
+			if err := syncOrder(tx, &col, e.Site, false); err != nil {
+				return err
+			}
 		}
 		return event.Dispatch(tx, EntryDeleted{Entry: *e})
 	})

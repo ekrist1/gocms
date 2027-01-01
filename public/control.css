@@ -796,3 +796,6 @@ cms-field {display:block}
 @media (prefers-reduced-motion:reduce) {
   ::view-transition-group(cp-content),::view-transition-old(cp-content),::view-transition-new(cp-content) {animation:none}
 }
+
+cms-navigation-editor[collection] .order-help {padding:12px 16px}
+cms-navigation-editor[collection] .field-title {cursor:default}

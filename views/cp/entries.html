@@ -1,6 +1,7 @@
 {{template "cms::cp.layout" .}}
 {{define "content"}}
 {{$url := print .CPPrefix "/collections/" .Collection.Handle}}
+{{$structure := .Collection.Settings.V.Structure}}
 {{if and .Configure (.Can "configure collections")}}
 <form method="post" action="{{$url}}/settings" class="settings-form" data-cp-async>
   {{csrfField}}
@@ -19,11 +20,30 @@
     <div class="setting"><span>Handle<small>Identifies this collection in templates and the API.</small></span><code>{{.Collection.Handle}}</code></div>
   </section>
   <section class="setting-group">
+    <h2>Ordering</h2>
+    <div x-data="{ordered:{{if $structure}}true{{else}}false{{end}}}">
+      <label class="setting">
+        <span>Orderable<small>Drag entries into order and nest children under their parents. This order takes priority over dates.</small></span>
+        <input class="switch" type="checkbox" role="switch" name="orderable" value="true" x-model="ordered" {{if $structure}}checked{{end}}>
+      </label>
+      <fieldset x-show="ordered" x-cloak :disabled="!ordered">
+        <label class="setting">
+          <span>Maximum depth<small>Leave blank for unlimited nesting. Use 1 for a flat list.</small></span>
+          <input class="control" type="number" min="1" step="1" name="max_depth" placeholder="Unlimited" value="{{with $structure}}{{if .MaxDepth}}{{.MaxDepth}}{{end}}{{end}}">
+        </label>
+        <label class="setting">
+          <span>Expect a root page<small>The first entry uses the collection’s base URL without its slug.</small></span>
+          <input class="switch" type="checkbox" role="switch" name="expect_root" value="true" {{if and $structure $structure.HasRoot}}checked{{end}}>
+        </label>
+      </fieldset>
+    </div>
+  </section>
+  <section class="setting-group">
     <h2>Routing</h2>
     <label class="setting">
       <span>Route <code>{{.DefaultSite}}</code><small>Changing the route updates existing URLs. Leave it blank to remove public URLs.</small></span>
       <span><input class="control font-mono" name="route" placeholder="/articles/{slug}" value="{{.Collection.RoutePattern .DefaultSite}}">
-        <small>Use {slug}, {id}, {collection}, {mount}, {year}, {month}, {day} or a text field like {category}.</small></span>
+        <small>Use {slug}, {id}, {collection}, {mount}, {year}, {month}, {day} or a text field like {category}. Use /{parent_uri}/{slug} for nested addresses.</small></span>
     </label>
   </section>
   <section class="setting-group">
@@ -51,11 +71,15 @@
     </label>
   </section>
 </form>
+{{else if .OrderItems}}
+  {{csrfField}}
+  <cms-navigation-editor collection heading="{{.Collection.Title}}" handle="{{.Collection.Handle}}" site="{{.Site}}" max-depth="{{$structure.MaxDepth}}" {{if $structure.HasRoot}}expect-root{{end}} items="{{.OrderItems}}" entries="{{.OrderEntries}}" editable></cms-navigation-editor>
 {{else}}
 <div class="page-heading">
   <h1><cms-icon name="Layers"></cms-icon>{{.Collection.Title}}</h1>
   {{if .Can "configure collections"}}<a class="secondary" href="?settings=1"><cms-icon name="Settings"></cms-icon>Configure</a>{{end}}
-  {{if .Can "create entries"}}
+  {{if and $structure .Entries (.Can "reorder entries")}}<a class="secondary" href="?reorder=1&amp;site={{.Site}}"><cms-icon name="GripVertical"></cms-icon>Reorder</a>{{end}}
+  {{if and (.Can "create entries") (eq .Site .DefaultSite)}}
     {{if gt (len .Blueprints) 1}}
       <form action="{{$url}}/create" class="flex gap-2">
         <select class="control" aria-label="Blueprint" name="blueprint">{{range .Blueprints}}<option value="{{.Handle}}">{{.Title}}</option>{{end}}</select>
@@ -66,6 +90,7 @@
     {{end}}
   {{end}}
 </div>
+{{if gt (len .Sites) 1}}<nav class="builder-tabs" aria-label="Sites">{{range .Sites}}<a href="?site={{.}}" {{if eq . $.Site}}aria-current="page" class="active"{{end}}>{{.}}</a>{{end}}</nav>{{end}}
 <div x-data="{q:'',status:'', matches(el){return (!this.status || this.status===el.dataset.status) && el.dataset.search.toLowerCase().includes(this.q.trim().toLowerCase())}}">
   <div class="filter-bar">
     <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search titles and URLs" x-model="q" aria-label="Search entries"></label>
@@ -75,9 +100,9 @@
     <table class="entry-table">
       <thead><tr><th>Title</th><th>URL</th><th>Status</th><th>Updated</th><th aria-label="Actions"></th></tr></thead>
       <tbody>
-      {{range .Entries}}
+      {{range $i,$entry:=.Entries}}
         <tr data-search="{{.Title}} {{.Slug}} {{with .URI}}{{.}}{{end}}" data-status="{{.Status}}" x-show="matches($el)">
-          <td><a class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="FileText"></cms-icon>{{.Title}}</a></td>
+          <td><a {{if $structure}}style="padding-left:calc({{index $.Depth .ID}} * 1.5rem)"{{end}} class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="{{if index $.Depth .ID}}CornerDownRight{{else}}FileText{{end}}"></cms-icon>{{.Title}}{{if and $structure $structure.HasRoot (eq $i 0)}} <small class="pill">Root</small>{{end}}</a></td>
           <td>{{with .URI}}<a class="entry-url" href="{{.}}" target="_blank" rel="noopener">{{.}} <cms-icon name="ExternalLink"></cms-icon></a>{{else}}—{{end}}</td>
           <td><span class="status" data-state="{{.Status}}">{{.Status}}</span></td>
           <td class="hint">{{.UpdatedAt.Format "Jan 2, 2006 · 15:04"}}</td>

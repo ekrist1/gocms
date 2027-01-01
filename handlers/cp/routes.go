@@ -31,6 +31,7 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/collections", c.CollectionStore).Middleware(middleware.RequirePermission{Permission: "configure collections"}).Name("collections.store")
 		r.Get("/collections/{collection}", c.EntriesIndex).Name("entries.index")
 		r.Post("/collections/{collection}/settings", c.CollectionSettings).Middleware(middleware.RequirePermission{Permission: "configure collections"}).Name("collections.settings")
+		r.Post("/collections/{collection}/order", c.EntryOrder).Middleware(middleware.RequirePermission{Permission: "reorder entries"}).Name("entries.order")
 		r.Get("/collections/{collection}/create", c.EntryCreate).Name("entries.create")
 		r.Post("/collections/{collection}/entries", c.EntrySave).Middleware(middleware.RequirePermission{Permission: "create entries"}).Name("entries.store")
 		r.Get("/collections/{collection}/entries/{entry}", c.EntryEdit).Name("entries.edit")

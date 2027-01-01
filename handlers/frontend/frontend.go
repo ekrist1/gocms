@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
 	"go.laravel.com/view"
@@ -193,7 +194,7 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			return s.paginate(collection, args...)
 		},
 		"cmsCollection": func(handle string) []*Entry {
-			entries, err := s.entries(handle, "sort", "-date,-created_at")
+			entries, err := s.entries(handle)
 			if err != nil {
 				return nil
 			}
@@ -205,6 +206,23 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 				return nil
 			}
 			return entries[0]
+		},
+		"cmsTree": func(handle string) ([]*NavItem, error) {
+			col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(ctx)
+			if db.IsNotFound(err) {
+				return nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			if col.Settings.V.Structure == nil {
+				return nil, nil
+			}
+			order, err := models.ReadOrder(ctx, &col, c.DefaultSite)
+			if err != nil {
+				return nil, err
+			}
+			return s.resolveTree(order.Items)
 		},
 		"cmsNav": func(handle string) ([]*NavItem, error) {
 			return s.navigation(handle)

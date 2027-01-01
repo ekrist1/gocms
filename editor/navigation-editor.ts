@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { styleMap } from 'lit/directives/style-map.js'
+import { afterSave } from './navigation.ts'
 import { request } from './api.ts'
 import { ask, askForm, type FormField } from './dialog.ts'
 import { EditorElement, message, openDialog } from './element.ts'
@@ -55,7 +56,11 @@ export function end(rows: Row[], index: number) {
 const indent = 28
 
 /**
- * Edits the items of a menu.
+ * Edits a menu or reorders a collection's existing entries.
+ *
+ * @attr {boolean} collection - Reorder a collection instead of editing a menu
+ * @attr {string} site - Site of the collection tree
+ * @attr {boolean} expect-root - The first entry is the root page
  *
  * @attr {string} heading
  * @attr {string} handle
@@ -67,6 +72,9 @@ const indent = 28
  */
 @customElement('cms-navigation-editor')
 export class NavigationEditor extends EditorElement {
+  @property({ type: Boolean }) collection = false
+  @property() site = ''
+  @property({ type: Boolean, attribute: 'expect-root' }) expectRoot = false
   @property() heading = ''
   @property() handle = ''
   @property({ type: Number, attribute: 'max-depth' }) maxDepth = 0
@@ -89,9 +97,12 @@ export class NavigationEditor extends EditorElement {
   @state() private added = new Set<string>()
   private parent: Item | null = null
   private search = 0
+  private byID = new Map<string, LinkedEntry>()
 
   protected override willUpdate(changed: Map<string, unknown>) {
     if (changed.has('items')) this.rows = flatten(this.items)
+    if (changed.has('entries'))
+      this.byID = new Map(this.entries.map(entry => [entry.id, entry]))
   }
   protected override changed() {
     this.notice = ''
@@ -99,10 +110,14 @@ export class NavigationEditor extends EditorElement {
   }
 
   private entry(item: Item) {
-    return this.entries.find((e) => e.id === item.entry)
+    return item.entry ? this.byID.get(item.entry) : undefined
   }
   private name(item: Item) {
-    return item.title || this.entry(item)?.title || 'Missing entry'
+    return (
+      (!this.collection && item.title) ||
+      this.entry(item)?.title ||
+      'Missing entry'
+    )
   }
   // How many levels the rows from start to stop take.
   private height(start: number) {
@@ -187,7 +202,9 @@ export class NavigationEditor extends EditorElement {
       return
     }
     const left = row.parentElement!.getBoundingClientRect().left
-    const wanted = Math.floor((event.clientX - left) / indent)
+    const step =
+      parseFloat(getComputedStyle(row).getPropertyValue('--step')) || indent
+    const wanted = Math.floor((event.clientX - left) / step)
     this.target = {
       index: at,
       depth: Math.max(lowest, Math.min(highest, wanted)),
@@ -321,21 +338,39 @@ export class NavigationEditor extends EditorElement {
     this.add({ entry: entry.id }, this.parent)
   }
 
+  private get listURL() {
+    return (
+      (document.body.dataset.cp ?? '') +
+      '/collections/' +
+      encodeURIComponent(this.handle) +
+      '?site=' +
+      encodeURIComponent(this.site)
+    )
+  }
+
   private async save() {
     this.error = ''
     this.saving = true
     const sent = this.rows
     try {
       const { items } = await request<{ items: Item[] }>(
-        '/navigation/' + this.handle,
-        { items: nest(sent) },
+        this.collection
+          ? '/collections/' + encodeURIComponent(this.handle) + '/order'
+          : '/navigation/' + this.handle,
+        this.collection
+          ? { site: this.site, items: nest(sent) }
+          : { items: nest(sent) },
       )
-      // Keep what was changed while the menu was being saved.
+      // Keep any moves made while the request was in flight.
       if (this.rows === sent) {
         this.items = items
         this.dirty = false
       }
-      this.notice = 'Menu saved.'
+      if (this.collection) {
+        if (this.rows === sent && this.isConnected)
+          afterSave(this.listURL, 'Entry order saved.')
+        else this.notice = 'Order saved. You have newer changes.'
+      } else this.notice = 'Menu saved.'
     } catch (e) {
       this.error = message(e)
     } finally {
@@ -395,45 +430,59 @@ export class NavigationEditor extends EditorElement {
 
   protected override render() {
     return html`<div class="page-heading">
-        <h1><cms-icon name="Link2"></cms-icon>${this.heading}</h1>
-        ${this.configurable
-          ? html`<button
+        ${this.collection ? html`<a class="icon-action" href=${this.listURL} aria-label="Back to entries"><cms-icon name="ArrowLeft"></cms-icon></a>` : nothing}
+        <h1>
+          <cms-icon name=${this.collection ? 'Layers' : 'Link2'}></cms-icon
+          >${this.heading}
+        </h1>
+        ${
+          this.configurable
+            ? html`<button
+                  type="button"
+                  class="icon-action destructive"
+                  title="Delete menu"
+                  @click=${() => this.delete()}
+                >
+                  <cms-icon name="Trash2"></cms-icon></button
+                ><button
+                  type="button"
+                  class="secondary"
+                  @click=${() => this.configure()}
+                >
+                  <cms-icon name="Settings"></cms-icon><span>Settings</span>
+                </button>`
+            : nothing
+        }
+        ${
+          this.editable
+            ? html`<button
                 type="button"
-                class="icon-action destructive"
-                title="Delete menu"
-                @click=${() => this.delete()}
+                class="primary save-menu"
+                data-cp-save
+                ?disabled=${this.saving}
+                @click=${() => this.save()}
               >
-                <cms-icon name="Trash2"></cms-icon></button
-              ><button
-                type="button"
-                class="secondary"
-                @click=${() => this.configure()}
-              >
-                <cms-icon name="Settings"></cms-icon><span>Settings</span>
+                ${this.collection ? 'Save order' : 'Save menu'}
               </button>`
-          : nothing}
-        ${this.editable
-          ? html`<button
-              type="button"
-              class="primary save-menu" data-cp-save
-              ?disabled=${this.saving}
-              @click=${() => this.save()}
-            >
-              Save menu
-            </button>`
-          : nothing}
+            : nothing
+        }
       </div>
-      ${this.error
-        ? html`<p class="notice failure" role="alert">${this.error}</p>`
-        : nothing}
-      ${this.notice
-        ? html`<p class="notice success" role="status">${this.notice}</p>`
-        : nothing}
+      ${
+        this.error
+          ? html`<p class="notice failure" role="alert">${this.error}</p>`
+          : nothing
+      }
+      ${
+        this.notice
+          ? html`<p class="notice success" role="status">${this.notice}</p>`
+          : nothing
+      }
       <section class="builder-section">
         <header>
-          <h2>Items</h2>
-          <code class="hint">cmsNav "${this.handle}"</code>
+          <h2>${this.collection ? 'Entry order' : 'Items'}</h2>
+          ${this.collection ? html`<span class="hint">${this.maxDepth === 1 ? 'Flat list' : this.maxDepth ? 'Up to ' + this.maxDepth + ' levels' : 'Unlimited depth'}</span>` : html`<code class="hint">cmsNav "${this.handle}"</code>`}
         </header>
+        ${this.collection ? html`<p class="hint order-help">Drag a handle or focus it and use the arrow keys.${this.maxDepth === 1 ? '' : ' Move right to nest under the entry above, left to move out. Children move with their parent.'}</p>` : nothing}
         <div
           class="menu-rows"
           @drop=${(e: DragEvent) => this.drop(e)}
@@ -441,22 +490,26 @@ export class NavigationEditor extends EditorElement {
           @dragover=${(e: DragEvent) => this.target && e.preventDefault()}
         >
           ${this.rows.map((row, i) => this.row(row, i))}
-          ${this.rows.length
-            ? nothing
-            : html`<p class="empty-list">This menu is empty.</p>`}
+          ${
+            this.rows.length
+              ? nothing
+              : html`<p class="empty-list">This menu is empty.</p>`
+          }
         </div>
-        ${this.editable
-          ? html`<div class="builder-tools">
-              <button type="button" @click=${() => this.pickEntries()}>
-                <cms-icon name="FileText"></cms-icon>Add entries
-              </button>
-              <button type="button" @click=${() => this.editLink()}>
-                <cms-icon name="Link"></cms-icon>Add link or heading
-              </button>
-            </div>`
-          : nothing}
+        ${
+          this.editable && !this.collection
+            ? html`<div class="builder-tools">
+                <button type="button" @click=${() => this.pickEntries()}>
+                  <cms-icon name="FileText"></cms-icon>Add entries
+                </button>
+                <button type="button" @click=${() => this.editLink()}>
+                  <cms-icon name="Link"></cms-icon>Add link or heading
+                </button>
+              </div>`
+            : nothing
+        }
       </section>
-      ${this.picker()}`
+      ${this.collection ? nothing : this.picker()}`
   }
 
   private row({ item, depth }: Row, i: number) {
@@ -489,66 +542,98 @@ export class NavigationEditor extends EditorElement {
       @dragover=${(e: DragEvent) => this.dragOver(e, i)}
     >
       <div class="tile-body">
-        ${this.editable
-          ? html`<button
-              type="button"
-              class="grip"
-              draggable="true"
-              title="Drag to move, or use the arrow keys"
-              aria-label="Move ${this.name(item)}, level ${depth + 1}"
-              @dragstart=${(e: DragEvent) => {
-                this.dragged = i
-                e.dataTransfer?.setData('text/plain', this.name(item))
-              }}
-              @dragend=${() => this.dragEnd()}
-              @keydown=${(e: KeyboardEvent) => this.stepByKey(e, i)}
-            >
-              <cms-icon name="GripVertical"></cms-icon>
-            </button>`
-          : nothing}
-        <button
-          type="button"
-          class="field-title"
-          ?disabled=${!this.editable}
-          @click=${() => this.editLink(i)}
-        >
-          <cms-icon
-            name=${item.entry ? 'FileText' : item.url ? 'Link' : 'Type'}
-          ></cms-icon>
-          <span>${this.name(item)}</span>
-          <small>${item.entry ? entry?.url : item.url || 'Heading'}</small>
-        </button>
-        ${item.data?.new_tab === true
-          ? html`<cms-icon name="ExternalLink" title="Opens in a new tab"></cms-icon>`
-          : nothing}
-        ${item.entry && entry?.status !== 'published'
-          ? html`<span
-              class="width-pill"
-              title="Visitors don’t see this item or what is below it"
-              >${entry ? 'Hidden: ' + entry.status : 'Entry deleted'}</span
-            >`
-          : nothing}
-        ${this.editable
-          ? html`<span class="menu-moves"
-                >${action('Move up', 'ArrowUp', () => this.step(i, 'up'))}
-                ${action('Move down', 'ArrowDown', () => this.step(i, 'down'))}
-                ${action('Move out', 'ChevronLeft', () => this.step(i, 'out'))}
-                ${action('Move in', 'ChevronRight', () =>
-                  this.step(i, 'in'),
-                )}</span
+        ${
+          this.editable
+            ? html`<button
+                type="button"
+                class="grip"
+                draggable="true"
+                title="Drag to move, or use the arrow keys"
+                aria-label="Move ${this.name(item)}, level ${depth + 1}"
+                @dragstart=${(e: DragEvent) => {
+                  this.dragged = i
+                  e.dataTransfer?.setData('text/plain', this.name(item))
+                }}
+                @dragend=${() => this.dragEnd()}
+                @keydown=${(e: KeyboardEvent) => this.stepByKey(e, i)}
               >
-              ${this.fits(depth + 1)
-                ? action('Add entries below', 'Plus', () =>
-                    this.pickEntries(item),
-                  )
-                : nothing}
-              ${action(
-                'Remove',
-                'Trash2',
-                () => this.removeRow(i),
-                'destructive',
-              )}`
-          : nothing}
+                <cms-icon name="GripVertical"></cms-icon>
+              </button>`
+            : nothing
+        }
+        ${
+          this.collection
+            ? html`<span class="field-title"
+                  ><cms-icon name="FileText"></cms-icon
+                  ><span>${this.name(item)}</span
+                  ><small>${entry?.url}</small></span
+                >
+                ${this.expectRoot && i === 0 ? html`<span class="pill">Root</span>` : nothing}`
+            : html`<button
+                type="button"
+                class="field-title"
+                ?disabled=${!this.editable}
+                @click=${() => this.editLink(i)}
+              >
+                <cms-icon
+                  name=${item.entry ? 'FileText' : item.url ? 'Link' : 'Type'}
+                ></cms-icon>
+                <span>${this.name(item)}</span>
+                <small
+                  >${item.entry ? entry?.url : item.url || 'Heading'}</small
+                >
+              </button>`
+        }
+        ${
+          !this.collection && item.data?.new_tab === true
+            ? html`<cms-icon
+                name="ExternalLink"
+                title="Opens in a new tab"
+              ></cms-icon>`
+            : nothing
+        }
+        ${
+          item.entry && entry?.status !== 'published'
+            ? html`<span
+                class="width-pill"
+                title="Visitors don’t see this item or what is below it"
+                >${entry ? 'Hidden: ' + entry.status : 'Entry deleted'}</span
+              >`
+            : nothing
+        }
+        ${
+          this.editable
+            ? html`<span class="menu-moves"
+                  >${action('Move up', 'ArrowUp', () => this.step(i, 'up'))}
+                  ${action('Move down', 'ArrowDown', () => this.step(i, 'down'))}
+                  ${
+                    this.maxDepth === 1
+                      ? nothing
+                      : html`${action('Move out', 'ChevronLeft', () => this.step(i, 'out'))}
+                        ${action('Move in', 'ChevronRight', () =>
+                          this.step(i, 'in'),
+                        )}`
+                  }</span
+                >
+                ${
+                  !this.collection && this.fits(depth + 1)
+                    ? action('Add entries below', 'Plus', () =>
+                        this.pickEntries(item),
+                      )
+                    : nothing
+                }
+                ${
+                  this.collection
+                    ? nothing
+                    : action(
+                        'Remove',
+                        'Trash2',
+                        () => this.removeRow(i),
+                        'destructive',
+                      )
+                }`
+            : nothing
+        }
       </div>
     </div>`
   }
@@ -584,19 +669,22 @@ export class NavigationEditor extends EditorElement {
           ${this.found?.map(
             (e) =>
               html`<button type="button" @click=${() => this.addEntry(e)}>
-                <span>${e.title}</span
-                ><small>${e.url || e.collection}</small>
-                ${e.status === 'published'
-                  ? nothing
-                  : html`<small>${e.status}</small>`}
+                <span>${e.title}</span><small>${e.url || e.collection}</small>
+                ${
+                  e.status === 'published'
+                    ? nothing
+                    : html`<small>${e.status}</small>`
+                }
                 <cms-icon
                   name=${this.added.has(e.id) ? 'Check' : 'Plus'}
                 ></cms-icon>
               </button>`,
           )}
-          ${this.found?.length === 0
-            ? html`<p class="hint">No entries found.</p>`
-            : nothing}
+          ${
+            this.found?.length === 0
+              ? html`<p class="hint">No entries found.</p>`
+              : nothing
+          }
         </div>
       </div>
       <footer>

@@ -53,6 +53,9 @@ func (c *CollectionsController) StoreCollection(r *web.Request) *web.Response {
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	in.Handle = ensureHandle(in.Handle, in.Title)
+	if in.Settings.Structure != nil && in.Settings.Structure.MaxDepth < 0 {
+		return ErrorJSON(422, "Maximum depth cannot be negative.")
+	}
 	for _, pattern := range in.Settings.Routes {
 		if !models.ValidRoute(pattern) {
 			return ErrorJSON(422, models.ErrInvalidRoute.Error())
@@ -88,7 +91,7 @@ func (c *CollectionsController) UpdateCollection(r *web.Request) *web.Response {
 		title = col.Title
 	}
 	if err := models.UpdateCollection(r, &col, title, in.Settings); err != nil {
-		if errors.Is(err, models.ErrInvalidRoute) || errors.Is(err, models.ErrRouteConflict) {
+		if errors.Is(err, models.ErrStructure) || errors.Is(err, models.ErrInvalidRoute) || errors.Is(err, models.ErrRouteConflict) {
 			return ErrorJSON(422, err.Error())
 		}
 		return web.Fail(err)
@@ -137,6 +140,8 @@ func (c *CollectionsController) IndexEntries(r *web.Request) *web.Response {
 	q = q.WhereEq("collection", handle)
 	if site := strings.TrimSpace(r.URL.Query().Get("site")); site != "" {
 		q = q.WhereEq("site", site)
+	} else if col.Settings.V.Structure != nil {
+		q = q.WhereEq("site", c.DefaultSite)
 	}
 	q = applyEntryFilters(q, r)
 	allowedSort := map[string]string{
@@ -157,6 +162,9 @@ func (c *CollectionsController) IndexEntries(r *web.Request) *web.Response {
 		}
 	}
 	defaultDesc := strings.EqualFold(col.Settings.V.SortDir, "desc") || col.Settings.V.SortDir == ""
+	if col.Settings.V.Structure != nil {
+		defaultSort, defaultDesc = "order", false
+	}
 	q = applySort(q, r.URL.Query().Get("sort"), allowedSort, defaultSort, defaultDesc)
 
 	page, err := q.Paginate(r, r.Page(queryLimit(r, 25)))
@@ -368,6 +376,9 @@ func (c *CollectionsController) DestroyEntry(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if err := models.DeleteEntry(r, &entry); err != nil {
+		if errors.Is(err, models.ErrRouteConflict) || errors.Is(err, models.ErrInvalidRoute) {
+			return ErrorJSON(422, err.Error())
+		}
 		return web.Fail(err)
 	}
 	return web.NoContent()
@@ -378,29 +389,43 @@ func (c *CollectionsController) DestroyEntry(r *web.Request) *web.Response {
 func (c *CollectionsController) ShowTree(r *web.Request) *web.Response {
 	handle := r.PathValue("collection")
 	site := querySite(r, c.DefaultSite)
-	tree, err := model.Query[models.Tree]().
-		WhereEq("handle", handle).
-		WhereEq("type", "collection").
-		WhereEq("site", site).
-		First(r)
-	if isNotFound(err) {
-		return Envelope([]models.TreeNode{})
-	}
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
 	if err != nil {
 		return web.Fail(err)
 	}
+	var nodes []models.TreeNode
+	if col.Settings.V.Structure != nil {
+		order, err := models.ReadOrder(r, &col, site)
+		if err != nil {
+			return web.Fail(err)
+		}
+		nodes = order.Items
+	} else {
+		tree, err := model.Query[models.Tree]().
+			WhereEq("handle", handle).
+			WhereEq("type", "collection").
+			WhereEq("site", site).
+			First(r)
+		if isNotFound(err) {
+			return Envelope([]models.TreeNode{})
+		}
+		if err != nil {
+			return web.Fail(err)
+		}
+		nodes = tree.Tree.V
+	}
 	if isAuthenticated(r) {
-		return Envelope(tree.Tree.V)
+		return Envelope(nodes)
 	}
 	q, err := models.PublicEntries(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	ids, err := q.WhereEq("collection", handle).Pluck[string](r, "id")
+	ids, err := q.WhereEq("collection", handle).WhereEq("site", site).Pluck[string](r, "id")
 	if err != nil {
 		return web.Fail(err)
 	}
-	return Envelope(publicNodes(tree.Tree.V, ids))
+	return Envelope(publicNodes(nodes, ids))
 }
 
 // publicNodes leaves out entries that visitors can't see, and what is below them.
@@ -427,6 +452,20 @@ func (c *CollectionsController) UpdateTree(r *web.Request) *web.Response {
 	}
 	if in.Tree == nil {
 		in.Tree = []models.TreeNode{}
+	}
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if col.Settings.V.Structure != nil {
+		saved, err := models.SaveOrder(r, handle, site, in.Tree)
+		if err != nil {
+			if errors.Is(err, models.ErrStructure) || errors.Is(err, models.ErrInvalidRoute) || errors.Is(err, models.ErrRouteConflict) {
+				return ErrorJSON(422, err.Error())
+			}
+			return web.Fail(err)
+		}
+		return Envelope(saved)
 	}
 	existing, err := model.Query[models.Tree]().
 		WhereEq("handle", handle).

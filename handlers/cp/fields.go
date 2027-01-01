@@ -35,6 +35,22 @@ var ownControl = []string{
 // damage, and for types from other packages. badJSON is set when the submitted
 // JSON was refused, so that the person can correct it in the same control.
 func (ff *EntryFormField) chooseControl(types *field.Types, badJSON bool) error {
+	switch ff.Type {
+	case "grid", "group", "replicator", "checkboxes", "select":
+		if ff.Type == "select" && !ff.Multiple {
+			break
+		}
+		config, err := json.Marshal(ff.Raw)
+		if err != nil {
+			return err
+		}
+		value, err := json.Marshal(ff.Value)
+		if err != nil {
+			return err
+		}
+		ff.Control, ff.Config, ff.JSONValue = "form", string(config), string(value)
+		return nil
+	}
 	structured := false
 	switch v := ff.Value.(type) {
 	case map[string]any:
@@ -70,7 +86,7 @@ func (ff *EntryFormField) chooseControl(types *field.Types, badJSON bool) error 
 	return nil
 }
 
-// elementTypes describes the types with an element, for fields in rich text sets.
+// elementTypes describes the types with an element, for fields inside other fields.
 func elementTypes(types *field.Types) (string, error) {
 	out := map[string]any{}
 	for _, t := range types.All() {

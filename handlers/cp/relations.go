@@ -1,6 +1,7 @@
 package cp
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -58,9 +59,16 @@ func (c *Controller) searched(r *web.Request) (text, site string, in []string) {
 	return strings.TrimSpace(query.Get("q")), site, query["in"]
 }
 
-// EntrySearch finds entries to link to, by title or address.
+// EntrySearch finds entries to link to, by title or address, or the ones with the given IDs.
 func (c *Controller) EntrySearch(r *web.Request) *web.Response {
 	text, site, in := c.searched(r)
+	if ids := r.URL.Query()["id"]; len(ids) > 0 {
+		items, err := findRelated(r, "entries", site, in, ids)
+		if err != nil {
+			return web.Fail(err)
+		}
+		return web.JSON(items)
+	}
 	q := model.Query[models.Entry]().WhereEq("site", site)
 	if len(in) > 0 {
 		q = q.WhereIn("collection", in)
@@ -79,9 +87,16 @@ func (c *Controller) EntrySearch(r *web.Request) *web.Response {
 	return web.JSON(relatedEntries(rows))
 }
 
-// TermSearch finds terms to choose, by title or slug.
+// TermSearch finds terms to choose, by title or slug, or the ones with the given slugs.
 func (c *Controller) TermSearch(r *web.Request) *web.Response {
 	text, site, in := c.searched(r)
+	if ids := r.URL.Query()["id"]; len(ids) > 0 {
+		items, err := findRelated(r, "terms", site, in, ids)
+		if err != nil {
+			return web.Fail(err)
+		}
+		return web.JSON(items)
+	}
 	q := model.Query[models.Term]().WhereEq("site", site)
 	if len(in) > 0 {
 		q = q.WhereIn("taxonomy", in)
@@ -116,6 +131,45 @@ func texts(value any) []string {
 	return nil
 }
 
+// findRelated describes the chosen entries or terms. Those that don't exist are
+// left out.
+func findRelated(ctx context.Context, kind, site string, from, chosen []string) ([]related, error) {
+	items := []related{}
+	if len(chosen) > 0 && kind == "entries" {
+		rows, err := model.Query[models.Entry]().WhereIn("id", chosen).Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		items = relatedEntries(rows)
+	} else if len(chosen) > 0 {
+		// Statamic stores "tags::go" in fields that span several taxonomies.
+		slugs := make([]string, len(chosen))
+		for i, id := range chosen {
+			slugs[i] = id[strings.LastIndex(id, ":")+1:]
+		}
+		q := model.Query[models.Term]().WhereEq("site", site).WhereIn("slug", slugs)
+		if len(from) > 0 {
+			q = q.WhereIn("taxonomy", from)
+		}
+		rows, err := q.Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		terms := relatedTerms(rows)
+		for i, id := range chosen {
+			n := slices.IndexFunc(terms, func(t related) bool {
+				return t.ID == slugs[i] && (id == t.ID || id == t.Collection+"::"+t.ID)
+			})
+			if n >= 0 {
+				item := terms[n]
+				item.ID = id
+				items = append(items, item)
+			}
+		}
+	}
+	return items, nil
+}
+
 // loadRelated adds what the form shows of the chosen entries or terms. The rest
 // are searched for, so a form never holds all of a site's content.
 func (ff *EntryFormField) loadRelated(r *web.Request, site string, value any) error {
@@ -132,38 +186,9 @@ func (ff *EntryFormField) loadRelated(r *web.Request, site string, value any) er
 	}
 	ff.From = strings.Join(from, ",")
 
-	items := []related{}
-	if chosen := texts(value); len(chosen) > 0 && ff.Type == "entries" {
-		rows, err := model.Query[models.Entry]().WhereIn("id", chosen).Get(r)
-		if err != nil {
-			return err
-		}
-		items = relatedEntries(rows)
-	} else if len(chosen) > 0 {
-		// Statamic stores "tags::go" in fields that span several taxonomies.
-		slugs := make([]string, len(chosen))
-		for i, id := range chosen {
-			slugs[i] = id[strings.LastIndex(id, ":")+1:]
-		}
-		q := model.Query[models.Term]().WhereEq("site", site).WhereIn("slug", slugs)
-		if len(from) > 0 {
-			q = q.WhereIn("taxonomy", from)
-		}
-		rows, err := q.Get(r)
-		if err != nil {
-			return err
-		}
-		terms := relatedTerms(rows)
-		for i, id := range chosen {
-			n := slices.IndexFunc(terms, func(t related) bool {
-				return t.ID == slugs[i] && (id == t.ID || id == t.Collection+"::"+t.ID)
-			})
-			if n >= 0 {
-				item := terms[n]
-				item.ID = id
-				items = append(items, item)
-			}
-		}
+	items, err := findRelated(r, ff.Type, site, from, texts(value))
+	if err != nil {
+		return err
 	}
 	b, err := json.Marshal(items)
 	ff.Related = string(b)

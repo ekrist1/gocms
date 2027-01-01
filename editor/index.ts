@@ -7,9 +7,12 @@ import { bardEditor } from './bard.ts'
 import './blueprint-builder.ts'
 import './custom-field.ts'
 import './navigation-editor.ts'
+import './nested-field.ts'
 import './relation-field.ts'
 import globals from './globals.ts'
 import publish from './publish.ts'
+// Last, because it builds the fields on the page with everything above.
+import './form-control.ts'
 
 declare global {
   interface Window {
@@ -34,17 +37,18 @@ Alpine.data('choices', () => ({
   options: {} as Record<string, string>,
   value: '' as unknown,
   init() {
-    const { options, value, multiple } = this.$el.dataset
+    const { options, value } = this.$el.dataset
     this.options = JSON.parse(options || '{}')
     const v = JSON.parse(value || 'null')
-    const list = Array.isArray(v) ? v : v == null || v === '' ? [] : [v]
-    for (const id of list)
-      if (!Object.hasOwn(this.options, id)) this.options[id] = id
-    this.value = multiple === 'true' ? list : (list[0] ?? '')
+    this.value = (Array.isArray(v) ? v[0] : v) ?? ''
+    const id = String(this.value)
+    if (id && !Object.hasOwn(this.options, id)) this.options[id] = id
   },
 }))
 window.cmsBardEditor = bardEditor
 window.Alpine = Alpine
 Alpine.start()
 
-document.querySelectorAll<HTMLElement>('.bard').forEach(bardEditor)
+for (const root of document.querySelectorAll<HTMLElement>('.bard'))
+  // Those inside other fields have been started by them.
+  if (!root.closest('cms-form-control')) bardEditor(root)

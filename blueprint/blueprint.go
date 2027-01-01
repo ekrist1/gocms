@@ -207,7 +207,7 @@ func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items [
 			fs, err := model.Query[models.Fieldset]().WhereEq("handle", importHandle).First(ctx)
 			if err == nil && fs.Data.V != nil {
 				if fsFields, ok := fs.Data.V["fields"].([]any); ok {
-					fields = append(fields, resolveFieldList(ctx, tabHandle, secDisplay, fsFields, importPrefix, append(stack, importHandle))...)
+					fields = append(fields, resolveFieldList(ctx, tabHandle, secDisplay, fsFields, importPrefix, append(slices.Clone(stack), importHandle))...)
 				}
 			}
 			continue
@@ -219,12 +219,14 @@ func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items [
 		}
 
 		fieldCfg := map[string]any{}
+		inside := stack
 		switch f := item["field"].(type) {
 		case map[string]any:
 			fieldCfg = f
 		case string:
 			// Statamic single-field import syntax: `field: common.title`
-			if fsHandle, fieldHandle, ok := strings.Cut(f, "."); ok {
+			if fsHandle, fieldHandle, ok := strings.Cut(f, "."); ok && !slices.Contains(stack, fsHandle) {
+				inside = append(slices.Clone(stack), fsHandle)
 				fs, err := model.Query[models.Fieldset]().WhereEq("handle", fsHandle).First(ctx)
 				if err == nil && fs.Data.V != nil {
 					if fsFields, ok := fs.Data.V["fields"].([]any); ok {
@@ -241,6 +243,7 @@ func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items [
 			}
 		}
 
+		fieldCfg = expand(ctx, fieldCfg, inside)
 		rf := ResolvedField{
 			Handle:       handle,
 			Tab:          tabHandle,

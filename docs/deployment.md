@@ -77,3 +77,8 @@ Without a token, the API no longer returns entries that their collection hides a
 - The top bar is only there on small screens or when the sidebar is hidden. Search, the link to the site, the theme and log out are in the sidebar.
 - Entries and terms are now chosen with a search field. Add `cms-relation-field` to your copy of `entry_form.html` if you have one. `max_items` is now a limit in the form for these fields.
 - Styles of your own for the control panel should use the [design's variables](extending.md#the-panels-design). `--shadow` is gone.
+
+### Forms for groups, rows and blocks
+
+- Group, Grid and Replicator fields now have forms instead of JSON, and `checkboxes` fields have real checkboxes. If you copied `entry_form.html`, start again from the new version.
+- Validation rules and the checks of custom field types now apply inside these fields, also through the API. An entry that was accepted before can be refused until its nested values are corrected, including one with a required field in an empty group.

@@ -341,12 +341,13 @@ type EntryFormField struct {
 	MaxItems  int
 	From      string // collections or taxonomies to choose from
 	Related   string // JSON, the chosen entries or terms
-	// Control overrides the control for the type: "element", "json" or "kept".
+	// Control overrides the control for the type: "element", "form", "json" or "kept".
 	Control string
 	// Missing is set when no package provides the type.
-	Missing bool
-	Element string
-	Config  string // JSON, for the element
+	Missing  bool
+	Element  string
+	Config   string // JSON, for the element
+	Problems string // JSON, messages for the fields inside this one
 }
 
 type revisionSummary struct {
@@ -467,7 +468,7 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 tabs:
 	for i, t := range schema.Tabs {
 		for _, f := range schema.Fields {
-			if f.Tab == t.Handle && len(errs[f.Handle]) > 0 {
+			if f.Tab == t.Handle && len(errs.In(f.Handle)) > 0 {
 				active = i
 				break tabs
 			}
@@ -571,6 +572,13 @@ tabs:
 		}
 		if err := ff.chooseControl(types, slices.Contains(errs[f.Handle], invalidJSON)); err != nil {
 			return web.Fail(err)
+		}
+		if ff.Control == "form" {
+			b, err := json.Marshal(errs.In(f.Handle))
+			if err != nil {
+				return web.Fail(err)
+			}
+			ff.Problems = string(b)
 		}
 		formFields[f.Handle] = ff
 	}
@@ -850,9 +858,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 			return web.Abort(422)
 		}
 		// Leave refused values out, so that templates only get checked ones.
-		for handle := range errs {
-			delete(data, handle)
-		}
+		errs.Remove(data)
 		return c.RenderEntry(r, entry, col).WithHeader("Cache-Control", "private, no-store").WithHeader("X-Robots-Tag", "noindex")
 	}
 	validationData := maps.Clone(data)

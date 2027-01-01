@@ -4,7 +4,7 @@
     <script type="module" src="{{vendorAsset .Namespace .File}}"></script>{{end}}{{end}}
 
 {{define "content"}}
-<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
+<form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Entry.Site}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" data-published="{{.Entry.Published}}" :class="live && 'previewing'" @input="changed()" @change="changed()" @submit="dirty=false" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" @keydown.window.prevent.ctrl.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)" @keydown.window.prevent.meta.s="if(!document.querySelector('dialog[open]')) $el.requestSubmit($refs.working || undefined)">
     {{csrfField}}
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
@@ -46,6 +46,8 @@
               {{if .Instructions}}<p class="hint mb-2">{{.Instructions}}</p>{{end}}
               {{if eq .Control "element"}}
               <cms-field element="{{.Element}}" config="{{.Config}}" label="{{.Display}}" input-id="f-{{.Handle}}"><input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}"></cms-field>
+              {{else if eq .Control "form"}}
+              <cms-form-control handle="{{.Handle}}" config="{{.Config}}" problems="{{.Problems}}" label="{{.Display}}" input-id="f-{{.Handle}}"><input type="hidden" name="json_field[{{.Handle}}]" value="{{.JSONValue}}"></cms-form-control>
               {{else if eq .Control "json"}}
               <textarea class="control font-mono" id="f-{{.Handle}}" rows="4" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
               {{else if eq .Control "kept"}}
@@ -59,13 +61,12 @@
               {{else if .Related}}
               <cms-relation-field name="json_field[{{.Handle}}]" value="{{.JSONValue}}" source="{{.Type}}" from="{{.From}}" site="{{$.Entry.Site}}" items="{{.Related}}" max="{{.MaxItems}}" {{if .Multiple}}multiple{{end}} input-id="f-{{.Handle}}" label="{{.Display}}"></cms-relation-field>
               {{else if .Choices}}
-              <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}" data-multiple="{{.Multiple}}">
+              <div x-data="choices" data-options="{{.Choices}}" data-value="{{.JSONValue}}">
                 <input type="hidden" name="json_field[{{.Handle}}]" :value="JSON.stringify(value)">
-                <select class="control" id="f-{{.Handle}}" {{if .Multiple}}multiple size="5"{{end}} x-model="value">
-                  {{if not .Multiple}}<option value="">Choose…</option>{{end}}
+                <select class="control" id="f-{{.Handle}}" x-model="value">
+                  <option value="">Choose…</option>
                   <template x-for="(label,key) in options"><option :value="key" x-text="label"></option></template>
                 </select>
-                {{if .Multiple}}<p class="hint">Hold Ctrl or ⌘ to select multiple items.</p>{{end}}
               </div>
               {{else if eq .Type "toggle"}}
               <div x-data="{on:{{.BoolValue}}}"><input type="hidden" name="bool_field[{{.Handle}}]" :value="on"><input type="checkbox" class="switch" role="switch" id="f-{{.Handle}}" x-model="on"></div>
@@ -73,7 +74,7 @@
               <textarea class="control" id="f-{{.Handle}}" rows="{{if eq .Type "textarea"}}3{{else}}8{{end}}" name="field[{{.Handle}}]" placeholder="{{.Placeholder}}">{{.TextValue}}</textarea>
               {{else if eq .Type "list"}}
               <input class="control" id="f-{{.Handle}}" name="list_field[{{.Handle}}]" value="{{.TextValue}}" placeholder="Comma-separated values">
-              {{else if or (eq .Type "grid") (eq .Type "group") (eq .Type "replicator") (eq .Type "array") (eq .Type "table")}}
+              {{else if or (eq .Type "array") (eq .Type "table")}}
               <textarea class="control font-mono" id="f-{{.Handle}}" rows="6" name="json_field[{{.Handle}}]">{{.JSONValue}}</textarea>
               {{else}}
               <input class="control" id="f-{{.Handle}}" name="field[{{.Handle}}]" value="{{.TextValue}}" placeholder="{{.Placeholder}}"

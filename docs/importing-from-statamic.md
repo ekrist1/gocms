@@ -14,7 +14,7 @@ Check these afterwards:
 - **Templates.** Antlers and Blade don't run here. Rewrite them as [Go templates](templates.md).
 - **Routes.** `{slug}` and `{{ slug }}` work. Other Antlers expressions don't.
 - **Custom field types** and custom sets need your own code.
-- **Nested fields**, such as Replicator and Grid, are kept but edited as JSON.
+- **Array and Table fields** are kept but edited as JSON. Replicator, Grid and Group fields have forms.
 - **Passwords are not imported.** Set a new one for each user with `PUT /api/cms/users/{user}`. Remove any plain-text `password` from the user files before you import, because it would be stored as it is.
 - **Addresses.** Compare the sitemap with the old one and add redirects for what changed.
 

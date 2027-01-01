@@ -48,6 +48,8 @@ export class RelationField extends PanelElement {
   @property({ type: Number }) max = 0
   /** Details of the chosen items. */
   @property({ type: Array }) items: Related[] = []
+  /** Asks the server for details of chosen items that "items" doesn't have. */
+  @property({ type: Boolean }) lookup = false
   @property({ attribute: 'input-id' }) inputId = ''
   @property() label = ''
 
@@ -56,6 +58,8 @@ export class RelationField extends PanelElement {
   @state() private found: Related[] | null = null
   @state() private active = 0
   @state() private error = ''
+  // What the server has been asked about, and whether it has answered.
+  private asked = new Map<string, 'waiting' | 'done' | 'failed'>()
   private turn = 0
   private timer = 0
   private dragged: number | null = null
@@ -63,6 +67,34 @@ export class RelationField extends PanelElement {
   override disconnectedCallback() {
     super.disconnectedCallback()
     clearTimeout(this.timer)
+  }
+
+  protected override updated() {
+    if (this.lookup) void this.look()
+  }
+  private async look() {
+    const ids = this.ids.filter(
+      (id) => !this.asked.has(id) && !this.items.some((i) => i.id === id),
+    )
+    if (!ids.length) return
+    const answer = (state: 'waiting' | 'done' | 'failed') =>
+      ids.forEach((id) => this.asked.set(id, state))
+    answer('waiting')
+    const params = new URLSearchParams({ site: this.site })
+    for (const handle of this.from.split(',').filter(Boolean))
+      params.append('in', handle)
+    for (const id of ids) params.append('id', id)
+    try {
+      const found = await request<Related[]>(this.path + params)
+      this.items = [...this.items, ...found]
+      answer('done')
+    } catch {
+      answer('failed')
+    }
+    this.requestUpdate()
+  }
+  private get path() {
+    return this.source === 'terms' ? '/term-search?' : '/entry-search?'
   }
 
   private get ids(): string[] {
@@ -129,8 +161,7 @@ export class RelationField extends PanelElement {
     for (const handle of this.from.split(',').filter(Boolean))
       params.append('in', handle)
     try {
-      const path = this.source === 'terms' ? '/term-search?' : '/entry-search?'
-      const found = await request<Related[]>(path + params)
+      const found = await request<Related[]>(this.path + params)
       if (turn !== this.turn) return
       this.found = found
       this.active = 0
@@ -285,6 +316,16 @@ export class RelationField extends PanelElement {
   private row(id: string, i: number) {
     const item = this.items.find((other) => other.id === id)
     const title = item?.title ?? id
+    const state = this.asked.get(id)
+    const unknown =
+      state === 'waiting'
+        ? 'Loading…'
+        : state === 'failed'
+          ? 'Its details could not be loaded'
+          : this.source === 'terms'
+            ? 'This term doesn’t exist'
+            : 'This entry doesn’t exist'
+    const missing = !item && state !== 'waiting' && state !== 'failed'
     const last = this.ids.length - 1
     const remove = html`<button
       type="button"
@@ -297,8 +338,8 @@ export class RelationField extends PanelElement {
     </button>`
     if (this.source === 'terms')
       return html`<span
-        class="relation-term ${item ? '' : 'missing'}"
-        title=${item ? item.collection : 'This term doesn’t exist'}
+        class="relation-term ${missing ? 'missing' : ''}"
+        title=${item ? item.collection : unknown}
         >${title}${remove}</span
       >`
     const step = (name: string, icon: string, to: number) =>
@@ -335,7 +376,7 @@ export class RelationField extends PanelElement {
         : nothing}
       <span class="relation-title"
         >${title}<small
-          >${item ? item.url || item.collection : 'This entry doesn’t exist'}</small
+          >${item ? item.url || item.collection : unknown}</small
         ></span
       >
       ${item?.status && item.status !== 'published'

@@ -739,3 +739,250 @@ test('relation fields search, keep the order and respect their limit', async (t)
   await tick()
   assert.equal(stored(one), '')
 })
+
+const input = (window, el, value) => {
+  if (typeof value === 'boolean') el.checked = value
+  else el.value = value
+  el.dispatchEvent(new window.Event('input', { bubbles: true }))
+}
+
+test('grids, groups and replicators are edited as forms and keep what they do not know', async (t) => {
+  const text = (handle, extra) => ({ handle, field: { type: 'text', ...extra } })
+  const sets = {
+    main: {
+      sets: {
+        hero: {
+          display: 'Hero',
+          fields: [
+            text('heading', { default: 'Hello' }),
+            { handle: 'colors', field: { type: 'checkboxes', options: { r: 'Red', g: 'Green' } } },
+            { handle: 'hours', field: { type: 'grid', max_rows: 2, fields: [text('day')] } },
+            { handle: 'body', field: { type: 'bard' } },
+            { handle: 'tags', field: { type: 'terms', taxonomies: ['tags'] } },
+            { handle: 'odd', field: { type: 'text' } },
+          ],
+        },
+        quote: { display: 'Quote', fields: [{ handle: 'place', field: { type: 'group', fields: [text('city')] } }] },
+      },
+    },
+  }
+  const value = [
+    { id: '1', type: 'hero', enabled: true, heading: 'One', colors: ['g', 'old'], tags: ['go'], odd: { a: 1 }, extra: 5 },
+    { id: '2', type: 'removed', text: 'kept' },
+  ]
+  const { window } = new JSDOM(
+    `<body data-cp="/cp"><form data-site="no"><cms-form-control handle="blocks" label="Blocks" input-id="f-blocks"><input type="hidden" name="b"></cms-form-control></form></body>`,
+    { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const asked = []
+  window.fetch = async (url) => {
+    asked.push(url)
+    return { ok: true, json: async () => [{ id: 'go', title: 'Golang', collection: 'tags', url: '', status: '' }] }
+  }
+  const doc = window.document
+  const host = doc.querySelector('cms-form-control')
+  host.setAttribute('config', JSON.stringify({ type: 'replicator', sets }))
+  host.setAttribute('problems', JSON.stringify({ 'blocks.0.heading': ['Too short.'] }))
+  const hidden = host.querySelector('input')
+  hidden.value = JSON.stringify(value)
+  let changes = 0
+  doc.querySelector('form').addEventListener('input', () => changes++)
+  window.eval(bundle)
+  await tick()
+  await tick()
+  const stored = () => JSON.parse(hidden.value)
+  const rows = () => [...host.querySelectorAll(':scope > cms-nested-field > .nested > .nested-row')]
+  const field = (row, name) =>
+    [...row.querySelectorAll('.nested-field')].find((f) => f.querySelector('label').textContent.trim() === name)
+  const press = async (el) => {
+    el.click()
+    await tick()
+  }
+  assert.deepEqual(stored(), value, 'showing the form changes nothing')
+  assert.equal(changes, 0)
+  assert.match(field(rows()[0], 'heading').textContent, /Too short/)
+  assert.match(rows()[1].textContent, /no longer has this block/)
+  assert.match(asked[0], /^\/cp\/term-search\?site=no&in=tags&id=go$/)
+  assert.match(field(rows()[0], 'tags').textContent, /Golang/)
+
+  input(window, field(rows()[0], 'heading').querySelector('input'), 'Changed')
+  await tick()
+  assert.ok(changes > 0)
+  assert.doesNotMatch(rows()[0].textContent, /Too short/)
+  const boxes = field(rows()[0], 'colors').querySelectorAll('input')
+  assert.deepEqual([...boxes].map((b) => b.checked), [false, true, true])
+  input(window, boxes[0], true)
+  const odd = field(rows()[0], 'odd').querySelector('textarea')
+  input(window, odd, '{"a":')
+  assert.deepEqual(stored()[0].odd, { a: 1 }, 'half-typed JSON is not stored')
+  input(window, odd, '{"a":2}')
+  await tick()
+  assert.deepEqual(stored()[0], { ...value[0], heading: 'Changed', colors: ['r', 'g', 'old'], odd: { a: 2 } })
+
+  // A grid in a replicator, up to its limit.
+  const hours = field(rows()[0], 'hours')
+  const add = () => hours.querySelector('.nested-add')
+  await press(add())
+  input(window, hours.querySelector('.nested-row input'), 'Monday')
+  await press(add())
+  assert.equal(add(), null)
+  assert.deepEqual(stored()[0].hours.map((r) => r.day), ['Monday', undefined])
+  assert.ok(stored()[0].hours[0].id)
+
+  // Typing after a move lands in the row that moved.
+  const heading = field(rows()[0], 'heading').querySelector('input')
+  await press(rows()[0].querySelector('[title="Move down"]'))
+  assert.equal(stored()[1].type, 'hero')
+  assert.ok(rows()[1].contains(heading), 'the control moves with its row')
+  input(window, heading, 'Moved')
+  await tick()
+  assert.equal(stored()[1].heading, 'Moved')
+  assert.deepEqual(stored()[0], value[1])
+
+  await press(rows()[1].querySelector('[title="Hide from the page"]'))
+  assert.equal(stored()[1].enabled, false)
+  await press(rows()[1].querySelector(':scope > header [title="Duplicate"]'))
+  assert.equal(stored().length, 3)
+  assert.notEqual(stored()[2].id, stored()[1].id)
+  await press(rows()[1].querySelector(':scope > header [title="Remove"]'))
+  assert.equal(stored().length, 2)
+
+  const adder = host.querySelector(':scope > cms-nested-field > .nested > .nested-adder')
+  await press(adder.querySelector('.nested-add'))
+  await press([...adder.querySelectorAll('.nested-menu button')].find((b) => /Quote/.test(b.textContent)))
+  const last = rows().at(-1)
+  input(window, field(last, 'place').querySelector('input'), 'Oslo')
+  assert.deepEqual(stored().at(-1).place, { city: 'Oslo' })
+  assert.equal(stored().at(-1).type, 'quote')
+  await press(adder.querySelector('.nested-add'))
+  await press([...adder.querySelectorAll('.nested-menu button')].find((b) => /Hero/.test(b.textContent)))
+  assert.equal(stored().at(-1).heading, 'Hello', 'defaults are filled in')
+})
+
+test('sets in rich text use the same fields, and undo reaches them', async (t) => {
+  const sets = {
+    card: {
+      display: 'Card',
+      fields: [
+        { handle: 'kinds', field: { type: 'checkboxes', options: ['a', 'b'] } },
+        { handle: 'links', field: { type: 'entries', max_items: 1 } },
+        { handle: 'rows', field: { type: 'grid', fields: [{ handle: 'n', field: { type: 'integer' } }] } },
+      ],
+    },
+  }
+  const body = [{ type: 'set', attrs: { id: 'x', enabled: true, values: { type: 'card', kinds: ['a'], links: 'e1', rows: [{ n: 1 }] } } }]
+  const { window } = new JSDOM(`<body data-cp="/cp"><form><div class="bard"><textarea name="content"></textarea></div></form></body>`, {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    url: 'https://test.local',
+  })
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  window.fetch = async () => ({ ok: true, json: async () => [{ id: 'e1', title: 'Linked', collection: 'blog', url: '/l', status: 'published' }] })
+  const doc = window.document
+  doc.querySelector('.bard').dataset.sets = JSON.stringify(sets)
+  doc.querySelector('textarea').value = JSON.stringify(body)
+  window.eval(bundle)
+  await tick()
+  await tick()
+  const values = () => JSON.parse(doc.querySelector('textarea[name=content]').value).find((n) => n.type === 'set').attrs.values
+  const card = doc.querySelector('.set-card')
+  assert.doesNotMatch(card.textContent, /JSON/)
+  assert.match(card.textContent, /Linked/)
+  input(window, card.querySelectorAll('.check-list input')[1], true)
+  assert.deepEqual(values().kinds, ['a', 'b'])
+  input(window, card.querySelector('.nested-row input'), '7')
+  await tick()
+  assert.deepEqual(values().rows, [{ n: 7 }])
+  card.querySelector('[title="Remove"][aria-label="Remove Linked"]').click()
+  await tick()
+  await tick()
+  assert.equal(values().links, '')
+  assert.equal(card.isConnected, true, 'the block is not built again while typing')
+  doc.querySelector('.bard-bar [title=Undo]').click()
+  await tick()
+  await tick()
+  assert.deepEqual(values().kinds, ['a'])
+  assert.equal(card.querySelectorAll('.check-list input')[1].checked, false)
+  assert.equal(card.querySelector('.nested-row input').value, '1')
+})
+
+test('the blueprint editor opens fields to edit the fields and blocks inside them', async (t) => {
+  const { window } = new JSDOM('<cms-blueprint-builder kind="Blueprint"></cms-blueprint-builder>', {
+    runScripts: 'outside-only',
+    url: 'https://test.local',
+  })
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  let sent
+  window.fetch = async (_, { body }) => {
+    sent = JSON.parse(body.get('data_json'))
+    return { ok: false, url: '' }
+  }
+  const el = window.document.querySelector('cms-blueprint-builder')
+  el.setAttribute(
+    'catalog',
+    JSON.stringify([
+      {
+        ID: 1, Kind: 'Blueprint', Namespace: 'collections.a', Handle: 'a', Title: 'A',
+        Data: {
+          fields: [
+            { handle: 'blocks', field: { type: 'replicator', sets: { group: { odd: 1, sets: { hero: { icon: 'kept', fields: [{ handle: 'title', field: { type: 'text' } }] } } } } } },
+            { handle: 'title', field: { type: 'text' } },
+          ],
+        },
+      },
+    ]),
+  )
+  window.eval(bundle)
+  await tick()
+  const press = async (selector) => {
+    ;(typeof selector === 'string' ? el.querySelector(selector) : selector).click()
+    await tick()
+    await tick()
+  }
+  const submit = async (selector) => {
+    el.querySelector(selector).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+    await tick()
+    await tick()
+  }
+  await press('.catalog-row')
+  await press('.inside-pill')
+  assert.match(el.querySelector('.builder-section h2').textContent, /hero/)
+  await press('.add-section')
+  input(window, el.querySelector('.section-editor [name=display]'), 'Big quote')
+  await submit('.section-editor form')
+  assert.match(el.textContent, /big_quote/)
+
+  // Add a grid to the new block, and a field in that.
+  const pick = async (type) => {
+    const picker = window.document.querySelector('cms-field-type-picker')
+    picker.querySelector('#type-' + type).click()
+    await tick()
+    await tick()
+  }
+  const sections = () => [...el.querySelectorAll('.builder-section')]
+  await press(sections().find((s) => /Big quote/.test(s.textContent)).querySelector('.builder-tools button'))
+  await pick('grid')
+  const handle = el.querySelector('.field-editor [name=handle]')
+  input(window, handle, 'type')
+  await submit('.field-editor form')
+  assert.match(el.querySelector('.field-editor').textContent, /used by the field itself/)
+  input(window, handle, 'lines')
+  await submit('.field-editor form')
+  assert.match(el.querySelector('.builder-trail').textContent, /Main.*blocks|Main[\s\S]*Rows/)
+  await press('.builder-tools button')
+  await pick('text')
+  input(window, el.querySelector('.field-editor [name=handle]'), 'title')
+  await submit('.field-editor form')
+  await submit('#definition')
+  const sets = sent.tabs.main.sections[0].fields[0].field.sets
+  assert.equal(sets.group.odd, 1)
+  assert.equal(sets.group.sets.hero.icon, 'kept')
+  assert.equal(sets.big_quote.display, 'Big quote')
+  assert.equal(sets.big_quote.fields[0].handle, 'lines')
+  assert.equal(sets.big_quote.fields[0].field.fields[0].handle, 'title')
+  assert.equal('set' in sets.big_quote, false)
+})

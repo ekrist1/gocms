@@ -71,16 +71,43 @@ To change the type later, open the field and use the button with its type at the
 | `assets` | One asset reference, or a list. See [Assets](assets.md#asset-fields) |
 | `entries` | Entry IDs |
 | `terms` | Term slugs |
+| `group` | One set of values |
+| `grid` | List of rows |
+| `replicator` | List of blocks, each with its `type` |
 
-Grid, Replicator, Group, Array and Table fields from Statamic are kept, and edited as JSON.
+Array and Table fields from Statamic are kept, and edited as JSON.
 
 Packages can [add more types](extending.md#add-a-field-type). If a blueprint uses a type that isn't installed, the form says so, and its values are kept when you save.
 
-Editors choose `entries` and `terms` by searching, so these fields work with any number of them. Limit what can be chosen with `collections` or `taxonomies`, and how many with `max_items`, in the blueprint's JSON. Chosen entries can be dragged into order, and templates get them in that order.
+Editors choose `entries` and `terms` by searching, so these fields work with any number of them. **Maximum items** limits how many. Limit what can be chosen with `collections` or `taxonomies` in the blueprint's JSON. Chosen entries can be dragged into order, and templates get them in that order.
+
+### Fields inside fields
+
+Three types hold other fields:
+
+- **Group** (`group`) keeps a few fields together, such as an address.
+- **Rows** (`grid`) repeats the same fields, such as opening hours.
+- **Blocks** (`replicator`) lets editors build a page from different blocks, in any order.
+
+Add one to a blueprint, then open it to add what it holds. Blocks and rows can hold any field type, including more blocks and fieldsets. Rich text fields work the same way: open one to add its sets.
+
+Editors can drag, fold, copy and remove rows. Hidden blocks stay in the entry but aren't on the page. If you remove a block from the blueprint, its content is kept.
+
+In a template, `.Fields` has the values ready to use:
+
+```html
+{{range .Fields.blocks}}
+  {{if eq .type "hero"}}<h2>{{.heading}}</h2>{{end}}
+{{end}}
+{{range .Fields.hours}}<p>{{.day}}: {{.from}}</p>{{end}}
+{{.Fields.address.city}}
+```
+
+`max_rows` and `max_sets` limit how many an editor can add in the form. They aren't checked for entries from the API; use the `max` rule for that.
 
 ### Validation
 
-Separate rules with a pipe: `required|max:120`. The rules are `required`, `email`, `url`, `integer`, `numeric`, `min`, `max` and `in`. They also apply to entries created through the API.
+Separate rules with a pipe: `required|max:120`. The rules are `required`, `email`, `url`, `integer`, `numeric`, `min`, `max` and `in`. They also apply to entries created through the API, and to the fields inside groups, rows and blocks. Those messages have keys such as `blocks.0.heading`. Fields in rich text sets aren't checked.
 
 ### Fieldsets
 
@@ -88,7 +115,7 @@ A fieldset is a group of fields to reuse. Create it under **Fieldsets**, then li
 
 ### Rich text settings
 
-These go in the field's JSON:
+Open the field to add its sets. The other settings go in its JSON:
 
 ```json
 {

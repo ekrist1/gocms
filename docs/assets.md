@@ -24,7 +24,7 @@ If a name is taken, the new file gets a number: `photo-1.jpg`. Nothing is overwr
 
 **Content follows the file.** Moving or renaming updates the entries, terms, globals, revisions and SEO settings that use it. Before you delete a file, its details show where it is used. Deleting it leaves those references broken.
 
-> One exception: references without a container name, inside a Grid, Replicator or similar JSON field, are not updated.
+> One exception: references without a container name, inside a Grid, Replicator or similar field, are not updated.
 
 HTML and XML files, and SVG files that contain scripts, are refused because they could run code on your site.
 

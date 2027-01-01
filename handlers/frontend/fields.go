@@ -164,7 +164,7 @@ func (s *resolver) value(f blueprint.ResolvedField, v any) any {
 	case "replicator":
 		return s.rows(v, func(row map[string]any) []blueprint.ResolvedField {
 			name, _ := row["type"].(string)
-			return s.nested(findSet(f.Sets, name))
+			return s.nested(blueprint.FindSet(f.Sets, name))
 		})
 	}
 	if t, ok := field.From(s.ctx).Get(f.Type); ok {
@@ -212,23 +212,6 @@ func (s *resolver) rows(v any, fields func(map[string]any) []blueprint.ResolvedF
 		rows = append(rows, s.values(fields(row), row))
 	}
 	return rows
-}
-
-// findSet finds a set by name. Statamic may put sets in groups.
-func findSet(sets map[string]any, name string) map[string]any {
-	if set, ok := sets[name].(map[string]any); ok && set["sets"] == nil {
-		return set
-	}
-	for _, group := range sets {
-		if group, ok := group.(map[string]any); ok {
-			if inner, ok := group["sets"].(map[string]any); ok {
-				if set := findSet(inner, name); set != nil {
-					return set
-				}
-			}
-		}
-	}
-	return nil
 }
 
 func texts(v any) []string {

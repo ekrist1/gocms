@@ -1,6 +1,7 @@
 import { Extension, type ChainedCommands, type Editor } from '@tiptap/core'
 import Suggestion, { type SuggestionProps } from '@tiptap/suggestion'
-import { element, icon, newID, type SetDefinition } from './sets.ts'
+import { element, icon, newID } from './dom.ts'
+import type { SetDefinition } from './sets.ts'
 
 export interface Block {
   /** Matches Bard's "buttons" setting, or "set:" and the set's handle. */

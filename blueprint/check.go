@@ -9,21 +9,33 @@ import (
 
 // Check runs the checks of custom field types on data, and puts the values they
 // return in it. Refused values stay as they are, with a message in errs. Fields
-// that already have a message are skipped.
+// that already have a message are skipped. It includes the fields inside grids,
+// groups and replicators, whose messages have keys such as "blocks.0.title".
 func Check(ctx context.Context, schema *ResolvedSchema, data map[string]any, errs ValidationErrors) error {
 	if schema == nil {
 		return nil
 	}
-	types := field.From(ctx)
-	for _, f := range schema.Fields {
+	return check(ctx, field.From(ctx), schema.Fields, data, "", errs)
+}
+
+func check(ctx context.Context, types *field.Types, fields []ResolvedField, data map[string]any, prefix string, errs ValidationErrors) error {
+	for _, f := range fields {
+		key, value := prefix+f.Handle, data[f.Handle]
+		if IsEmpty(value) || len(errs[key]) > 0 {
+			continue
+		}
+		for _, row := range f.rows(ctx, key, value) {
+			if err := check(ctx, types, row.fields, row.data, row.path+".", errs); err != nil {
+				return err
+			}
+		}
 		t, ok := types.Get(f.Type)
-		value := data[f.Handle]
-		if !ok || t.Check == nil || IsEmpty(value) || len(errs[f.Handle]) > 0 {
+		if !ok || t.Check == nil {
 			continue
 		}
 		checked, err := t.Check(ctx, t.Field(f.Handle, f.Display, f.Raw), value)
 		if invalid, ok := errors.AsType[field.InvalidError](err); ok {
-			errs[f.Handle] = []string{string(invalid)}
+			errs[key] = []string{string(invalid)}
 			continue
 		}
 		if err != nil {

@@ -24,7 +24,8 @@ import {
   insertImages,
   replaceImage,
 } from './images.ts'
-import { button, element, setDefinitions, setNode } from './sets.ts'
+import { button, element } from './dom.ts'
+import { setDefinitions, setNode } from './sets.ts'
 import { SlashMenu, blocks, openMenu } from './slash.ts'
 
 const Small = Mark.create({
@@ -208,6 +209,7 @@ interface Config {
   placeholder?: string
 }
 
+/** Starts the editor on its textarea. Returns a function that ends it. */
 export function bardEditor(root: HTMLElement) {
   const source = root.querySelector('textarea')!
   const config: Config = JSON.parse(root.dataset.config || '{}') || {}
@@ -561,4 +563,5 @@ export function bardEditor(root: HTMLElement) {
   })
   const permanent = states.length
   visual()
+  return () => editor?.destroy()
 }

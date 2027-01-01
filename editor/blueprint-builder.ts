@@ -10,7 +10,7 @@ import {
   type CustomType,
   type TypeSetting,
 } from './field-types.ts'
-import { choices, type FieldConfig } from './fields.ts'
+import { choices, type FieldConfig, type SetConfig } from './fields.ts'
 
 // A field, or the fields of a fieldset. field can also name a fieldset's field.
 interface FieldRow {
@@ -20,6 +20,8 @@ interface FieldRow {
   prefix?: string
 }
 interface Section {
+  /** For a set of blocks or rich text, which is edited like a section. */
+  set?: { handle: string; config: SetConfig; within: Record<string, unknown> }
   display?: string
   instructions?: string
   fields: FieldRow[]
@@ -46,6 +48,17 @@ interface Definition {
   Title: string
   Data: Data
 }
+
+// Fields that hold other fields, or sets of them.
+const hasFields = (type = '') => ['group', 'grid'].includes(type)
+const hasSets = (type = '') => ['replicator', 'bard'].includes(type)
+// What the rows of these fields store about themselves.
+const reserved: Record<string, string[]> = {
+  grid: ['id'],
+  replicator: ['id', 'type', 'enabled'],
+  bard: ['type'],
+}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 const validHandle = /^[a-zA-Z0-9_-]+$/
 
@@ -110,9 +123,17 @@ export class BlueprintBuilder extends EditorElement {
   // The definition being edited. Its data is changed in place, then drawn again.
   @state() private item: Definition | null = null
   @state() private tab = 'main'
+  // The fields that were opened to edit what is inside them, outermost first.
+  @state() private inside: FieldConfig[] = []
   @state() private raw: string | null = null
   @state() private error = ''
-  @state() private section: { index: number; draft: Section } | null = null
+  @state() private section: {
+    index: number
+    draft: Section
+    /** For sets only. */
+    handle: string
+  } | null = null
+  @state() private sectionError = ''
   @state() private field: {
     index: number
     section: Section
@@ -141,9 +162,60 @@ export class BlueprintBuilder extends EditorElement {
   }
   private get sections(): Section[] {
     if (!this.item) return []
+    const field = this.inside.at(-1)
+    if (field) return hasSets(field.type) ? this.sets(field) : [this.own(field)]
     return this.isSet
       ? [this.item.Data as Section]
       : this.tabs[this.tab]?.sections || []
+  }
+  // A section for the fields of a group or grid, or of a set.
+  private own(config: FieldConfig | SetConfig): Section {
+    config.fields ??= []
+    return { fields: config.fields as FieldRow[] }
+  }
+  // The sets of a field. Statamic may put them in groups.
+  private sets(field: FieldConfig): Section[] {
+    const list = (sets: Record<string, unknown>): Section[] =>
+      Object.entries(sets).flatMap(([handle, value]) => {
+        const config = value as SetConfig | null
+        if (!config || typeof config !== 'object') return []
+        if (config.sets) return list(config.sets)
+        return [
+          {
+            ...this.own(config),
+            display: config.display || handle,
+            instructions: config.instructions,
+            set: { handle, config, within: sets },
+          },
+        ]
+      })
+    return list((field.sets as Record<string, unknown>) ?? {})
+  }
+  // The handles that a field of a section can't use.
+  private taken(section: Section, except?: FieldRow) {
+    const type = this.inside.at(-1)?.type
+    const lists = type ? [section] : this.groups(this.item!.Data)
+    return new Set([
+      ...(type ? (reserved[type] ?? []) : []),
+      ...lists.flatMap((s) =>
+        s.fields.filter((f) => f !== except).map((f) => f.handle),
+      ),
+    ])
+  }
+  // What the tile of a field says about what is inside it.
+  private contents(field: FieldConfig | undefined) {
+    if (hasFields(field?.type))
+      return plural(
+        Array.isArray(field?.fields) ? field.fields.length : 0,
+        'field',
+      )
+    if (!field || !hasSets(field.type)) return ''
+    const n = Object.keys((field.sets as object) ?? {}).length
+    if (field.type === 'bard') return n ? plural(n, 'set') : 'Sets'
+    return plural(n, 'block')
+  }
+  private enter(field: FieldConfig) {
+    this.inside = [...this.inside, field]
   }
   // Every list of fields in the definition.
   private groups(data: Data): Section[] {
@@ -160,6 +232,7 @@ export class BlueprintBuilder extends EditorElement {
   private open(item: Definition) {
     this.item = structuredClone(item)
     const data = (this.item.Data ??= {})
+    this.inside = []
     this.raw = null
     this.error = ''
     this.dirty = false
@@ -278,20 +351,58 @@ export class BlueprintBuilder extends EditorElement {
     this.changed()
   }
 
+  // What a part of the form is called: a section, or a set of this field.
+  private get piece() {
+    const type = this.inside.at(-1)?.type
+    return type === 'bard' ? 'set' : type ? 'block' : 'section'
+  }
   private async editSection(index = -1) {
-    const draft =
-      index < 0 ? newSection() : structuredClone(this.sections[index])
-    this.section = { index, draft }
+    const old = this.sections[index] as Section | undefined
+    const { set: _, ...shown } = old ?? newSection()
+    const draft: Section = structuredClone(shown)
+    if (!old && this.inside.length) draft.display = ''
+    this.section = { index, draft, handle: old?.set?.handle ?? '' }
+    this.sectionError = ''
     await openDialog(this, '.section-editor')
   }
   private applySection(event: Event) {
     event.preventDefault()
     if (!this.section) return
     const { index, draft } = this.section
-    if (index < 0) this.sections.push(draft)
+    const field = this.inside.at(-1)
+    if (field) {
+      const error = this.applySet(field, this.section)
+      if (error) {
+        this.sectionError = error
+        return
+      }
+    } else if (index < 0) this.sections.push(draft)
     else this.sections[index] = draft
     this.changed()
     this.closeDialogs()
+  }
+
+  // Stores a set under its handle. Returns what is wrong, if anything.
+  private applySet(
+    field: FieldConfig,
+    { index, draft, handle: typedHandle }: NonNullable<typeof this.section>,
+  ) {
+    const old = this.sections[index]?.set
+    const handle = typedHandle.trim() || slug(draft.display ?? '')
+    if (!validHandle.test(handle))
+      return 'Use letters, digits, underscores or hyphens for the handle.'
+    const taken = this.sections.some(
+      (s, i) => i !== index && s.set?.handle === handle,
+    )
+    if (taken) return 'This handle is already in use.'
+    const config: SetConfig = old?.config ?? { fields: [] }
+    config.display = draft.display || handle
+    if (draft.instructions) config.instructions = draft.instructions
+    else delete config.instructions
+    const sets = old?.within ?? ((field.sets ??= {}) as Record<string, unknown>)
+    if (old && old.handle !== handle) delete sets[old.handle]
+    sets[handle] = config
+    return ''
   }
 
   private async editField(
@@ -309,7 +420,7 @@ export class BlueprintBuilder extends EditorElement {
   private async addField(section: Section) {
     const type = await pickFieldType(allTypes(this.types))
     if (!type) return
-    const name = this.freeName(this.type(type)?.label ?? type)
+    const name = this.freeName(section, this.type(type)?.label ?? type)
     await this.editField(
       section,
       -1,
@@ -318,16 +429,14 @@ export class BlueprintBuilder extends EditorElement {
     )
     this.find<HTMLInputElement>('.field-editor [name=display]').select()
   }
-  private freeName(label: string) {
-    const taken = new Set(
-      this.groups(this.item!.Data).flatMap((s) => s.fields.map((f) => f.handle)),
-    )
+  private freeName(section: Section, label: string, except?: FieldRow) {
+    const taken = this.taken(section, except)
     let name = label
     for (let n = 2; taken.has(slug(name)); n++) name = label + ' ' + n
     return name
   }
   private async changeType() {
-    const { draft, follows } = this.field!
+    const { draft, follows, section, index } = this.field!
     const field = config(draft)!
     const before = this.type(field.type)?.label
     const type = await pickFieldType(allTypes(this.types), field.type ?? 'text')
@@ -335,7 +444,11 @@ export class BlueprintBuilder extends EditorElement {
     field.type = type
     // A name that only says the old type follows too.
     if (follows && before && field.display?.replace(/ \d+$/, '') === before) {
-      field.display = this.freeName(this.type(type)?.label ?? type)
+      field.display = this.freeName(
+        section,
+        this.type(type)?.label ?? type,
+        section.fields[index],
+      )
       draft.handle = slug(field.display)
     }
     this.requestUpdate()
@@ -352,14 +465,11 @@ export class BlueprintBuilder extends EditorElement {
           'Use letters, digits, underscores or hyphens for the handle.'
         return
       }
-      const taken = this.groups(this.item.Data).some((s) =>
-        s.fields.some(
-          (other, i) =>
-            other.handle === handle && (s !== section || i !== index),
-        ),
-      )
-      if (taken) {
-        this.fieldError = 'This handle is already in use.'
+      if (this.taken(section, section.fields[index]).has(handle)) {
+        const type = this.inside.at(-1)?.type ?? ''
+        this.fieldError = reserved[type]?.includes(handle)
+          ? `“${handle}” is used by the field itself. Choose another handle.`
+          : 'This handle is already in use.'
         return
       }
       draft.handle = handle
@@ -369,6 +479,12 @@ export class BlueprintBuilder extends EditorElement {
     this.changed()
     this.closeDialogs()
     if (this.another) void this.addField(section)
+    else if (index < 0) {
+      // These do nothing until something is added inside them.
+      const field = config(draft)
+      if (field && (hasFields(field.type) || field.type === 'replicator'))
+        if (!this.contents(field).match(/^[1-9]/)) this.enter(field)
+    }
   }
   private duplicate(section: Section, index: number) {
     const copy = structuredClone(section.fields[index])
@@ -406,6 +522,18 @@ export class BlueprintBuilder extends EditorElement {
     })
     if (!ok) return
     list.splice(index, 1)
+    this.changed()
+  }
+
+  private async removeSet(set: NonNullable<Section['set']>) {
+    const ok = await ask({
+      title: `Remove this ${this.piece}?`,
+      description: 'Existing entry data will be kept.',
+      action: 'Remove ' + this.piece,
+      destructive: true,
+    })
+    if (!ok) return
+    delete set.within[set.handle]
     this.changed()
   }
 
@@ -650,9 +778,39 @@ export class BlueprintBuilder extends EditorElement {
     </form>`
   }
 
+  // Shows which field is open, with a way back to each level above it.
+  private trail() {
+    const { inside } = this
+    const top = this.isSet
+      ? 'Fieldset'
+      : this.tabs[this.tab]?.display || this.tab
+    return html`<nav class="builder-trail" aria-label="Open field">
+      ${[top, ...inside.map((f) => f.display || f.type || '')].map((name, i) =>
+        i === inside.length
+          ? html`<span aria-current="true">${name}</span>`
+          : html`<button
+                type="button"
+                @click=${() => (this.inside = inside.slice(0, i))}
+              >
+                ${name}</button
+              ><cms-icon name="ChevronRight"></cms-icon>`,
+      )}
+    </nav>`
+  }
+
   private fields() {
     const keys = Object.keys(this.tabs)
-    return html`${this.isSet
+    const field = this.inside.at(-1)
+    const sets = hasSets(field?.type)
+    return html`${field
+      ? html`${this.trail()}${sets
+          ? html`<p class="hint builder-note">
+              ${field.type === 'bard'
+                ? 'Sets are blocks that editors add with /. Each needs a renderer in your code to show on the page. Callout, pull quote, code snippet, figure and call to action are always there.'
+                : 'Editors add these blocks in any order.'}
+            </p>`
+          : nothing}`
+      : this.isSet
       ? nothing
       : html`<div class="builder-tabs">
           ${keys.map(
@@ -696,14 +854,14 @@ export class BlueprintBuilder extends EditorElement {
           </button>
         </div>`}
     ${this.sections.map((s, n) => this.sectionCard(s, n))}
-    ${this.isSet
+    ${(field ? !sets : this.isSet)
       ? nothing
       : html`<button
           type="button"
-          class="secondary"
+          class="secondary add-section"
           @click=${() => this.editSection()}
         >
-          <cms-icon name="Plus"></cms-icon>Add section
+          <cms-icon name="Plus"></cms-icon>Add ${this.piece}
         </button>`}`
   }
 
@@ -723,28 +881,37 @@ export class BlueprintBuilder extends EditorElement {
       >
         <cms-icon name=${icon}></cms-icon>
       </button>`
+    const { piece: part } = this
+    const plain = !s.set && (this.isSet || this.inside.length > 0)
     return html`<section class="builder-section">
       <header>
-        <h2>${this.isSet ? 'Fields' : s.display || 'Section'}</h2>
-        ${this.isSet
+        <h2>
+          ${plain ? 'Fields' : s.display || 'Section'}${s.set
+            ? html` <code>${s.set.handle}</code>`
+            : nothing}
+        </h2>
+        ${plain
           ? nothing
           : html`<div class="row-actions">
-              ${n > 0
+              ${n > 0 && !s.set
                 ? action('Move section up', 'ArrowUp', () =>
                     this.move(sections, n, n - 1),
                   )
                 : nothing}
-              ${n + 1 < sections.length
+              ${n + 1 < sections.length && !s.set
                 ? action('Move section down', 'ArrowDown', () =>
                     this.move(sections, n, n + 1),
                   )
                 : nothing}
-              ${action('Edit section', 'Pencil', () => this.editSection(n))}
-              ${sections.length > 1
+              ${action('Edit ' + part, 'Pencil', () => this.editSection(n))}
+              ${sections.length > 1 || s.set
                 ? action(
-                    'Remove section',
+                    'Remove ' + part,
                     'Trash2',
-                    () => this.removeFrom(sections, n, 'section'),
+                    () =>
+                      s.set
+                        ? this.removeSet(s.set)
+                        : this.removeFrom(sections, n, 'section'),
                     'destructive',
                   )
                 : nothing}
@@ -772,14 +939,16 @@ export class BlueprintBuilder extends EditorElement {
   }
 
   private fieldTile(s: Section, f: FieldRow, i: number) {
-    const width = (config(f)?.width || 100) + '%'
+    const field = config(f)
+    const width = (field?.width || 100) + '%'
+    const contents = this.contents(field)
     return html`<div
       class="field-tile"
       style=${styleMap({ width })}
       @dragover=${(e: DragEvent) => e.preventDefault()}
       @drop=${(e: DragEvent) => {
         e.preventDefault()
-        if (this.dragged?.section === s)
+        if (this.dragged?.section.fields === s.fields)
           this.move(s.fields, this.dragged.index, i)
         this.dragged = null
       }}
@@ -809,6 +978,16 @@ export class BlueprintBuilder extends EditorElement {
           <span>${f.import || config(f)?.display || f.handle}</span>
           ${f.import ? html`<small>Fieldset</small>` : nothing}
         </button>
+        ${contents && field
+          ? html`<button
+              type="button"
+              class="inside-pill"
+              title=${hasSets(field.type) ? 'Edit its sets' : 'Edit its fields'}
+              @click=${() => this.enter(field)}
+            >
+              ${contents}<cms-icon name="ChevronRight"></cms-icon>
+            </button>`
+          : nothing}
         ${f.import
           ? nothing
           : html`<button
@@ -837,20 +1016,50 @@ export class BlueprintBuilder extends EditorElement {
     </div>`
   }
 
-  private sectionForm({ index, draft }: { index: number; draft: Section }) {
+  private sectionForm({
+    index,
+    draft,
+    handle,
+  }: NonNullable<typeof this.section>) {
+    const { piece: part } = this
+    const isSet = part !== 'section'
+    const old = this.sections[index]?.set?.handle
     return html`<form @submit=${this.applySection}>
       <header>
         <cms-icon name="PanelsTopLeft"></cms-icon>
-        <h2>${index < 0 ? 'Add section' : 'Edit section'}</h2>
+        <h2>${index < 0 ? 'Add' : 'Edit'} ${part}</h2>
       </header>
       <div class="modal-body">
         <label
-          >Section name<input
+          >${isSet ? 'Name' : 'Section name'}<input
             autofocus
+            name="display"
             class="control"
+            ?required=${isSet}
             .value=${draft.display ?? ''}
-            @input=${(e: Event) => (draft.display = typed(e))}
+            @input=${(e: Event) => {
+              draft.display = typed(e)
+              this.requestUpdate()
+            }}
         /></label>
+        ${isSet
+          ? html`<label
+              >Handle<input
+                name="handle"
+                class="control font-mono"
+                placeholder=${slug(draft.display ?? '')}
+                .value=${handle}
+                @input=${(e: Event) => {
+                  this.section!.handle = typed(e)
+                  this.requestUpdate()
+                }}
+              />${old && handle.trim() !== old
+                ? html`<small class="warn"
+                    >Content stored as “${old}” won’t show in the form.</small
+                  >`
+                : nothing}</label
+            >`
+          : nothing}
         <label
           >Instructions<textarea
             class="control"
@@ -858,6 +1067,7 @@ export class BlueprintBuilder extends EditorElement {
             @input=${(e: Event) => (draft.instructions = typed(e))}
           ></textarea>
         </label>
+        <p class="field-error" role="alert">${this.sectionError}</p>
       </div>
       <footer>
         <button class="secondary" type="button" @click=${this.closeDialogs}>
@@ -1107,15 +1317,27 @@ export class BlueprintBuilder extends EditorElement {
             ></textarea>
           </label>`
         : nothing}
-      ${type === 'assets'
+      ${['assets', 'entries', 'terms'].includes(type)
         ? html`<label
-            >Maximum files<input
+            >${type === 'assets' ? 'Maximum files' : 'Maximum items'}<input
               class="control"
               type="number"
               min="1"
               placeholder="No limit"
               .value=${String(field.max_items ?? '')}
               @change=${(e: Event) => set('max_items', number(e))}
+          /></label>`
+        : nothing}
+      ${type === 'grid' || type === 'replicator'
+        ? html`<label
+            >Maximum ${type === 'grid' ? 'rows' : 'blocks'}<input
+              class="control"
+              type="number"
+              min="1"
+              placeholder="No limit"
+              .value=${String(field[type === 'grid' ? 'max_rows' : 'max_sets'] ?? '')}
+              @change=${(e: Event) =>
+                set(type === 'grid' ? 'max_rows' : 'max_sets', number(e))}
           /></label>`
         : nothing}
       ${type === 'assets' || type === 'bard'

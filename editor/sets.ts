@@ -1,23 +1,9 @@
 import { Node } from '@tiptap/core'
 import type { Node as DocNode } from '@tiptap/pm/model'
-import { pickAssets } from './asset-browser.ts'
-import { fileIcon, lookup, position } from './asset-data.ts'
-import { fieldType, mountField } from './custom-field.ts'
-import { choices, type FieldConfig } from './fields.ts'
+import { configOf, control, summary, type Show } from './controls.ts'
+import { button, element, icon, newID } from './dom.ts'
+import type { SetConfig, SetField } from './fields.ts'
 
-interface SetField {
-  handle: string
-  display?: string
-  field?: FieldConfig | string
-}
-interface SetConfig {
-  display?: string
-  instructions?: string
-  icon?: string
-  fields?: SetField[]
-  /** Blueprints list sets directly, or inside groups. */
-  sets?: Record<string, SetConfig>
-}
 export interface SetDefinition {
   display: string
   instructions?: string
@@ -26,46 +12,6 @@ export interface SetDefinition {
   group: string
 }
 type Values = Record<string, unknown> & { type: string }
-
-export function element<K extends keyof HTMLElementTagNameMap>(
-  parent: Element | null,
-  tag: K,
-  text?: string | null,
-  cls?: string,
-) {
-  const el = document.createElement(tag)
-  if (text) el.textContent = text
-  if (cls) el.className = cls
-  parent?.append(el)
-  return el
-}
-export function icon(name: string) {
-  const el = document.createElement('cms-icon')
-  el.setAttribute('name', name)
-  return el
-}
-export function button(
-  parent: Element | null,
-  label: string,
-  title: string,
-  action: () => unknown,
-  iconName?: string,
-) {
-  const btn = element(parent, 'button', iconName ? '' : label)
-  btn.type = 'button'
-  btn.title = title
-  if (iconName) {
-    btn.append(icon(iconName))
-    btn.setAttribute('aria-label', title)
-  }
-  // Keep the selection in the editor.
-  btn.onmousedown = (e) => e.preventDefault()
-  btn.onclick = action
-  return btn
-}
-export const newID = () =>
-  crypto.randomUUID?.() ||
-  'set_' + crypto.getRandomValues(new Uint32Array(2)).join('_')
 
 const text = (handle: string, display: string): SetField => ({
   handle,
@@ -170,153 +116,6 @@ export function setDefinitions(config: Record<string, SetConfig>) {
   return sets
 }
 
-// Each control returns a function that shows a new value, or null if the type
-// has no visual editor.
-type Change = (value: unknown) => void
-type Show = (value: unknown) => void
-function control(
-  parent: Element,
-  handle: string,
-  field: FieldConfig,
-  value: unknown,
-  change: Change,
-): Show | null {
-  const type = field.type || 'text'
-  if (type === 'assets') return assetControl(parent, field, value, change)
-  const custom = fieldType(type)
-  if (custom)
-    return mountField(
-      element(parent, 'div', null, 'custom-field'),
-      {
-        element: custom.element,
-        config: { ...custom.config, ...field },
-        value,
-        label: field.display || handle,
-      },
-      change,
-    )
-  if (value !== null && typeof value === 'object') return null
-  let input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-  if (['select', 'radio', 'button_group'].includes(type)) {
-    const select = (input = element(parent, 'select', null, 'control'))
-    select.add(new Option('Choose…', ''))
-    const known = choices(field)
-    if (value && !known.some(([key]) => key === value))
-      known.push([String(value), String(value)])
-    for (const [key, label] of known) select.add(new Option(label, key))
-  } else if (
-    ['textarea', 'markdown', 'code', 'html'].includes(type) ||
-    ['body', 'quote', 'code'].includes(handle)
-  ) {
-    input = element(parent, 'textarea', null, 'control')
-    if (type === 'code') input.classList.add('font-mono')
-    input.rows = 3
-  } else if (type === 'toggle') {
-    input = element(parent, 'input', null, 'switch')
-    input.type = 'checkbox'
-  } else if (
-    ['replicator', 'grid', 'bard', 'group', 'array', 'table'].includes(type)
-  ) {
-    return null
-  } else {
-    input = element(parent, 'input', null, 'control')
-    if (['date', 'time', 'color'].includes(type)) input.type = type
-    if (['integer', 'float'].includes(type)) {
-      input.type = 'number'
-      input.step = type === 'float' ? 'any' : '1'
-    }
-  }
-  if (field.placeholder && 'placeholder' in input)
-    input.placeholder = field.placeholder
-  const toggle =
-    input instanceof HTMLInputElement && input.type === 'checkbox'
-      ? input
-      : null
-  input.oninput = () =>
-    change(
-      toggle
-        ? toggle.checked
-        : input.type !== 'number'
-          ? input.value
-          : input.value === ''
-            ? null
-            : Number(input.value),
-    )
-  return (v) => {
-    if (toggle) toggle.checked = !!v
-    else if (input.value !== String(v ?? '')) input.value = String(v ?? '')
-  }
-}
-
-function assetControl(
-  parent: Element,
-  field: FieldConfig,
-  value: unknown,
-  change: Change,
-): Show {
-  const box = element(parent, 'div', null, 'set-assets')
-  const single = field.max_items === 1 || typeof value === 'string'
-  const show: Show = (v) => {
-    box.replaceChildren()
-    const refs: string[] = (Array.isArray(v) ? v : [v]).filter(Boolean)
-    const save = (list: string[]) => change(single ? (list[0] ?? '') : list)
-    refs.forEach((ref, i) => {
-      const asset = lookup(
-        ref.includes('::') || !field.container
-          ? ref
-          : field.container + '::' + ref,
-      )
-      const chip = element(box, 'span', null, 'asset-chip')
-      const src = asset?.image
-        ? asset.url
-        : /^(https?:)?\//.test(ref)
-          ? ref
-          : ''
-      if (src) {
-        const img = element(chip, 'img')
-        img.src = src
-        img.alt = ''
-        img.style.objectPosition = position(asset?.focus)
-      } else chip.append(icon(asset ? fileIcon(asset) : 'TriangleAlert'))
-      element(chip, 'span', asset?.name || ref)
-      if (!src && !asset) chip.title = 'This asset is missing'
-      button(
-        chip,
-        '',
-        'Remove asset',
-        () => save(refs.filter((_, n) => n !== i)),
-        'X',
-      )
-    })
-    const pick = button(
-      box,
-      '',
-      single && refs.length ? 'Replace' : 'Choose',
-      async () => {
-        const items = await pickAssets({
-          max: single ? 1 : Math.max(0, (field.max_items || 0) - refs.length),
-          container: field.container || '',
-        })
-        // Always store the container, so the page can resolve the file.
-        if (items)
-          save(single ? [items[0].ref] : [...refs, ...items.map((i) => i.ref)])
-      },
-      'Images',
-    )
-    pick.className = 'secondary'
-    pick.append(single && refs.length ? 'Replace' : 'Browse assets')
-    if (!single && field.max_items && refs.length >= field.max_items)
-      pick.hidden = true
-  }
-  return show
-}
-
-const summary = (values: Values) =>
-  Object.entries(values)
-    .filter(([k, v]) => k !== 'type' && typeof v === 'string' && v)
-    .map(([, v]) => lookup(v)?.name || String(v))
-    .join(' · ')
-
 export function setNode(sets: Record<string, SetDefinition>) {
   return Node.create({
     name: 'set',
@@ -395,6 +194,12 @@ export function setNode(sets: Record<string, SetDefinition>) {
         element(bar, 'strong', def?.display || values.type)
         const digest = element(bar, 'span', null, 'set-summary')
         const fields = element(dom, 'div', null, 'set-fields')
+        const list: SetField[] = (
+          def?.fields ||
+          Object.keys(values)
+            .filter((k) => k !== 'type')
+            .map((handle) => ({ handle }))
+        ).filter((f) => f.handle)
         const collapse = button(
           bar,
           '',
@@ -402,7 +207,7 @@ export function setNode(sets: Record<string, SetDefinition>) {
           () => {
             fields.hidden = !fields.hidden
             collapse.setAttribute('aria-expanded', String(!fields.hidden))
-            digest.textContent = fields.hidden ? summary(node.attrs.values) : ''
+            digest.textContent = fields.hidden ? summary(list, node.attrs.values) : ''
           },
           'ChevronDown',
         )
@@ -420,59 +225,37 @@ export function setNode(sets: Record<string, SetDefinition>) {
         button(bar, '', 'Remove set', remove, 'Trash2')
 
         const controls = new Map<string, Show>()
-        const hidden: string[] = []
-        const list: SetField[] =
-          def?.fields ||
-          Object.keys(values)
-            .filter((k) => k !== 'type')
-            .map((handle) => ({ handle }))
         for (const f of list) {
-          if (!f.handle) continue
-          const field: FieldConfig =
-            typeof f.field === 'object' ? f.field : { display: f.display }
-          const name = field.display || f.display || f.handle
-          // A label would send clicks on the name to the first button inside.
-          const several = field.type === 'assets' || !!fieldType(field.type)
-          const label = element(
-            fields,
-            several ? 'div' : 'label',
-            null,
-            'set-field',
-          )
-          element(label, 'span', name)
-          const sync = control(
-            label,
+          const field = configOf(f)
+          const name = field.display || f.handle
+          const box = element(fields, 'div', null, 'set-field')
+          const label = element(box, 'label', name)
+          const id = (label.htmlFor = newID())
+          controls.set(
             f.handle,
-            field,
-            values[f.handle],
-            (v) => {
-              update({ values: { ...node.attrs.values, [f.handle]: v } })
-            },
+            control(box, {
+              handle: f.handle,
+              field,
+              id,
+              label: name,
+              value: values[f.handle],
+              change: (v) =>
+                update({ values: { ...node.attrs.values, [f.handle]: v } }),
+            }),
           )
-          if (!sync) {
-            label.remove()
-            hidden.push(name)
-            continue
-          }
           if (field.instructions)
-            element(label, 'small', field.instructions, 'hint')
-          controls.set(f.handle, sync)
-          sync(values[f.handle])
+            element(box, 'small', field.instructions, 'hint')
         }
-        if (hidden.length)
-          element(
-            fields,
-            'p',
-            hidden.join(', ') + ': edit in JSON mode.',
-            'hint',
-          )
         return {
           dom,
-          stopEvent: (e) =>
-            !!(e.target as Element).closest(
-              'input,textarea,button,select,.custom-field',
-            ) &&
-            !e.type.startsWith('drag'),
+          // The editor leaves the fields alone, except for dragging blocks over
+          // them. Some fields have rows of their own to drag.
+          stopEvent: (e) => {
+            const at = e.target as Element
+            return e.type.startsWith('drag') || e.type === 'drop'
+              ? !!at.closest?.('cms-nested-field,cms-relation-field,.bard .bard')
+              : !!at.closest?.('.set-fields,button')
+          },
           ignoreMutation: () => true,
           update(next: DocNode) {
             if (

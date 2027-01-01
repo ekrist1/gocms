@@ -570,9 +570,10 @@ body:has(.bard-full) .cp-frame {isolation:auto}
 .cp-page .panel .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .cp-page .panel .form-grid label {font-size:13px;font-weight:500}
 /* These elements render into the page, and their content sets the layout. */
-cms-asset-manager,cms-asset-browser,cms-asset-field,cms-blueprint-builder,cms-navigation-editor,cms-relation-field {display:contents}
+cms-asset-manager,cms-asset-browser,cms-asset-field,cms-blueprint-builder,cms-navigation-editor,cms-relation-field,cms-nested-field {display:contents}
+cms-form-control,cms-field-control {display:block;min-width:0}
 cms-field {display:block}
-.custom-field {margin-top:5px}
+.custom-field,cms-form-control>.check-list,cms-field-control>.check-list {margin-top:5px}
 .form-grid label small {display:block;font-weight:400}
 .menu-rows {position:relative;--step:28px}
 .menu-row {position:relative;padding:2px 2px 2px calc(2px + var(--depth) * var(--step))}
@@ -625,3 +626,57 @@ cms-field {display:block}
 .cp-login .check {display:flex;gap:9px;align-items:center}
 .cp-login .primary {min-height:44px}
 @media(max-width:800px) {.cp-login {grid-template-columns:1fr;grid-template-rows:auto 1fr}.cp-login>header {border-right:0;border-bottom:var(--hairline);flex-direction:row;align-items:center;justify-content:flex-start}.cp-login .brand-mark {width:40px;height:40px;font-size:26px}.cp-login h1 {font-size:24px}.cp-login main {align-items:start}}
+
+/* Groups, rows and blocks inside an entry form */
+.nested {display:grid;gap:8px;margin-top:6px;min-width:0}
+.nested-group {border-left:3px solid var(--line);padding-left:14px}
+.nested-row {border:var(--hairline);border-radius:var(--radius);background:var(--surface);min-width:0}
+.nested-row>header {display:flex;align-items:center;gap:2px;padding:4px 6px 4px 3px;background:var(--canvas);border-radius:var(--radius)}
+.nested-row>header .row-actions {display:flex;flex:none;margin-left:auto}
+.nested-row>header .icon-action cms-icon {width:15px;height:15px}
+.cp-shell .nested-title {display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:36px;text-align:left;padding:0 4px}
+.nested-title>cms-icon {width:15px;height:15px;flex:none}
+.nested-title[aria-expanded=false]>cms-icon {transform:rotate(-90deg)}
+.nested-title strong {font-weight:600;white-space:nowrap}
+.nested-title span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--subtle);font-size:13px;font-weight:400}
+.nested-row.off :is(.nested-title,.nested-fields) {opacity:.55}
+.nested-fields {display:flex;flex-wrap:wrap;gap:14px 16px;align-items:flex-start}
+.nested-row .nested-fields {padding:12px 14px 16px;border-top:var(--hairline)}
+.nested-field {flex:1 1 calc(var(--w) - 16px);max-width:100%;min-width:min(100%,130px)}
+.cp-shell .nested-field>label,.cp-shell .set-field>label {display:block;margin:0;font-size:13.5px;font-weight:600}
+.nested-field .control {margin-top:5px}
+.nested-field .switch {display:block;margin-top:8px}
+.nested-field .hint {display:block;margin-top:4px}
+.cp-shell .nested-field .field-error {color:var(--danger);font-size:13px;margin-top:5px}
+.nested-note {padding:10px 14px}
+.nested.compact>.nested-row {display:flex;align-items:flex-start;padding:0 6px 0 3px}
+.nested.compact>.nested-row>header {display:contents}
+.nested.compact>.nested-row>header>* {margin-top:32px}
+.nested.compact>.nested-row>header .row-actions {order:2}
+.nested.compact>.nested-row>div {order:1}
+.nested.compact>.nested-row>div {flex:1;min-width:0}
+.nested.compact>.nested-row .nested-fields {border:0;padding:10px 8px 12px 6px}
+.nested.compact .nested-field {flex-basis:120px;min-width:100px}
+.cp-shell .fold-all {justify-self:end;margin-top:-26px;color:var(--link);font-size:13px;font-weight:600}
+.nested-add {justify-self:start}
+.nested-adder {position:relative;justify-self:start}
+.nested-menu {position:absolute;z-index:4;top:calc(100% + 4px);left:0;width:min(340px,80vw);max-height:min(360px,50dvh);overflow:auto;background:var(--surface);border:var(--edge);border-radius:var(--radius);padding:4px}
+.cp-shell .nested-menu .search-box {display:flex;margin:0 0 4px}
+.cp-shell .nested-menu button {display:flex;align-items:flex-start;gap:10px;width:100%;padding:8px 10px;border-radius:3px;text-align:left;font-weight:600}
+.cp-shell .nested-menu button:is(:hover,:focus-visible) {background:var(--inset)}
+.nested-menu small {display:block;color:var(--subtle);font-size:13px;font-weight:400}
+.nested-menu .hint {padding:8px 10px}
+.cp-shell :is(.nested,.set-fields) .bard {margin-top:5px}
+.cp-shell :is(.nested,.set-fields) .bard-bar {position:static}
+.cp-shell :is(.nested,.set-fields) .bard-editable {min-height:7rem;padding:12px 16px 16px 34px}
+.cp-shell :is(.nested,.set-fields) .bard>textarea {min-height:10rem}
+.builder-trail {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:32px 0 14px;font-weight:600}
+.cp-shell .builder-trail button {color:var(--link);font-weight:600}
+.cp-shell .builder-trail button:hover {text-decoration:underline;text-underline-offset:3px}
+.builder-trail cms-icon {width:14px;height:14px}
+.cp-shell .builder-note {margin:0 0 18px;max-width:68ch}
+.builder-section h2 code {font-size:13px;font-weight:400;color:var(--subtle);margin-left:6px}
+.cp-shell .inside-pill {display:inline-flex;align-items:center;gap:2px;flex:none;color:var(--link);font-size:13px;font-weight:600;white-space:nowrap;padding:4px 2px}
+.inside-pill cms-icon {width:13px;height:13px}
+@media (max-width:640px) {.nested-row .step {display:none}.nested-row .nested-fields {padding-inline:10px}}
+.cp-shell .set-field .check-list label {margin:0;padding:4px 0;display:flex;font-weight:400}

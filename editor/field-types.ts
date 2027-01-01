@@ -298,6 +298,36 @@ export const coreTypes: TypeInfo[] = [
     also: 'array keywords',
     sample: () => input('tent, stove, wool socks'),
   },
+  {
+    handle: 'group',
+    label: 'Group',
+    icon: 'Layers',
+    group: 'Structure',
+    about: 'A few fields that belong together, such as an address',
+    stored: 'One set of values, by handle',
+    also: 'object nested fields',
+    sample: () => html`<div class="sample-rich">${chips('Type', 'Street', 'City')}</div>`,
+  },
+  {
+    handle: 'grid',
+    label: 'Rows',
+    icon: 'Rows3',
+    group: 'Structure',
+    about: 'The same fields again and again, such as opening hours',
+    stored: 'A list of rows',
+    also: 'grid table repeater repeat nested',
+    sample: () => chips('GripVertical', 'Monday · 09–17', 'Tuesday · 09–19'),
+  },
+  {
+    handle: 'replicator',
+    label: 'Blocks',
+    icon: 'Blocks',
+    group: 'Structure',
+    about: 'Different blocks in any order, to build a page from',
+    stored: 'A list of blocks, each with its type',
+    also: 'replicator page builder sets flexible sections nested',
+    sample: () => chips('GripVertical', 'Hero', 'Quote', 'Gallery'),
+  },
 ]
 
 /** All types to choose from, with those of other packages last. */

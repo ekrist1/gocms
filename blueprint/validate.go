@@ -1,6 +1,7 @@
 package blueprint
 
 import (
+	"context"
 	"fmt"
 	"net/mail"
 	"net/url"
@@ -25,14 +26,25 @@ func (e ValidationErrors) Error() string {
 
 // ValidateData validates a Statamic entry/term/global data map against a ResolvedSchema's
 // Statamic `validate` rules (required, email, url, numeric, integer, min:N, max:N, in:a,b,c).
+// It includes the fields inside grids, groups and replicators.
 func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors {
 	errs := ValidationErrors{}
 	if schema == nil {
 		return errs
 	}
-	for _, field := range schema.Fields {
+	validateFields(schema.Fields, data, "", errs)
+	return errs
+}
+
+func validateFields(fields []ResolvedField, data map[string]any, prefix string, errs ValidationErrors) {
+	for _, field := range fields {
+		key := prefix + field.Handle
 		val, exists := data[field.Handle]
 		empty := IsEmpty(val)
+		// Resolving a blueprint has already loaded its fieldsets.
+		for _, row := range field.rows(context.Background(), key, val) {
+			validateFields(row.fields, row.data, row.path+".", errs)
+		}
 
 		for _, ruleStr := range field.Validate {
 			name, param, _ := strings.Cut(ruleStr, ":")
@@ -41,35 +53,35 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 			switch name {
 			case "required":
 				if !exists || empty {
-					errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field is required.", field.Display))
+					errs[key] = append(errs[key], fmt.Sprintf("The %s field is required.", field.Display))
 				}
 			case "email":
 				if !empty {
 					if s, ok := val.(string); !ok {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be a valid email address.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The %s field must be a valid email address.", field.Display))
 					} else if _, err := mail.ParseAddress(s); err != nil {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be a valid email address.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The %s field must be a valid email address.", field.Display))
 					}
 				}
 			case "url":
 				if !empty {
 					s, ok := val.(string)
 					if !ok {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be a valid URL.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The %s field must be a valid URL.", field.Display))
 					} else if u, err := url.ParseRequestURI(s); err != nil || u.Scheme == "" || u.Host == "" {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be a valid URL.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The %s field must be a valid URL.", field.Display))
 					}
 				}
 			case "numeric":
 				if !empty {
 					if _, ok := toFloat(val); !ok {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be a number.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The %s field must be a number.", field.Display))
 					}
 				}
 			case "integer":
 				if !empty {
 					if _, ok := toInt(val); !ok {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be an integer.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The %s field must be an integer.", field.Display))
 					}
 				}
 			case "min":
@@ -78,12 +90,12 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 					if err == nil {
 						if n, ok := toFloat(val); ok && comparesNumber(field.Type, val) {
 							if n < limit {
-								errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be at least %s.", field.Display, param))
+								errs[key] = append(errs[key], fmt.Sprintf("The %s field must be at least %s.", field.Display, param))
 							}
 						} else if s, ok := val.(string); ok && float64(len([]rune(s))) < limit {
-							errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must be at least %s characters.", field.Display, param))
+							errs[key] = append(errs[key], fmt.Sprintf("The %s field must be at least %s characters.", field.Display, param))
 						} else if arr, ok := val.([]any); ok && float64(len(arr)) < limit {
-							errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must have at least %s items.", field.Display, param))
+							errs[key] = append(errs[key], fmt.Sprintf("The %s field must have at least %s items.", field.Display, param))
 						}
 					}
 				}
@@ -93,12 +105,12 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 					if err == nil {
 						if n, ok := toFloat(val); ok && comparesNumber(field.Type, val) {
 							if n > limit {
-								errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must not be greater than %s.", field.Display, param))
+								errs[key] = append(errs[key], fmt.Sprintf("The %s field must not be greater than %s.", field.Display, param))
 							}
 						} else if s, ok := val.(string); ok && float64(len([]rune(s))) > limit {
-							errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must not be greater than %s characters.", field.Display, param))
+							errs[key] = append(errs[key], fmt.Sprintf("The %s field must not be greater than %s characters.", field.Display, param))
 						} else if arr, ok := val.([]any); ok && float64(len(arr)) > limit {
-							errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The %s field must not have more than %s items.", field.Display, param))
+							errs[key] = append(errs[key], fmt.Sprintf("The %s field must not have more than %s items.", field.Display, param))
 						}
 					}
 				}
@@ -106,13 +118,12 @@ func ValidateData(schema *ResolvedSchema, data map[string]any) ValidationErrors 
 				if !empty {
 					allowed := strings.Split(param, ",")
 					if !slices.Contains(allowed, fmt.Sprint(val)) {
-						errs[field.Handle] = append(errs[field.Handle], fmt.Sprintf("The selected %s is invalid.", field.Display))
+						errs[key] = append(errs[key], fmt.Sprintf("The selected %s is invalid.", field.Display))
 					}
 				}
 			}
 		}
 	}
-	return errs
 }
 
 // comparesNumber reports whether min and max apply to the value itself and not to

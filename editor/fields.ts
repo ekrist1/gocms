@@ -12,7 +12,25 @@ export interface FieldConfig {
     | (string | { key?: string; value?: string; label?: string })[]
   max_items?: number
   container?: string
+  multiple?: boolean
+  default?: unknown
   [key: string]: unknown
+}
+
+/** A field inside another one: in a grid, group or set. */
+export interface SetField {
+  handle: string
+  /** Older blueprints describe the fields of sets with a label only. */
+  display?: string
+  field?: FieldConfig | string
+}
+export interface SetConfig {
+  display?: string
+  instructions?: string
+  icon?: string
+  fields?: SetField[]
+  /** Blueprints list sets directly, or inside groups. */
+  sets?: Record<string, SetConfig>
 }
 
 // The values and labels of a field's options, in any of Statamic's notations.

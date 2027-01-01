@@ -9,7 +9,8 @@ import {
   type Show,
 } from './controls.ts'
 import { button, element, icon, newID } from './dom.ts'
-import type { SetConfig, SetField } from './fields.ts'
+import { inOrder, type SetConfig, type SetField } from './fields.ts'
+import { setIcon } from './icons.ts'
 
 export interface SetDefinition {
   display: string
@@ -17,6 +18,8 @@ export interface SetDefinition {
   icon: string
   fields: SetField[]
   group: string
+  /** Whether the menu has it. Others only show in documents that hold them. */
+  offered: boolean
 }
 type Values = Record<string, unknown> & { type: string }
 
@@ -28,8 +31,8 @@ const area = (handle: string, display: string): SetField => ({
   handle,
   field: { type: 'textarea', display },
 })
-// These match the set templates in the Go renderer.
-const defaults: Record<string, SetConfig> = {
+/** The sets that need no blueprint. They match the HTML in the Go renderer. */
+export const builtinSets: Record<string, SetConfig> = {
   callout: {
     display: 'Callout',
     instructions: 'Highlight a tip or warning',
@@ -94,10 +97,18 @@ const defaults: Record<string, SetConfig> = {
 }
 
 // Blueprints list sets directly, or inside groups like { text: { sets: {…} } }.
-export function setDefinitions(config: Record<string, SetConfig>) {
+/**
+ * The sets of a rich text field.
+ *
+ * @param builtin - The built-in sets that the field offers. All, if it isn't a list.
+ */
+export function setDefinitions(
+  config: Record<string, SetConfig>,
+  builtin?: unknown,
+) {
   const sets: Record<string, SetDefinition> = {}
-  const add = (key: string, def: SetConfig, group: string) => {
-    const base = defaults[key]
+  const add = (key: string, def: SetConfig, group: string, offered = true) => {
+    const base = builtinSets[key]
     const fields = (def.fields || []).map((f) => {
       // Older blueprints describe the fields of the bundled sets with labels only.
       const known = base?.fields?.find((b) => b.handle === f.handle)
@@ -108,18 +119,20 @@ export function setDefinitions(config: Record<string, SetConfig>) {
     sets[key] = {
       display: def.display ?? key,
       instructions: def.instructions ?? base?.instructions,
-      icon: base?.icon || 'Blocks',
+      icon: setIcon(def.icon, base?.icon),
       fields,
       group,
+      offered,
     }
   }
-  for (const [key, def] of Object.entries(defaults)) add(key, def, 'Sets')
-  for (const [key, def] of Object.entries(config)) {
+  for (const [key, def] of inOrder(config)) {
     if (def.sets)
-      for (const [k, d] of Object.entries(def.sets))
-        add(k, d, def.display || key)
+      for (const [k, d] of inOrder(def.sets)) add(k, d, def.display || key)
     else add(key, def, 'Sets')
   }
+  for (const [key, def] of Object.entries(builtinSets))
+    if (!sets[key])
+      add(key, def, 'Sets', !Array.isArray(builtin) || builtin.includes(key))
   return sets
 }
 

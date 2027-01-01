@@ -133,22 +133,23 @@ func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.
 	meta := seo.ResolveForEntry(r, &entry, c.SiteName)
 	seo.ApplyHead(r, meta)
 
-	// Render primary Bard/content field if present
-	var contentHTML template.HTML
-	if rawContent, ok := resolvedData["content"]; ok {
-		contentHTML = bard.Render(rawContent, bard.RenderOptions{
-			SetRenderers: c.SetRenderers,
-			AssetURL: func(ref string) string {
-				return ResolveAssetRef(r, ref)
-			},
-		})
-	}
-
 	// Read from the resolved data, so that a translation follows its original.
 	chosen := func(key string) string { s, _ := resolvedData[key].(string); return s }
-	fields, err := c.resolver(r).entry(entry).Fields()
+	res := c.resolver(r)
+	fields, err := res.entry(entry).Fields()
 	if err != nil {
 		return web.Fail(err)
+	}
+	// Render primary Bard/content field if present
+	var contentHTML template.HTML
+	if content, ok := resolvedData["content"]; ok {
+		var sets map[string]any
+		for _, f := range res.schema("collections."+entry.Collection, entry.Blueprint) {
+			if f.Handle == "content" && f.Type == "bard" {
+				sets = f.Sets
+			}
+		}
+		contentHTML = res.bard(content, sets)
 	}
 	viewName := pickEntryView(r, chosen("template"), &entry, &col)
 	layout := pickView(r, "layout", chosen("layout"), col.Settings.V.Layout, c.Layout)
@@ -266,12 +267,7 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			return &meta
 		},
 		"cmsBard": func(val any) template.HTML {
-			return bard.Render(val, bard.RenderOptions{
-				SetRenderers: c.SetRenderers,
-				AssetURL: func(ref string) string {
-					return ResolveAssetRef(ctx, ref)
-				},
-			})
+			return s.bard(val, nil)
 		},
 		"cmsField": func(data map[string]any, key string) any {
 			if data == nil {

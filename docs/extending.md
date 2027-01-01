@@ -264,7 +264,27 @@ Text is escaped as usual. If you return `template.HTML`, escape what people type
 
 ## Render your own sets
 
-Define the set [in the blueprint](content-modelling.md#rich-text-settings), then register a function that turns its values into HTML:
+Define the set [in the blueprint](content-modelling.md#sets), then add a view named after its handle. A set called `video` uses `resources/views/sets/video.html`:
+
+```html
+<figure>
+  {{with .Fields.file}}<video controls src="{{.URL}}"></video>{{end}}
+  {{with .Fields.caption}}<figcaption>{{.}}</figcaption>{{end}}
+</figure>
+```
+
+The blueprint editor suggests a template to start from for each set without one.
+
+- `.Fields` has the values [prepared by field type](templates.md#field-values), so images, entries and dates are ready to use.
+- `.Values` has them as they are stored, and `.Type` is the handle.
+
+If the template fails, the error is logged and the set is left out of the page.
+
+`.Fields`, `.ContentHTML` and the live preview know a set's field types. `cmsBard` only gets a value, so there `.Fields` is the same as `.Values`. Print `{{.Fields.content}}` instead of `{{cmsBard .Data.content}}`.
+
+### With a function
+
+A package can register a function instead. It is used before a view with the same name:
 
 ```go
 cms := gocms.New()
@@ -274,9 +294,11 @@ cms.RegisterBardSet("video", func(_ string, values map[string]any) template.HTML
 })
 ```
 
-Pass `cms` to `laravel.Options.Packages`. The HTML is used as it is, so escape every value, and check addresses that go into links or scripts.
+Pass `cms` to `laravel.Options.Packages`. The function gets the stored values. Its HTML is used as it is, so escape every value, and check addresses that go into links or scripts.
 
-Built-in sets are `callout`, `quote`, `code`, `image` and `cta`. Registering a function under one of these names replaces it.
+### Built-in sets
+
+`callout`, `quote`, `code`, `image` and `cta` have HTML of their own. Add a view or a function with one of these names to replace it.
 
 ## Use the models
 

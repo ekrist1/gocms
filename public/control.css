@@ -733,3 +733,23 @@ cms-field {display:block}
 .inside-pill cms-icon {width:13px;height:13px}
 @media (max-width:640px) {.nested-row .step {display:none}.nested-row .nested-fields {padding-inline:10px}}
 .cp-shell .set-field .check-list label {margin:0;padding:4px 0;display:flex;font-weight:400}
+.builder-section h2>cms-icon {width:16px;height:16px;margin-right:8px;vertical-align:-2px;color:var(--accent)}
+.cp-shell .builtin-sets {margin:0 0 26px;padding:0;border:0}
+.builtin-sets legend {font-weight:600;font-size:14px;margin-bottom:8px;padding:0}
+.builtin-sets>div {display:flex;flex-wrap:wrap;gap:8px 20px}
+.cp-shell .builtin-sets label {display:flex;align-items:center;gap:7px;margin:0;font-weight:400}
+.builtin-sets cms-icon,.set-starter cms-icon {width:15px;height:15px}
+.cp-shell .builtin-sets .hint {margin-top:8px}
+.set-starter {margin-top:8px;font-size:14px}
+.set-starter summary {cursor:pointer;color:var(--link);font-weight:600}
+.set-starter summary cms-icon {display:inline-block;margin-right:6px;vertical-align:-2px;color:var(--subtle)}
+.cp-shell .set-starter p {margin:10px 0;max-width:68ch}
+.cp-shell .set-starter textarea {font-size:13px;white-space:pre;overflow:auto}
+.icon-picker>span {display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.icon-picker>div {display:flex;flex-wrap:wrap;gap:4px}
+.cp-shell .icon-picker button {display:grid;place-items:center;width:36px;height:36px;border:1px solid transparent;border-radius:var(--radius)}
+.cp-shell .icon-picker button:hover {background:var(--inset)}
+.cp-shell .icon-picker button[aria-pressed=true] {border-color:var(--accent);background:var(--selected)}
+.inside-link {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-block:1px solid var(--line)}
+.cp-shell .add-section.add-first {margin:0 0 26px}
+.cp-shell .icon-picker {margin-block:14px}

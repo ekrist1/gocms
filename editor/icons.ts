@@ -225,6 +225,12 @@ const icons = {
   X,
 }
 
+const hasIcon = (name = '') => Object.hasOwn(icons, name)
+
+/** The icon of a set. Statamic's own names aren't known here. */
+export const setIcon = (name: string | undefined, otherwise = 'Blocks') =>
+  name && hasIcon(name) ? name : otherwise
+
 /**
  * Shows an icon.
  *
@@ -243,7 +249,7 @@ export class PanelIcon extends HTMLElement {
   private draw() {
     const name = this.getAttribute('name') ?? ''
     this.replaceChildren(
-      createElement(Object.hasOwn(icons, name)
+      createElement(hasIcon(name)
           ? icons[name as keyof typeof icons]
           : FileText),
     )

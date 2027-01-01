@@ -19,6 +19,7 @@ import (
 	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/field"
+	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -414,6 +415,7 @@ type BlueprintsPage struct {
 	Catalog     string
 	Containers  string // JSON, for the builder
 	Types       string // JSON, for the builder
+	ShownSets   string // JSON, the sets that have a template or function
 	Collections []models.Collection
 	Taxonomies  []models.Taxonomy
 }
@@ -504,7 +506,44 @@ func (c *Controller) BlueprintsIndex(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	page.Catalog = string(catalog)
+	shown := []string{}
+	for _, handle := range setHandles(items) {
+		if c.SetRenderers[handle] != nil || frontend.SetView(r, handle) != "" {
+			shown = append(shown, handle)
+		}
+	}
+	if encoded, err = json.Marshal(shown); err != nil {
+		return web.Fail(err)
+	}
+	page.ShownSets = string(encoded)
 	return web.View("cms::cp.blueprints", page)
+}
+
+// setHandles returns the handles of every set in the definitions.
+func setHandles(items []definition) []string {
+	found := map[string]bool{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if sets, ok := v["sets"].(map[string]any); ok {
+				for handle := range sets {
+					found[handle] = true
+				}
+			}
+			for _, inner := range v {
+				walk(inner)
+			}
+		case []any:
+			for _, inner := range v {
+				walk(inner)
+			}
+		}
+	}
+	for _, item := range items {
+		walk(item.Data)
+	}
+	return slices.Sorted(maps.Keys(found))
 }
 
 var definitionHandle = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)

@@ -89,7 +89,7 @@ Three types hold other fields:
 - **Rows** (`grid`) repeats the same fields, such as opening hours.
 - **Blocks** (`replicator`) lets editors build a page from different blocks, in any order.
 
-Add one to a blueprint, then open it to add what it holds. Blocks and rows can hold any field type, including more blocks and fieldsets. Rich text fields work the same way: open one to add its sets.
+Add one to a blueprint, then open it to add what it holds. Blocks and rows can hold any field type, including more blocks and fieldsets. Rich text fields work the same way: open one to add its [sets](#sets).
 
 Editors can drag, fold, copy and remove rows. Hidden blocks stay in the entry but aren't on the page. If you remove a block from the blueprint, its content is kept.
 
@@ -113,9 +113,22 @@ Separate rules with a pipe: `required|max:120`. The rules are `required`, `email
 
 A fieldset is a group of fields to reuse. Create it under **Fieldsets**, then link it from a blueprint. Give each link its own prefix if you use the same fieldset twice.
 
+### Sets
+
+Sets are blocks with their own fields that editors add to rich text, such as a video or a product. Each rich text field has its own:
+
+1. Open the blueprint and choose **Add sets** on the rich text field, or **Edit sets** in its settings.
+2. Choose **Add set**. Give it a name, an icon and a description for the `/` menu.
+3. Add its fields. Any field type works, including images, rows and fieldsets.
+4. Save, then [add a template](extending.md#render-your-own-sets) that shows it on the page. Until then the page lists the set's names and values.
+
+The arrows on each set change its place in the menu. To use the same fields in several sets, put them in a [fieldset](#fieldsets).
+
+Under **Built-in sets**, choose which of the ready-made ones the field offers. Text that already has a set keeps it when you turn the set off or remove it.
+
 ### Rich text settings
 
-Open the field to add its sets. The other settings go in its JSON:
+The other settings go in the field's JSON:
 
 ```json
 {
@@ -125,9 +138,12 @@ Open the field to add its sets. The other settings go in its JSON:
     "container": "images",
     "placeholder": "Tell the story…",
     "buttons": ["h2", "h3", "bold", "italic", "anchor", "image", "table"],
+    "builtin_sets": ["callout", "quote"],
     "sets": {
       "video": {
         "display": "Video",
+        "icon": "Video",
+        "order": 1,
         "fields": [
           { "handle": "url", "field": { "type": "text", "display": "Video address" } },
           { "handle": "wide", "field": { "type": "toggle", "display": "Full width" } },
@@ -139,7 +155,7 @@ Open the field to add its sets. The other settings go in its JSON:
 }
 ```
 
-`container` limits images to one asset container. `sets` adds your own blocks to the `/` menu, and [needs a renderer](extending.md#render-your-own-sets) to show them on the page.
+`container` limits images to one asset container. `sets` holds your [sets](#sets), and `builtin_sets` lists the built-in ones to offer. Leave it out to offer all of them.
 
 `buttons` limits the toolbar to the ones you list: `h2`, `h3`, `bold`, `italic`, `underline`, `strikethrough`, `code`, `superscript`, `subscript`, `removeformat`, `unorderedlist`, `orderedlist`, `quote`, `codeblock`, `alignleft`, `aligncenter`, `alignright`, `anchor`, `image`, `table` and `horizontalrule`.
 

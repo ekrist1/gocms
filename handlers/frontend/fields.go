@@ -147,7 +147,7 @@ func (s *resolver) value(f blueprint.ResolvedField, v any) any {
 	single := f.Raw["max_items"] == float64(1) || f.Raw["max_items"] == 1
 	switch f.Type {
 	case "bard":
-		return s.bard(v)
+		return s.bard(v, f.Sets)
 	case "markdown":
 		return markdown(v)
 	case "assets":
@@ -337,13 +337,6 @@ func (s *resolver) link(text string) any {
 		return assets.ResolveRef(s.ctx, text)
 	}
 	return text
-}
-
-func (s *resolver) bard(v any) template.HTML {
-	return bard.Render(v, bard.RenderOptions{
-		SetRenderers: s.c.SetRenderers,
-		AssetURL:     func(ref string) string { return assets.ResolveRef(s.ctx, ref) },
-	})
 }
 
 // HTML in the source is left out, and so are links that run scripts.

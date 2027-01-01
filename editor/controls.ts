@@ -5,6 +5,7 @@ import { fieldType, mountField } from './custom-field.ts'
 import { button, element, icon } from './dom.ts'
 import {
   choices,
+  inOrder,
   type FieldConfig,
   type SetConfig,
   type SetField,
@@ -39,11 +40,9 @@ export function subfields(config: object | undefined): SetField[] {
 /** The sets of a field by handle. Blueprints can put them in groups. */
 export function flatSets(sets: unknown): Record<string, SetConfig> {
   const out: Record<string, SetConfig> = {}
-  for (const [key, set] of Object.entries(
-    (sets || {}) as Record<string, SetConfig>,
-  ))
-    if (set?.sets) Object.assign(out, flatSets(set.sets))
-    else if (set) out[key] = set
+  for (const [key, set] of inOrder(sets))
+    if (set.sets) Object.assign(out, flatSets(set.sets))
+    else out[key] = set
   return out
 }
 

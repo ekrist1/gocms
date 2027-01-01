@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 
+	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
@@ -26,8 +27,10 @@ type Controller struct {
 	Panel       *panel.Panel
 	RenderEntry func(*web.Request, models.Entry, models.Collection) *web.Response
 	// Templates and Layouts can be chosen for collections and entries.
-	Templates      []frontend.View
-	Layouts        []frontend.View
+	Templates []frontend.View
+	Layouts   []frontend.View
+	// SetRenderers are the functions that packages registered to show sets.
+	SetRenderers   map[string]bard.SetRenderer
 	CPPrefix       string
 	APIPrefix      string
 	DefaultSite    string

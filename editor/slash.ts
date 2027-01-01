@@ -124,7 +124,7 @@ export function blocks(
       run,
       group: 'Blocks',
     }))
-  for (const [key, def] of Object.entries(sets))
+  for (const [key, def] of Object.entries(sets).filter(([, s]) => s.offered))
     list.push({
       key: 'set:' + key,
       title: def.display,

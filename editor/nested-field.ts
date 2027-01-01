@@ -14,6 +14,7 @@ import {
   type Show,
 } from './controls.ts'
 import { newID } from './dom.ts'
+import { setIcon } from './icons.ts'
 import { PanelElement } from './element.ts'
 import type { FieldConfig, SetConfig, SetField } from './fields.ts'
 
@@ -480,7 +481,7 @@ export class NestedField extends PanelElement {
             ${found.map(
               ([key, set]: [string, SetConfig]) =>
                 html`<button type="button" @click=${() => this.add(key)}>
-                  <cms-icon name="Blocks"></cms-icon
+                  <cms-icon name=${setIcon(set.icon)}></cms-icon
                   ><span
                     >${set.display || key}${set.instructions
                       ? html`<small>${set.instructions}</small>`

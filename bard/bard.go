@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -412,10 +414,11 @@ func DefaultSetHTML(setType string, values map[string]any, opt RenderOptions) te
 
 	default:
 		fmt.Fprintf(&sb, `<div class="bard-set bard-set-%s my-6 rounded-lg border border-gray-200 p-4">`, html.EscapeString(setType))
-		for k, v := range values {
+		for _, k := range slices.Sorted(maps.Keys(values)) {
 			if k == "type" || k == "id" || k == "enabled" {
 				continue
 			}
+			v := values[k]
 			fmt.Fprintf(&sb, `<div class="text-sm"><span class="font-medium text-gray-500">%s:</span> %s</div>`,
 				html.EscapeString(k), html.EscapeString(fmt.Sprint(v)))
 		}

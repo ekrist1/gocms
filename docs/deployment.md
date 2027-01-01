@@ -95,3 +95,9 @@ Without a token, the API no longer returns entries that their collection hides a
 - If you copied `entry_form.html` or `terms.html`, start again from the new versions. The fields themselves are now in `fields.html`, which entries, terms and globals share.
 - `cmsTaxonomy` now returns terms with `.Fields`. Everything else on them works as before.
 - Slugs and handles made from a title now convert letters such as æ, ø and é instead of leaving them out. Existing ones don't change.
+
+### Sets
+
+- Sets can now be shown by a view such as `sets/video.html`. If your application already has views in a `sets` folder, check that none of them has the name of a set.
+- If you copied `blueprints.html`, add the `shown-sets` attribute from the new version.
+- Your own sets now come before the built-in ones in the `/` menu.

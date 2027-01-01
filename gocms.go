@@ -126,6 +126,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		RenderEntry:    frontCtrl.RenderEntry,
 		Templates:      cfg.Templates,
 		Layouts:        cfg.Layouts,
+		SetRenderers:   c.setRenderers,
 		CPPrefix:       cfg.CPPrefix,
 		APIPrefix:      cfg.APIPrefix,
 		DefaultSite:    cfg.DefaultSite,

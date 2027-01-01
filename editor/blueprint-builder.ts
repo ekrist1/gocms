@@ -11,7 +11,15 @@ import {
   type CustomType,
   type TypeSetting,
 } from './field-types.ts'
-import { choices, type FieldConfig, type SetConfig } from './fields.ts'
+import {
+  choices,
+  inOrder,
+  type FieldConfig,
+  type SetConfig,
+} from './fields.ts'
+import { setIcon } from './icons.ts'
+import { setIcons, starterTemplate } from './set-templates.ts'
+import { builtinSets } from './sets.ts'
 
 // A field, or the fields of a fieldset. field can also name a fieldset's field.
 interface FieldRow {
@@ -99,6 +107,8 @@ export class BlueprintBuilder extends EditorElement {
     []
   /** Field types from other packages. */
   @property({ type: Array }) types: CustomType[] = []
+  /** The sets that a template or a function shows on the page. */
+  @property({ type: Array, attribute: 'shown-sets' }) shownSets: string[] = []
   /** Where definitions are saved. */
   @property() action = ''
 
@@ -115,6 +125,7 @@ export class BlueprintBuilder extends EditorElement {
     draft: Section
     /** For sets only. */
     handle: string
+    icon?: string
   } | null = null
   @state() private sectionError = ''
   @state() private field: {
@@ -127,6 +138,8 @@ export class BlueprintBuilder extends EditorElement {
   @state() private fieldError = ''
   // Whether to choose the next field's type after adding this one.
   private another = false
+  // Whether to go on to what is inside the field after storing it.
+  private goInside = false
   private dragged: { section: Section; index: number } | null = null
 
   private fieldIcon(row: FieldRow) {
@@ -159,9 +172,7 @@ export class BlueprintBuilder extends EditorElement {
   // The sets of a field. Statamic may put them in groups.
   private sets(field: FieldConfig): Section[] {
     const list = (sets: Record<string, unknown>): Section[] =>
-      Object.entries(sets).flatMap(([handle, value]) => {
-        const config = value as SetConfig | null
-        if (!config || typeof config !== 'object') return []
+      inOrder(sets).flatMap(([handle, config]) => {
         if (config.sets) return list(config.sets)
         return [
           {
@@ -194,7 +205,7 @@ export class BlueprintBuilder extends EditorElement {
       )
     if (!field || !hasSets(field.type)) return ''
     const n = Object.keys((field.sets as object) ?? {}).length
-    if (field.type === 'bard') return n ? plural(n, 'set') : 'Sets'
+    if (field.type === 'bard') return n ? plural(n, 'set') : 'Add sets'
     return plural(n, 'block')
   }
   override connectedCallback() {
@@ -354,7 +365,12 @@ export class BlueprintBuilder extends EditorElement {
     const { set: _, ...shown } = old ?? newSection()
     const draft: Section = structuredClone(shown)
     if (!old && this.inside.length) draft.display = ''
-    this.section = { index, draft, handle: old?.set?.handle ?? '' }
+    this.section = {
+      index,
+      draft,
+      handle: old?.set?.handle ?? '',
+      icon: old?.set?.config.icon,
+    }
     this.sectionError = ''
     await openDialog(this, '.section-editor')
   }
@@ -373,12 +389,21 @@ export class BlueprintBuilder extends EditorElement {
     else this.sections[index] = draft
     this.changed()
     this.closeDialogs()
+    if (index < 0 && field) void this.showLast()
+  }
+  // A new set goes last, which can be far down the page.
+  private async showLast() {
+    await this.updateComplete
+    const cards = this.renderRoot.querySelectorAll('.builder-section')
+    cards[cards.length - 1]?.scrollIntoView?.({ block: 'center' })
   }
 
   // Stores a set under its handle. Returns what is wrong, if anything.
   private applySet(
     field: FieldConfig,
-    { index, draft, handle: typedHandle }: NonNullable<typeof this.section>,
+    { index, draft, handle: typedHandle, icon }: NonNullable<
+      typeof this.section
+    >,
   ) {
     const old = this.sections[index]?.set
     const handle = typedHandle.trim() || slug(draft.display ?? '')
@@ -392,8 +417,15 @@ export class BlueprintBuilder extends EditorElement {
     config.display = draft.display || handle
     if (draft.instructions) config.instructions = draft.instructions
     else delete config.instructions
+    if (icon) config.icon = icon
     const sets = old?.within ?? ((field.sets ??= {}) as Record<string, unknown>)
     if (old && old.handle !== handle) delete sets[old.handle]
+    // A new set goes last, also when the others have an order.
+    if (!old) {
+      const orders = inOrder(sets).map(([, set]) => set.order ?? 0)
+      const last = Math.max(0, ...orders)
+      if (last) config.order = last + 1
+    }
     sets[handle] = config
     return ''
   }
@@ -405,6 +437,7 @@ export class BlueprintBuilder extends EditorElement {
     follows = false,
   ) {
     this.field = { index, section, draft, follows }
+    this.goInside = false
     this.fieldError = ''
     await openDialog(this, '.field-editor')
   }
@@ -467,11 +500,16 @@ export class BlueprintBuilder extends EditorElement {
       }
       draft.handle = handle
     }
+    const same =
+      JSON.stringify(section.fields[index]) === JSON.stringify(draft)
     if (index < 0) section.fields.push(draft)
     else section.fields[index] = draft
-    this.changed()
+    // Opening what is inside a field isn't a change.
+    if (!same) this.changed()
     this.closeDialogs()
-    if (this.another) void this.addField(section)
+    const stored = config(draft)
+    if (this.goInside && stored) this.enter(stored)
+    else if (this.another) void this.addField(section)
     else if (index < 0) {
       // These do nothing until something is added inside them.
       const field = config(draft)
@@ -527,6 +565,34 @@ export class BlueprintBuilder extends EditorElement {
     })
     if (!ok) return
     delete set.within[set.handle]
+    // The built-in set with this name would take its place.
+    const field = this.inside.at(-1)
+    if (field?.type === 'bard' && set.handle in builtinSets)
+      this.offer(field, set.handle, false)
+    this.changed()
+  }
+  // Moves a set among those in the same group.
+  private moveSet(set: NonNullable<Section['set']>, by: number) {
+    const list = inOrder(set.within)
+    const from = list.findIndex(([handle]) => handle === set.handle)
+    const to = from + by
+    if (to < 0 || to >= list.length) return
+    list.splice(to, 0, ...list.splice(from, 1))
+    list.forEach(([, config], i) => (config.order = i + 1))
+    this.changed()
+  }
+  // The built-in sets that a rich text field offers. Without a list, all of them.
+  private offered(field: FieldConfig): string[] {
+    return Array.isArray(field.builtin_sets)
+      ? field.builtin_sets
+      : Object.keys(builtinSets)
+  }
+  private offer(field: FieldConfig, handle: string, on: boolean) {
+    const chosen = this.offered(field).filter((h) => h !== handle)
+    if (on) chosen.push(handle)
+    if (Object.keys(builtinSets).every((h) => chosen.includes(h)))
+      delete field.builtin_sets
+    else field.builtin_sets = chosen
     this.changed()
   }
 
@@ -803,9 +869,11 @@ export class BlueprintBuilder extends EditorElement {
       ? html`${this.trail()}${sets
           ? html`<p class="hint builder-note">
               ${field.type === 'bard'
-                ? 'Sets are blocks that editors add with /. Each needs a renderer in your code to show on the page. Callout, pull quote, code snippet, figure and call to action are always there.'
+                ? 'Sets are blocks with their own fields, which editors add to the text with /.'
                 : 'Editors add these blocks in any order.'}
-            </p>`
+            </p>
+            ${field.type === 'bard' ? this.builtins(field) : nothing}
+            ${this.sections.length > 1 ? this.addButton('add-first') : nothing}`
           : nothing}`
       : this.isSet
       ? nothing
@@ -853,13 +921,77 @@ export class BlueprintBuilder extends EditorElement {
     ${this.sections.map((s, n) => this.sectionCard(s, n))}
     ${(field ? !sets : this.isSet)
       ? nothing
-      : html`<button
-          type="button"
-          class="secondary add-section"
-          @click=${() => this.editSection()}
-        >
-          <cms-icon name="Plus"></cms-icon>Add ${this.piece}
-        </button>`}`
+      : this.addButton()}`
+  }
+
+  private addButton(where = '') {
+    return html`<button
+      type="button"
+      class="secondary add-section ${where}"
+      @click=${() => this.editSection()}
+    >
+      <cms-icon name="Plus"></cms-icon>Add ${this.piece}
+    </button>`
+  }
+
+  private builtins(field: FieldConfig) {
+    const own = new Set(this.sections.map((s) => s.set?.handle))
+    const rest = Object.entries(builtinSets).filter(([h]) => !own.has(h))
+    if (!rest.length) return nothing
+    const offered = this.offered(field)
+    return html`<fieldset class="builtin-sets">
+      <legend>Built-in sets</legend>
+      <div>
+        ${rest.map(
+          ([handle, set]) =>
+            html`<label title=${set.instructions ?? ''}
+              ><input
+                type="checkbox"
+                value=${handle}
+                .checked=${offered.includes(handle)}
+                @change=${(e: Event) =>
+                  this.offer(
+                    field,
+                    handle,
+                    (e.target as HTMLInputElement).checked,
+                  )}
+              /><cms-icon name=${setIcon(set.icon)}></cms-icon>${set.display}</label
+            >`,
+        )}
+      </div>
+      <p class="hint">
+        Sets you turn off leave the menu. Text that already has them keeps them.
+      </p>
+    </fieldset>`
+  }
+
+  // How to show a set on the page, for one that nothing shows yet.
+  private starter({ handle, config }: NonNullable<Section['set']>) {
+    if (
+      this.inside.at(-1)?.type !== 'bard' ||
+      handle in builtinSets ||
+      this.shownSets.includes(handle)
+    )
+      return nothing
+    const code = starterTemplate(handle, config)
+    return html`<details class="set-starter">
+      <summary>
+        <cms-icon name="TriangleAlert"></cms-icon>No template yet. Show how to add
+        one
+      </summary>
+      <p>
+        Save this as <code>resources/views/sets/${handle}.html</code> and change
+        it as you like. Until then, the page lists the set’s names and values.
+      </p>
+      <textarea
+        class="control font-mono"
+        readonly
+        rows=${Math.min(14, code.split('\n').length)}
+        aria-label="Template for ${config.display || handle}"
+        .value=${code}
+        @focus=${(e: Event) => (e.target as HTMLTextAreaElement).select()}
+      ></textarea>
+    </details>`
   }
 
   private sectionCard(s: Section, n: number) {
@@ -883,21 +1015,30 @@ export class BlueprintBuilder extends EditorElement {
     return html`<section class="builder-section">
       <header>
         <h2>
-          ${plain ? 'Fields' : s.display || 'Section'}${s.set
+          ${s.set
+            ? html`<cms-icon
+                name=${setIcon(s.set.config.icon, builtinSets[s.set.handle]?.icon)}
+              ></cms-icon>`
+            : nothing}${plain ? 'Fields' : s.display || 'Section'}${s.set
             ? html` <code>${s.set.handle}</code>`
             : nothing}
         </h2>
         ${plain
           ? nothing
           : html`<div class="row-actions">
-              ${n > 0 && !s.set
-                ? action('Move section up', 'ArrowUp', () =>
-                    this.move(sections, n, n - 1),
+              ${n > 0 && sections[n - 1].set?.within === s.set?.within
+                ? action(`Move ${part} up`, 'ArrowUp', () =>
+                    s.set
+                      ? this.moveSet(s.set, -1)
+                      : this.move(sections, n, n - 1),
                   )
                 : nothing}
-              ${n + 1 < sections.length && !s.set
-                ? action('Move section down', 'ArrowDown', () =>
-                    this.move(sections, n, n + 1),
+              ${n + 1 < sections.length &&
+              sections[n + 1].set?.within === s.set?.within
+                ? action(`Move ${part} down`, 'ArrowDown', () =>
+                    s.set
+                      ? this.moveSet(s.set, 1)
+                      : this.move(sections, n, n + 1),
                   )
                 : nothing}
               ${action('Edit ' + part, 'Pencil', () => this.editSection(n))}
@@ -932,6 +1073,7 @@ export class BlueprintBuilder extends EditorElement {
             </button>`
           : nothing}
       </div>
+      ${s.set ? this.starter(s.set) : nothing}
     </section>`
   }
 
@@ -1017,8 +1159,10 @@ export class BlueprintBuilder extends EditorElement {
     index,
     draft,
     handle,
+    icon,
   }: NonNullable<typeof this.section>) {
     const { piece: part } = this
+    const shown = setIcon(icon, builtinSets[handle]?.icon)
     const isSet = part !== 'section'
     const old = this.sections[index]?.set?.handle
     return html`<form @submit=${this.applySection}>
@@ -1055,11 +1199,31 @@ export class BlueprintBuilder extends EditorElement {
                     >Content stored as “${old}” won’t show in the form.</small
                   >`
                 : nothing}</label
-            >`
+            >
+            <div class="icon-picker" role="group" aria-label="Icon">
+              <span>Icon</span>
+              <div>
+                ${setIcons.map(
+                  (name) =>
+                    html`<button
+                      type="button"
+                      title=${name.replace(/(?!^)([A-Z])/g, ' $1')}
+                      aria-pressed=${name === shown}
+                      @click=${() => {
+                        this.section!.icon = name
+                        this.requestUpdate()
+                      }}
+                    >
+                      <cms-icon name=${name}></cms-icon>
+                    </button>`,
+                )}
+              </div>
+            </div>`
           : nothing}
         <label
-          >Instructions<textarea
+          >${isSet ? 'Description' : 'Instructions'}<textarea
             class="control"
+            placeholder=${isSet ? 'Shown in the menu, such as: A video with a caption' : ''}
             .value=${draft.instructions ?? ''}
             @input=${(e: Event) => (draft.instructions = typed(e))}
           ></textarea>
@@ -1125,6 +1289,7 @@ export class BlueprintBuilder extends EditorElement {
               class="secondary"
               @click=${(e: Event) => {
                 this.another = true
+                this.goInside = false
                 ;(e.currentTarget as HTMLButtonElement).form!.requestSubmit()
               }}
             >
@@ -1132,7 +1297,7 @@ export class BlueprintBuilder extends EditorElement {
             </button>`
           : nothing}<button
           class="primary"
-          @click=${() => (this.another = false)}
+          @click=${() => (this.another = this.goInside = false)}
         >
           ${index < 0 && !draft.import ? 'Add field' : 'Apply'}
         </button>
@@ -1356,6 +1521,28 @@ export class BlueprintBuilder extends EditorElement {
               )}
             </select></label
           >`
+        : nothing}
+      ${hasSets(type) || hasFields(type)
+        ? html`<div class="full inside-link">
+            <span
+              >${type === 'bard'
+                ? 'Sets are your own blocks, such as a video or a gallery.'
+                : 'This field holds other fields.'}</span
+            ><button
+              type="button"
+              class="secondary"
+              @click=${(e: Event) => {
+                this.goInside = true
+                ;(e.currentTarget as HTMLButtonElement).form!.requestSubmit()
+              }}
+            >
+              ${type === 'bard'
+                ? 'Edit sets'
+                : type === 'replicator'
+                  ? 'Edit blocks'
+                  : 'Edit fields'}<cms-icon name="ChevronRight"></cms-icon>
+            </button>
+          </div>`
         : nothing}
       ${custom?.settings.map((s) => this.settingInput(s, field[s.handle], set))}
       ${field.placeholder || this.type(field.type)?.placeholder

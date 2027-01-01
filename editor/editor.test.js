@@ -1070,3 +1070,99 @@ test('messages about sets stay with them until the field changes', async (t) => 
   await tick()
   assert.deepEqual(has('Not a number.'), [false, false])
 })
+
+test('custom sets can be created, ordered and given an icon, and built-in ones turned off', async (t) => {
+  const { window } = new JSDOM(
+    `<cms-blueprint-builder kind="Blueprint" shown-sets='["shown"]'></cms-blueprint-builder>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  let sent
+  window.fetch = async (_, { body }) => {
+    sent = JSON.parse(body.get('data_json'))
+    return { ok: false, url: '' }
+  }
+  const el = window.document.querySelector('cms-blueprint-builder')
+  const sets = {
+    callout: { display: 'Callout', fields: [] },
+    shown: { display: 'Shown', fields: [] },
+  }
+  el.setAttribute(
+    'catalog',
+    JSON.stringify([
+      { ID: 1, Kind: 'Blueprint', Namespace: 'collections.a', Handle: 'a', Title: 'A', Data: { fields: [{ handle: 'text', field: { type: 'bard', sets } }] } },
+    ]),
+  )
+  window.eval(bundle)
+  await tick()
+  const settle = async () => {
+    await tick()
+    await tick()
+  }
+  const press = async (node) => {
+    node.click()
+    await settle()
+  }
+  const submit = async (selector) => {
+    el.querySelector(selector).dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+    await settle()
+  }
+  await press(el.querySelector('.catalog-row'))
+  // The field's own form leads to its sets too.
+  await press(el.querySelector('.field-title'))
+  const link = el.querySelector('.inside-link button')
+  link.form.requestSubmit = () => link.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  await press(link)
+  const cards = () => [...el.querySelectorAll('.builder-section')]
+  const names = () => cards().map((c) => c.querySelector('h2 code').textContent)
+  const card = (name) => cards()[names().indexOf(name)]
+  assert.deepEqual(names(), ['callout', 'shown'])
+  const boxes = () => Object.fromEntries([...el.querySelectorAll('.builtin-sets input')].map((i) => [i.value, i.checked]))
+  assert.deepEqual(boxes(), { quote: true, code: true, image: true, cta: true })
+
+  await press(el.querySelector('.add-section'))
+  input(window, el.querySelector('.section-editor [name=display]'), 'Video')
+  await press(el.querySelector('.icon-picker [title=Video]'))
+  await submit('.section-editor form')
+  assert.match(card('video').querySelector('.set-starter textarea').value, /<section class="video">/)
+  assert.equal(card('shown').querySelector('.set-starter'), null)
+  assert.equal(card('callout').querySelector('.set-starter'), null)
+  await press(card('video').querySelector('[title="Move set up"]'))
+  assert.deepEqual(names(), ['callout', 'video', 'shown'])
+  assert.equal(card('callout').querySelector('[title="Move set up"]'), null)
+
+  // Removing a set with a built-in name must not bring the built-in one back.
+  await press(card('callout').querySelector('[title="Remove set"]'))
+  const confirm = [...window.document.querySelectorAll('dialog[open] button')].find((b) => /Remove set/.test(b.textContent))
+  confirm.form?.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }))
+  await settle()
+  assert.deepEqual(names(), ['video', 'shown'])
+  assert.equal(boxes().callout, false)
+  const quote = el.querySelector('.builtin-sets input[value=quote]')
+  quote.checked = false
+  quote.dispatchEvent(new window.Event('change'))
+  await settle()
+  await submit('#definition')
+  const field = sent.tabs.main.sections[0].fields[0].field
+  assert.deepEqual(field.builtin_sets, ['code', 'image', 'cta'])
+  assert.equal(field.sets.video.icon, 'Video')
+  assert.ok(field.sets.video.order < field.sets.shown.order)
+
+  // The editor offers them in that order, and still shows a set that is turned off.
+  const page = new JSDOM(
+    `<form><div class="bard"><textarea name="content">[{"type":"set","attrs":{"id":"1","enabled":true,"values":{"type":"quote","quote":"Old"}}}]</textarea></div></form>`,
+    { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local' },
+  ).window
+  t.after(() => page.close())
+  const bard = page.document.querySelector('.bard')
+  // The database gives the keys back by name.
+  bard.dataset.sets = JSON.stringify({ shown: field.sets.shown, video: field.sets.video })
+  bard.dataset.config = JSON.stringify({ builtin_sets: field.builtin_sets })
+  page.eval(bundle)
+  assert.equal(page.document.querySelector('.set-card textarea').value, 'Old')
+  page.document.querySelector('.add-block').click()
+  await settle()
+  const offered = [...page.document.querySelectorAll('.slash-menu [role=option] b')].map((b) => b.textContent)
+  assert.deepEqual(offered.slice(offered.indexOf('Video')), ['Video', 'Shown', 'Code snippet', 'Figure', 'Call to action'])
+})

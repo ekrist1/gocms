@@ -208,6 +208,7 @@ interface Config {
   buttons?: string[]
   container?: string
   placeholder?: string
+  builtin_sets?: unknown
 }
 
 /**
@@ -218,7 +219,10 @@ interface Config {
 export function bardEditor(root: HTMLElement, problems: Problems = {}) {
   const source = root.querySelector('textarea')!
   const config: Config = JSON.parse(root.dataset.config || '{}') || {}
-  const sets = setDefinitions(JSON.parse(root.dataset.sets || '{}'))
+  const sets = setDefinitions(
+    JSON.parse(root.dataset.sets || '{}'),
+    config.builtin_sets,
+  )
   const names = Array.isArray(config.buttons) ? config.buttons : standard
   const allowed = (name: string) => names.includes(name)
   const assets = { container: config.container || '' }

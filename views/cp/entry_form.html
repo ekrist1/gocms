@@ -46,6 +46,10 @@
                     <span class="font-medium text-slate-700">Published</span>
                     <input x-model="published" type="checkbox" name="published" value="true" {{if .Entry.Published}}checked{{end}} class="switch" role="switch">
                 </label>
+                <label class="flex items-center justify-between text-sm">
+                    <span>Exclude from site search</span>
+                    <input type="checkbox" name="exclude_from_search" value="true" {{if index .Entry.Data.V "_exclude_from_search"}}checked{{end}} class="switch" role="switch">
+                </label>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">Slug</label>
                     <input name="slug" value="{{.Entry.Slug}}" placeholder="auto-from-title" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono">

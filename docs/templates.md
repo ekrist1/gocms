@@ -249,3 +249,15 @@ The example site has a page with these, in [`example/components`](../example/com
 - **`cmsUISDK`** is true in a template when UI-SDK is on. Use it to show plain HTML otherwise.
 - **In a layout of your own**, load the stylesheet as GoCMS's [`layout.html`](../views/frontend/layout.html) does if you use Tailwind CSS. With a plain `<link>`, Tailwind's reset removes borders and spacing from the components.
 - **The files come from ui-sdk.dev.** To serve them yourself, copy them from the `@ui-sdk/web` package and set `CMS_UI_SDK_SCRIPT_URL` and `CMS_UI_SDK_STYLE_URL`.
+
+## Search
+
+Use `cmsSearch` with a [registered index](search.md), a plain-text query and an optional page number. It uses the current visitor and site. The result includes Items, Total, Previous and Next.
+
+```html
+{{ $results := cmsSearch "site" .Query .Page }}
+{{ range $results.Items }}
+  <a href="{{ .URL }}">{{ .Title }}</a>
+  <p>{{ .Highlight }}</p>
+{{ end }}
+```

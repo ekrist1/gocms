@@ -1,0 +1,17 @@
+{{template "cms::cp.layout" .}}
+{{define "content"}}
+<div class="page-heading"><h1>Search indexes</h1></div>
+<p class="hint">Counts include all sites. Visitors only see results they can open. Rebuild after changing searchable fields or adding an index.</p>
+<div class="list-shell">
+<table class="listing">
+<thead><tr><th>Index</th><th>Documents</th><th>Outdated</th><th>API enabled</th><th></th></tr></thead>
+<tbody>
+{{range .Indexes}}
+<tr>
+<td>{{if eq .Handle "_panel"}}Control panel{{else}}{{.Handle}}{{end}}</td>
+<td>{{.Documents}}</td><td>{{.Stale}}</td><td>{{if .API}}Yes{{else}}No{{end}}</td>
+<td><form method="post" action="{{$.CPPrefix}}/search/{{.Handle}}/rebuild">{{csrfField}}<button class="secondary">Rebuild</button></form></td>
+</tr>
+{{end}}
+</tbody></table></div>
+{{end}}

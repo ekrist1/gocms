@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"go.laravel.com/console"
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
@@ -46,13 +47,18 @@ func (*Doctor) Description() string {
 }
 
 func (*Doctor) Run(ctx context.Context, c *console.Console) error {
-	for _, table := range []string{"entries", "cms_entry_index", "cms_seo_pages", "blueprints"} {
+	for _, table := range []string{"entries", "cms_search_documents", "cms_entry_index", "cms_seo_pages", "blueprints"} {
 		ok, err := schema.HasTable(ctx, table)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			return fmt.Errorf("missing %s, run migrations", table)
+		}
+	}
+	if db.From(ctx).Dialect() == db.SQLite {
+		if _, err := db.Table("cms_search_fts").WhereRaw("cms_search_fts MATCH ?", "doctor").Count(ctx); err != nil {
+			return fmt.Errorf("SQLite FTS5 search unavailable: %w", err)
 		}
 	}
 	defs, err := model.Query[models.Blueprint]().Get(ctx)

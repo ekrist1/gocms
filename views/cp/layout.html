@@ -68,13 +68,16 @@
     </div>
   </main>
 </div>
-<dialog id="cp-search" class="cp-modal finder" aria-label="Search control panel" x-ref="jump" x-data="{q:'', links:[], refresh(){this.links=Array.from(document.querySelectorAll('#navigation a'),a=>({name:a.textContent.trim(),href:a.href}))}}" x-init="refresh()" @cms-navigated.document="refresh()" @close="q=''">
-  <header><cms-icon name="Search"></cms-icon><input type="search" autofocus x-ref="search" x-model="q" placeholder="Find a collection or page…" @keydown.enter.prevent="$refs.results.querySelector('a')?.click()"><button class="icon-action" aria-label="Close" @click="$refs.jump.close()"><cms-icon name="X"></cms-icon></button></header>
+<dialog id="cp-search" class="cp-modal finder" aria-label="Search control panel" x-ref="jump" x-data="finder" @cms-navigated.document="refresh()" @close="reset()" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">
+  <header><cms-icon name="Search"></cms-icon>
+    <input type="search" autofocus x-ref="search" x-model="q" maxlength="160" aria-label="Search the control panel" placeholder="Find entries, terms, assets or pages…" @input="lookup($event.target.value)" @keydown.enter.prevent="$refs.results.querySelectorAll('a')[active]?.click()">
+    <button class="icon-action" aria-label="Close" @click="$refs.jump.close()"><cms-icon name="X"></cms-icon></button>
+  </header>
   <div x-ref="results" class="results">
-    <template x-for="link in links.filter(l=>l.name.toLowerCase().includes(q.toLowerCase()))">
-      <a :href="link.href"><span x-text="link.name"></span><cms-icon name="CornerDownLeft"></cms-icon></a>
+    <template x-for="(link,i) in results">
+      <a :href="link.href" :class="active===i && 'chosen'" @focus="active=i" @click="remember(link); $refs.jump.close()"><span x-text="link.name"></span><small class="hint" x-text="link.detail"></small></a>
     </template>
-    <p class="hint" x-show="!links.some(l=>l.name.toLowerCase().includes(q.toLowerCase()))">No matching pages</p>
+    <p class="hint" role="status" x-show="notice || !results.length" x-text="notice || 'No matches'"></p>
   </div>
 </dialog>
 </body>

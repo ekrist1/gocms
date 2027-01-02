@@ -53,6 +53,7 @@ func RegisterNav(p *panel.Panel, site string) {
 		panel.Item{Title: "Sets", Icon: "Blocks", Path: "/blueprints?kind=set", Permission: "configure blueprints", Order: 30},
 	)
 	p.Nav(panel.Tools,
+		panel.Item{Title: "Search indexes", Icon: "Search", Path: "/search", Permission: "configure collections", Order: 15},
 
 		panel.Item{Title: "Redirects", Icon: "ArrowRightLeft", Path: "/redirects", Permission: "manage redirects", Order: 20},
 		panel.Item{Title: "Users & tokens", Icon: "Users", Path: "/users", Permission: "view users", Order: 30},

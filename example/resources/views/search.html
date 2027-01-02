@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search · GoCMS Demo</title>
+<style>
+body{font:1rem/1.6 system-ui,sans-serif;color:#172533;background:#f7f9fb;margin:0}
+main{max-width:44rem;margin:5vh auto;padding:1.5rem}
+a{color:#105993;text-underline-offset:3px}h1{font-size:2.5rem;letter-spacing:-.04em}
+form,nav{display:flex;gap:.75rem}input,button{font:inherit;border-radius:.5rem;padding:.7rem 1rem}
+input{min-width:0;flex:1;border:1px solid #92a1b4}button{background:#105993;color:white;border:0;cursor:pointer}
+article{padding:1.3rem 0;border-top:1px solid #d2dce7;overflow-wrap:anywhere}h2,p{margin:.5rem 0}
+small{color:#476174}mark{background:#ffe790}
+</style>
+</head>
+<body><main>
+<a href="/">GoCMS Demo</a>
+<h1>Search</h1>
+<form action="/search" role="search">
+<input type="search" name="q" value="{{.Query}}" aria-label="Search pages and posts" placeholder="Search pages and posts" maxlength="160" required>
+<button>Search</button>
+</form>
+{{if .Query}}
+{{$results := cmsSearch "site" .Query .Page}}
+<p role="status">{{if $results.Total}}{{$results.Total}} results for “{{.Query}}”{{else}}No matches for “{{.Query}}”. Try a shorter phrase.{{end}}</p>
+{{range $results.Items}}
+<article><small>{{.Collection}}</small><h2><a href="{{.URL}}">{{.Title}}</a></h2><p>{{.Highlight}}</p></article>
+{{end}}
+<nav aria-label="Search pages">
+{{with $results.Previous}}<a href="?q={{$.Query}}&amp;page={{.}}">Previous</a>{{end}}
+{{with $results.Next}}<a href="?q={{$.Query}}&amp;page={{.}}">Next</a>{{end}}
+</nav>
+{{end}}
+</main></body></html>

@@ -17,6 +17,7 @@ import { naming, redirects, seo, terms, users } from './forms.ts'
 import globals from './globals.ts'
 import seoPreview from './seo-preview.ts'
 import publish from './publish.ts'
+import finder from './finder.ts'
 // Last, because it builds the fields on the page with everything above.
 import './form-control.ts'
 
@@ -27,6 +28,7 @@ declare global {
   }
 }
 
+Alpine.data('finder', finder)
 Alpine.data('globals', globals)
 Alpine.data('publish', publish)
 Alpine.data('seoPreview', seoPreview)

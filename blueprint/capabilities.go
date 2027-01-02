@@ -60,6 +60,12 @@ func Describe(ctx context.Context, s *ResolvedSchema, data map[string]any) (stri
 				}
 			}
 		}
+		enabled, _ := f.Raw["cp_searchable"].(bool)
+		if enabled {
+			if text, ok := v.(string); ok {
+				search = append(search, text)
+			}
+		}
 		if t, ok := field.From(ctx).Get(f.Type); ok {
 			def := t.Field(f.Handle, f.Display, f.Raw)
 			if t.Index != nil {

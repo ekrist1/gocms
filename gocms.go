@@ -33,6 +33,7 @@ import (
 	"github.com/ekrist1/gocms/migrations"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
+	"github.com/ekrist1/gocms/search"
 	"github.com/ekrist1/gocms/seo"
 	"github.com/ekrist1/gocms/sites"
 )
@@ -105,8 +106,12 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	c.cfg = cfg
 
 	app.Services(c)
+	search.For(app).DefaultSite = cfg.DefaultSite
 	app.Migrations(migrations.All...)
 	app.Jobs(seo.Audit{})
+	app.Listeners(laravel.Listen(func(ctx context.Context, e models.EntryDeleted) error {
+		return search.RefreshTranslations(ctx, e.Entry.ID)
+	}))
 
 	viewsFS, err := fs.Sub(embeddedViews, "views")
 	if err != nil {
@@ -231,6 +236,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	}
 
 	app.Commands(
+		&commands.Search{Action: "reindex"}, &commands.Search{Action: "status"}, &commands.Search{Action: "clear"},
 		&commands.Doctor{}, &commands.MakeAddon{}, &commands.Reindex{},
 		&commands.MakeUser{},
 		&commands.ResetTwoFactor{},

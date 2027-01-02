@@ -116,7 +116,7 @@ export class AssetBrowser extends PanelElement {
       page: view?.page ?? 1,
     }
     this.picked = []
-    this.query = view?.query ?? ''
+    this.query = view?.query ?? url.get('q') ?? ''
     this.sort = view?.sort ?? 'name'
     const main = this.closest('main')
     if (main) main.scrollTop = 0

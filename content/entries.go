@@ -14,6 +14,7 @@ import (
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/internal/entryindex"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/search"
 )
 
 var ErrBlueprint = errors.New("unknown collection blueprint")
@@ -99,7 +100,10 @@ func Save(ctx context.Context, e *models.Entry, change Change) (*models.EntryRev
 		if saveErr != nil || change.Working {
 			return saveErr
 		}
-		return entryindex.Replace(tx, next, schema)
+		if err := entryindex.Replace(tx, next, schema); err != nil {
+			return err
+		}
+		return search.RefreshTranslations(tx, next.ID)
 	})
 	if err == nil {
 		*e = next

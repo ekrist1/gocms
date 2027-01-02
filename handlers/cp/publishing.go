@@ -17,6 +17,7 @@ import (
 	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
+	"github.com/ekrist1/gocms/search"
 )
 
 type revisionSummary struct {
@@ -179,6 +180,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		Version   *int64 `json:"version"`
 		Slug      string `json:"slug"`
 		Published bool   `json:"published"`
+		Exclude   bool   `json:"exclude_from_search"`
 		Date      string `json:"date"`
 		Blueprint string `json:"blueprint"`
 		FieldInput
@@ -210,6 +212,11 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 
 	errs := form.fill(data)
+	if form.Exclude {
+		data[search.ExclusionKey] = true
+	} else {
+		delete(data, search.ExclusionKey)
+	}
 	if len(form.Extensions) > 0 {
 		layout := c.layout(r, "")
 		for _, at := range []panel.Placement{panel.EntryTab, panel.EntrySidebar} {

@@ -19,6 +19,7 @@ GoCMS adds a control panel, a content store in SQL, a REST API and public pages 
 - [Templates](templates.md): views, page data and template functions.
 - [Inertia and React](inertia.md): combine GoCMS with your own React pages.
 - [Protected content](content-access.md): pages for members or customers only.
+- [Search](search.md)
 - [REST API](rest-api.md)
 - [Users and permissions](users-and-permissions.md)
 - [Extending GoCMS](extending.md): your own pages, sidebar items, permissions, event listeners and sets.

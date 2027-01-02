@@ -1750,3 +1750,35 @@ test('SEO tab previews unsaved changes and keeps the revision', async (t) => {
   await new Promise((resolve) => setTimeout(resolve, 450))
   assert.equal(doc.querySelector('strong').textContent, 'Edited · Site')
 })
+
+test('finder matches navigation, escapes content, and ignores responses after closing', async (t) => {
+  const layout = fs.readFileSync(new URL('../views/cp/layout.html', import.meta.url), 'utf8')
+  const dialog = layout.slice(layout.indexOf('<dialog id="cp-search"'), layout.indexOf('</dialog>') + 9)
+  const { window } = new JSDOM('<body data-cp="/cp"><nav id="navigation"><a href="/cp/blog">Blog</a></nav>' + dialog, {
+    runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local',
+  })
+  t.after(() => window.close())
+  addBrowserFeatures(window)
+  const waiting = []
+  window.fetch = (path) => new Promise(resolve => waiting.push({ path, resolve }))
+  window.eval(bundle)
+  await tick()
+  const doc = window.document
+  const result = () => doc.querySelector('.results a')?.textContent
+  assert.match(result(), /Blog/)
+  const type = value => input(window, doc.querySelector('input'), value)
+  type('fish')
+  await new Promise(resolve => setTimeout(resolve, 220))
+  assert.equal(waiting[0].path, '/cp/finder?q=fish')
+  const reply = { ok: true, json: async () => [{ name: '<b>Fish</b>', href: '/cp/fish', detail: 'Pages' }] }
+  waiting[0].resolve(reply)
+  await tick()
+  assert.match(result(), /<b>Fish/)
+  assert.equal(doc.querySelector('.results b'), null)
+  type('fishy')
+  await new Promise(resolve => setTimeout(resolve, 220))
+  doc.querySelector('dialog').close()
+  waiting[1].resolve(reply)
+  await tick()
+  assert.match(result(), /Blog/)
+})

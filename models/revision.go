@@ -54,6 +54,7 @@ func recordRevision(ctx context.Context, e *Entry, author, kind string) (*EntryR
 }
 
 // ErrOrigin is returned for a translation whose original isn't in its collection.
+var ErrConflict = errors.New("this entry changed since you opened it. Reload it before saving")
 var ErrOrigin = errors.New("the original must be an entry in the same collection")
 
 // SaveEntry keeps REST and CP writes in the same transaction as history.
@@ -80,6 +81,9 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 			if err != nil {
 				return err
 			}
+			if e.Version != current.Version {
+				return ErrConflict
+			}
 			previous = &current
 		}
 		if ordered {
@@ -100,6 +104,9 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 				return ErrOrigin
 			}
 			if err == nil {
+				if _, err := e.ResolvedData(tx); err != nil {
+					return err
+				}
 				e.Access = origin.Access
 			}
 		}
@@ -134,6 +141,7 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 			}
 		}
 		if create {
+			e.Version = 1
 			if err := model.Create(tx, e); err != nil {
 				return err
 			}
@@ -143,9 +151,10 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 			}
 		} else {
 			// Update writes what differs from the model it gets, so give it the stored entry.
+			e.Version = previous.Version + 1
 			stored := *previous
 			if err := model.Update(tx, &stored, db.Values{
-				"slug": e.Slug, "published": e.Published, "status": e.Status,
+				"version": e.Version, "slug": e.Slug, "published": e.Published, "status": e.Status,
 				"uri": e.URI, "date": e.Date, "order": e.Order,
 				"blueprint": e.Blueprint, "data": e.Data, "access": e.Access,
 			}); err != nil {
@@ -166,7 +175,7 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 			if err != nil {
 				return err
 			}
-			e.Order, e.URI = stored.Order, stored.URI
+			e.Order, e.URI, e.Version = stored.Order, stored.URI, stored.Version
 		}
 		if col.Settings.V.Revisions {
 			kind := "Draft"
@@ -177,6 +186,9 @@ func SaveEntry(ctx context.Context, col *Collection, e *Entry, create, working b
 			if revision, err = recordRevision(tx, e, author, kind); err != nil {
 				return err
 			}
+		}
+		if _, err := db.Table("cms_entry_index").WhereEq("entry_id", e.ID).Delete(tx); err != nil {
+			return err
 		}
 		return saved(tx, col, e, previous, author)
 	})
@@ -194,6 +206,9 @@ func DeleteEntry(ctx context.Context, e *Entry) error {
 			return err
 		}
 		if _, err := model.Query[EntryRevision]().WhereEq("entry_id", e.ID).Delete(tx); err != nil {
+			return err
+		}
+		if _, err := db.Table("cms_entry_index").WhereEq("entry_id", e.ID).Delete(tx); err != nil {
 			return err
 		}
 		if err := model.Delete(tx, e); err != nil {
@@ -219,6 +234,9 @@ func DeleteCollection(ctx context.Context, col *Collection) error {
 			}
 		}
 		if _, err := model.Query[EntryRevision]().WhereEq("collection", col.Handle).Delete(tx); err != nil {
+			return err
+		}
+		if _, err := db.Table("cms_entry_index").WhereIn("entry_id", db.Table("entries").Select("id").WhereEq("collection", col.Handle)).Delete(tx); err != nil {
 			return err
 		}
 		if _, err := model.Query[Entry]().WhereEq("collection", col.Handle).Delete(tx); err != nil {

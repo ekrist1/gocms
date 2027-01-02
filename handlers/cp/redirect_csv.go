@@ -42,6 +42,7 @@ func csvEscape(s string) bool {
 	trimmed := strings.TrimSpace(s)
 	return strings.HasPrefix(s, "'") || len(trimmed) > 0 && strings.ContainsRune("=+-@", rune(trimmed[0]))
 }
+
 func csvString(p *string) string {
 	if p == nil {
 		return ""
@@ -129,7 +130,7 @@ func (c *Controller) ImportRedirects(r *web.Request) *web.Response {
 					return reject("Use true or false for enabled.")
 				}
 			}
-			if msg := rule.prepare(); msg != "" {
+			if msg := rule.Prepare(); msg != "" {
 				return reject(msg)
 			}
 			if create {

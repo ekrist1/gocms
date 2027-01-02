@@ -3,10 +3,12 @@ package blueprint
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"github.com/ekrist1/gocms/field"
@@ -65,7 +67,9 @@ func FindAndResolve(ctx context.Context, namespace, handle string) (*ResolvedSch
 		WhereEq("handle", handle).
 		First(ctx)
 	if err != nil {
-		// Fall back to first blueprint in namespace if specific handle not found.
+		if !db.IsNotFound(err) || (handle != "" && !strings.HasSuffix(namespace, "."+handle)) {
+			return nil, err
+		}
 		bp, err = model.Query[models.Blueprint]().
 			WhereEq("namespace", namespace).
 			OrderBy("id").
@@ -77,9 +81,56 @@ func FindAndResolve(ctx context.Context, namespace, handle string) (*ResolvedSch
 	return Resolve(ctx, &bp)
 }
 
+// ErrDefinition identifies a blueprint that cannot safely be used for editing.
+var ErrDefinition = errors.New("invalid blueprint")
+
+// CheckDefinition validates the same proposed definition in both management interfaces.
+func CheckDefinition(ctx context.Context, bp models.Blueprint) error {
+	if strings.TrimSpace(bp.Namespace) == "" || strings.TrimSpace(bp.Handle) == "" {
+		return fmt.Errorf("%w: namespace and handle are required", ErrDefinition)
+	}
+	s, err := Resolve(ctx, &bp)
+	if err != nil {
+		return err
+	}
+	if len(s.Tabs) == 0 {
+		return fmt.Errorf("%w: add a tab, section or field list", ErrDefinition)
+	}
+	seen := map[string]bool{}
+	for _, f := range s.Fields {
+		if seen[f.Handle] {
+			return fmt.Errorf("%w: duplicate field %q", ErrDefinition, f.Handle)
+		}
+		seen[f.Handle] = true
+	}
+	return nil
+}
+
 // Resolve expands a models.Blueprint into a ResolvedSchema, resolving any `import`
 // references against the `fieldsets` table.
 func Resolve(ctx context.Context, bp *models.Blueprint) (*ResolvedSchema, error) {
+	var failure error
+	ctx = context.WithValue(ctx, resolutionKey{}, &failure)
+	schema, err := resolve(ctx, bp)
+	if failure != nil {
+		return nil, failure
+	}
+	return schema, err
+}
+
+type resolutionKey struct{}
+
+func fieldsetError(ctx context.Context, handle string, err error) {
+	if p, ok := ctx.Value(resolutionKey{}).(*error); ok && *p == nil {
+		if db.IsNotFound(err) {
+			*p = fmt.Errorf("%w: fieldset %q does not exist", ErrDefinition, handle)
+		} else {
+			*p = fmt.Errorf("resolve %q: %w", handle, err)
+		}
+	}
+}
+
+func resolve(ctx context.Context, bp *models.Blueprint) (*ResolvedSchema, error) {
 	if bp == nil {
 		return nil, fmt.Errorf("blueprint: nil blueprint")
 	}
@@ -205,6 +256,9 @@ func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items [
 			}
 			importPrefix := prefix + stringVal(item["prefix"])
 			fs, err := model.Query[models.Fieldset]().WhereEq("handle", importHandle).First(ctx)
+			if err != nil {
+				fieldsetError(ctx, importHandle, err)
+			}
 			if err == nil && fs.Data.V != nil {
 				if fsFields, ok := fs.Data.V["fields"].([]any); ok {
 					fields = append(fields, resolveFieldList(ctx, tabHandle, secDisplay, fsFields, importPrefix, append(slices.Clone(stack), importHandle))...)
@@ -227,7 +281,11 @@ func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items [
 			// Statamic single-field import syntax: `field: common.title`
 			if fsHandle, fieldHandle, ok := strings.Cut(f, "."); ok && !slices.Contains(stack, fsHandle) {
 				inside = append(slices.Clone(stack), fsHandle)
+				found := false
 				fs, err := model.Query[models.Fieldset]().WhereEq("handle", fsHandle).First(ctx)
+				if err != nil {
+					fieldsetError(ctx, fsHandle, err)
+				}
 				if err == nil && fs.Data.V != nil {
 					if fsFields, ok := fs.Data.V["fields"].([]any); ok {
 						for _, subAny := range fsFields {
@@ -235,10 +293,14 @@ func resolveFieldList(ctx context.Context, tabHandle, secDisplay string, items [
 							if sub != nil && stringVal(sub["handle"]) == fieldHandle {
 								if subCfg, ok := sub["field"].(map[string]any); ok {
 									fieldCfg = subCfg
+									found = true
 								}
 							}
 						}
 					}
+				}
+				if !found && err == nil {
+					fieldsetError(ctx, f, fmt.Errorf("%w: no such field", ErrDefinition))
 				}
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/ekrist1/gocms/images"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/seo"
+	"github.com/ekrist1/gocms/sites"
 )
 
 // Controller serves database-driven frontend content pages, sitemap.xml, and robots.txt.
@@ -81,9 +83,12 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 
 	// 1. Try matching a published Entry by URI
 	entry, err := model.Query[models.Entry]().
-		WhereEq("uri", uri).
+		WhereEq("uri", uri).WhereEq("site", sites.Current(r, c.DefaultSite)).
 		WhereEq("published", true).
 		First(r)
+	if err != nil && !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
 	if err == nil {
 		col, err := model.Query[models.Collection]().WhereEq("handle", entry.Collection).First(r)
 		if err != nil && !db.IsNotFound(err) {
@@ -96,8 +101,11 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 
 	// 2. Try matching a Taxonomy Term by URI
 	term, err := model.Query[models.Term]().
-		WhereEq("uri", uri).
+		WhereEq("uri", uri).WhereEq("site", sites.Current(r, c.DefaultSite)).
 		First(r)
+	if err != nil && !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
 	if err == nil {
 		tax, _ := model.Query[models.Taxonomy]().WhereEq("handle", term.Taxonomy).First(r)
 		meta := seo.ResolveForTerm(r, &term, c.SiteName)
@@ -136,21 +144,25 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 		}, func(d *TermPageData, html template.HTML) { d.Content = html })
 	}
 
-	if seo.SiteDefaults(r, c.DefaultSite).Track404 {
-		seo.RecordMiss(r, c.DefaultSite, uri)
+	if seo.SiteDefaults(r, sites.Current(r, c.DefaultSite)).Track404 {
+		seo.RecordMiss(r, sites.Current(r, c.DefaultSite), uri)
 	}
 	return web.Abort(http.StatusNotFound)
 }
 
 // RenderEntry renders the public page or an authenticated, in-memory preview.
 func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.Collection) *web.Response {
-	resolvedData, _ := entry.ResolvedData(r)
+	res := c.resolver(r)
+	resolvedData, err := res.resolved(entry)
+	if err != nil {
+		return web.Fail(err)
+	}
 	if resolvedData == nil {
 		resolvedData = map[string]any{}
 	}
 
 	// Cascade SEO metadata into Laravel Go's head package
-	meta := seo.ResolveForEntry(r, &entry, c.SiteName)
+	meta := seo.ResolveEntryData(r, &entry, resolvedData, c.SiteName)
 	if redirect := slashRedirect(r, meta); redirect != nil {
 		return redirect
 	}
@@ -158,7 +170,6 @@ func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.
 
 	// Read from the resolved data, so that a translation follows its original.
 	chosen := func(key string) string { s, _ := resolvedData[key].(string); return s }
-	res := c.resolver(r)
 	fields, err := res.entry(entry).Fields()
 	if err != nil {
 		return web.Fail(err)
@@ -192,7 +203,15 @@ func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.
 
 // Sitemap renders /sitemap.xml dynamically from all published entries and terms.
 func (c *Controller) Sitemap(r *web.Request) *web.Response {
-	xmlBytes, err := seo.BuildSitemapWithHook(r, r.Root(), c.DefaultSite, c.SitemapHook)
+	part := 0
+	if raw := r.URL.Query().Get("page"); raw != "" {
+		n, err := strconv.ParseUint(raw, 10, 16)
+		if err != nil || n == 0 {
+			return web.Abort(404)
+		}
+		part = int(n)
+	}
+	xmlBytes, err := seo.SitemapPart(r, r.Root(), sites.Current(r, c.DefaultSite), c.SitemapHook, part)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -201,7 +220,7 @@ func (c *Controller) Sitemap(r *web.Request) *web.Response {
 
 // Robots renders /robots.txt dynamically from SEO defaults.
 func (c *Controller) Robots(r *web.Request) *web.Response {
-	body := seo.BuildRobotsTxt(r, r.Root(), c.DefaultSite)
+	body := seo.BuildRobotsTxt(r, r.Root(), sites.Current(r, c.DefaultSite))
 	return web.Text(body).WithHeader("Content-Type", "text/plain; charset=utf-8")
 }
 
@@ -240,7 +259,7 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			if col.Settings.V.Structure == nil {
 				return nil, nil
 			}
-			order, err := models.ReadOrder(ctx, &col, c.DefaultSite)
+			order, err := models.ReadOrder(ctx, &col, sites.Current(ctx, c.DefaultSite))
 			if err != nil {
 				return nil, err
 			}
@@ -248,7 +267,7 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			if err != nil {
 				return nil, err
 			}
-			ids, err := q.WhereEq("collection", handle).Pluck[string](ctx, "id")
+			ids, err := q.WhereEq("collection", handle).WhereEq("site", s.site).Pluck[string](ctx, "id")
 			if err != nil {
 				return nil, err
 			}
@@ -286,7 +305,7 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 		"cmsGlobal": func(handle string) map[string]any {
 			gv, err := model.Query[models.GlobalVariables]().
 				WhereEq("handle", handle).
-				WhereEq("site", c.DefaultSite).
+				WhereEq("site", sites.Current(ctx, c.DefaultSite)).
 				First(ctx)
 			if err != nil || gv.Data.V == nil {
 				return map[string]any{}
@@ -391,7 +410,7 @@ func slashRedirect(r *web.Request, m seo.ResolvedMeta) *web.Response {
 }
 
 func (c *Controller) Humans(r *web.Request) *web.Response {
-	text := seo.SiteDefaults(r, c.DefaultSite).HumansTxt
+	text := seo.SiteDefaults(r, sites.Current(r, c.DefaultSite)).HumansTxt
 	if text == "" {
 		return c.ResolveContent(r)
 	}

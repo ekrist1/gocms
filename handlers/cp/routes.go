@@ -78,6 +78,8 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/navigation/{navigation}", c.NavigationSave).Middleware(middleware.RequirePermission{Permission: "edit navigation"}).Name("navigation.save")
 		r.Post("/navigation/{navigation}/settings", c.NavigationSettings).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.settings")
 		r.Post("/navigation/{navigation}/delete", c.NavigationDelete).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.delete")
+		r.Post("/collections/{collection}/actions", c.EntryAction)
+		r.Post("/collections/{collection}/entries/{entry}/actions", c.EntryAction)
 		r.Get("/entry-search", c.EntrySearch).Name("entries.search")
 		r.Get("/term-search", c.TermSearch).Name("terms.search")
 
@@ -117,10 +119,7 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/tokens", c.TokenStore).Name("tokens.store")
 
 		// SEO & Redirects
-		r.Get("/seo", c.SEOIndex).Name("seo.index")
-		r.Get("/seo/reports", c.SEOReports).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.reports")
-		r.Post("/seo/reports", c.RunSEO).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.run")
-		r.Post("/seo", c.SEOSave).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.save")
+
 		r.Get("/redirects", c.RedirectsIndex).Name("redirects.index")
 		r.Get("/redirects/export", c.ExportRedirects).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.export")
 		r.Post("/redirects/import", c.ImportRedirects).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.import")

@@ -93,6 +93,7 @@ func (cmd *ResetTwoFactor) Run(ctx context.Context, c *console.Console) error {
 
 // ImportStatamic imports an existing Statamic CMS directory directly into GoCMS's database.
 type ImportStatamic struct {
+	dryRun      bool
 	DefaultSite string
 	path        string
 }
@@ -103,6 +104,7 @@ func (*ImportStatamic) Description() string {
 }
 
 func (cmd *ImportStatamic) Flags(flags *flag.FlagSet) {
+	flags.BoolVar(&cmd.dryRun, "dry-run", false, "Validate the import without saving changes")
 	flags.StringVar(&cmd.path, "path", "", "Path to the Statamic project root directory (required)")
 }
 
@@ -110,12 +112,15 @@ func (cmd *ImportStatamic) Run(ctx context.Context, c *console.Console) error {
 	if strings.TrimSpace(cmd.path) == "" {
 		return errors.New("cms:import-statamic requires --path=/path/to/statamic")
 	}
-	sum, err := importer.ImportStatamicDir(ctx, cmd.path, cmd.DefaultSite)
+	sum, err := importer.Import(ctx, cmd.path, cmd.DefaultSite, cmd.dryRun)
 	if err != nil {
 		return err
 	}
+	if cmd.dryRun {
+		c.Successf("Dry run complete. No changes saved.")
+	}
 	c.Successf(
-		"Imported Statamic content: %d collections, %d entries, %d trees, %d taxonomies, %d terms, %d globals, %d blueprints, %d fieldsets, %d containers, %d users, %d roles, %d groups.",
+		"Statamic content: %d collections, %d entries, %d trees, %d taxonomies, %d terms, %d globals, %d blueprints, %d fieldsets, %d containers, %d users, %d roles, %d groups.",
 		sum.Collections, sum.Entries, sum.Trees, sum.Taxonomies, sum.Terms, sum.Globals,
 		sum.Blueprints, sum.Fieldsets, sum.Containers, sum.Users, sum.Roles, sum.Groups,
 	)

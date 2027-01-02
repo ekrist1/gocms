@@ -51,6 +51,8 @@ Run migrations and seed or create your first super admin:
 
 ```shell
 laravel migrate
+laravel cms:doctor
+laravel cms:reindex
 laravel cms:make-user --name="Admin" --email="admin@example.com" --password="secretpassword" --super
 # Or import an existing Statamic site directly into the database:
 laravel cms:import-statamic --path=/path/to/statamic-site
@@ -70,7 +72,7 @@ go run . serve
 Then visit:
 - Frontend: `http://localhost:8000/`
 - Control Panel: `http://localhost:8000/cp` (`admin@example.com` / `password`)
-- REST API: `http://localhost:8000/api/cms/collections`
+- The [REST API](docs/rest-api.md) requires a token by default. Enable public delivery explicitly and choose visible fields in each blueprint.
 - Sitemap: `http://localhost:8000/sitemap.xml`
 
 ## Documentation

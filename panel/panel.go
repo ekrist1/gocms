@@ -83,6 +83,8 @@ type Settings struct {
 
 // Panel collects what packages add to the Control Panel while the application starts.
 type Panel struct {
+	components  []Component
+	actions     []Action
 	settings    Settings
 	sections    []section
 	permissions []PermissionGroup

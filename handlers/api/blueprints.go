@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -55,6 +56,16 @@ func (c *BlueprintsController) ShowBlueprint(r *web.Request) *web.Response {
 	return Envelope(bp)
 }
 
+func validateDefinition(r *web.Request, bp models.Blueprint) *web.Response {
+	if err := blueprint.CheckDefinition(r, bp); err != nil {
+		if errors.Is(err, blueprint.ErrDefinition) {
+			return ErrorJSON(422, err.Error())
+		}
+		return web.Fail(err)
+	}
+	return nil
+}
+
 func (c *BlueprintsController) StoreBlueprint(r *web.Request) *web.Response {
 	in, err := r.Bind[blueprintPayload]()
 	if err != nil {
@@ -71,6 +82,9 @@ func (c *BlueprintsController) StoreBlueprint(r *web.Request) *web.Response {
 		Namespace: strings.TrimSpace(in.Namespace),
 		Handle:    in.Handle,
 		Data:      db.NewJSON(in.Data),
+	}
+	if refused := validateDefinition(r, bp); refused != nil {
+		return refused
 	}
 	if err := model.Create(r, &bp); err != nil {
 		return web.Fail(err)
@@ -91,16 +105,20 @@ func (c *BlueprintsController) UpdateBlueprint(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	vals := db.Values{}
+	candidate := bp
 	if in.Data != nil {
-		vals["data"] = db.NewJSON(in.Data)
+		candidate.Data = db.NewJSON(in.Data)
 	}
-	if strings.TrimSpace(in.Handle) != "" {
-		vals["handle"] = strings.TrimSpace(in.Handle)
+	if handle := strings.TrimSpace(in.Handle); handle != "" {
+		candidate.Handle = handle
 	}
 	if in.Namespace != "" {
-		vals["namespace"] = strings.TrimSpace(in.Namespace)
+		candidate.Namespace = strings.TrimSpace(in.Namespace)
 	}
+	if refused := validateDefinition(r, candidate); refused != nil {
+		return refused
+	}
+	vals := db.Values{"data": candidate.Data, "namespace": candidate.Namespace, "handle": candidate.Handle}
 	if err := model.Update(r, &bp, vals); err != nil {
 		return web.Fail(err)
 	}

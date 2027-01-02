@@ -8,9 +8,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ekrist1/gocms/models"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+
+	"github.com/ekrist1/gocms/models"
 )
 
 type page struct {
@@ -22,13 +23,13 @@ type page struct {
 }
 
 // Load defaults once per site for the entire sitemap or audit.
-func publicPages(ctx context.Context, site, brand string) ([]page, error) {
+func walkPages(ctx context.Context, site, brand string, visit func(page)) error {
 	if site == "" {
 		site = "default"
 	}
 	rows, err := model.Query[models.SEODefault]().WhereEq("site", site).Get(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defaults := map[string]models.SEODefaultData{}
 	for _, row := range rows {
@@ -36,17 +37,8 @@ func publicPages(ctx context.Context, site, brand string) ([]page, error) {
 	}
 	q, err := models.PublicEntries(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	entries, err := q.WhereEq("site", site).WhereNotNull("uri").Latest("updated_at").Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-	terms, err := model.Query[models.Term]().WhereEq("site", site).WhereNotNull("uri").OrderBy("uri").Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var pages []page
 	add := func(uri *string, updated time.Time, section, title string, data map[string]any, term bool) {
 		if uri == nil || *uri == "" {
 			return
@@ -55,16 +47,39 @@ func publicPages(ctx context.Context, site, brand string) ([]page, error) {
 		if brand != "" {
 			collectLinks(data["content"], &p.Links)
 		}
-		pages = append(pages, p)
+		visit(p)
 	}
-	for _, e := range entries {
-		data, _ := e.ResolvedData(ctx)
-		add(e.URI, e.UpdatedAt, "collections::"+e.Collection, e.Title(), data, false)
+	for entries, err := range q.WhereEq("site", site).WhereNotNull("uri").ChunkByID(ctx, 200) {
+		if err != nil {
+			return err
+		}
+		origins := map[string]models.Entry{}
+		for _, e := range entries {
+			data, err := e.ResolveOrigins(ctx, func(ctx context.Context, id string) (models.Entry, error) {
+				if origin, ok := origins[id]; ok {
+					return origin, nil
+				}
+				origin, err := model.Find[models.Entry](ctx, id)
+				if err == nil {
+					origins[id] = origin
+				}
+				return origin, err
+			})
+			if err != nil {
+				return err
+			}
+			add(e.URI, e.UpdatedAt, "collections::"+e.Collection, e.Title(), data, false)
+		}
 	}
-	for _, t := range terms {
-		add(t.URI, t.UpdatedAt, "taxonomies::"+t.Taxonomy, t.Title(), t.Data.V, true)
+	for terms, err := range model.Query[models.Term]().WhereEq("site", site).WhereNotNull("uri").ChunkByID(ctx, 200) {
+		if err != nil {
+			return err
+		}
+		for _, t := range terms {
+			add(t.URI, t.UpdatedAt, "taxonomies::"+t.Taxonomy, t.Title(), t.Data.V, true)
+		}
 	}
-	return pages, nil
+	return nil
 }
 
 func collectLinks(v any, links *[]string) {
@@ -91,16 +106,32 @@ type Result struct {
 	Score             int
 	Issues            []string
 }
+
+func (r *Result) deduct(msg string, cost int) {
+	if !slices.Contains(r.Issues, msg) {
+		r.Issues = append(r.Issues, msg)
+		r.Score = max(0, r.Score-cost)
+	}
+}
+
 type Report struct {
 	model.Model
 	ID                   int64
 	Site, Grade          string
 	Score                int
-	Pages                db.JSON[[]Result]
+	PageCount            int
 	CreatedAt, UpdatedAt time.Time
 }
 
 func (Report) TableName() string { return "cms_seo_reports" }
+
+type ReportPage struct {
+	model.Model
+	ID, ReportID int64
+	Result       db.JSON[Result]
+}
+
+func (ReportPage) TableName() string { return "cms_seo_pages" }
 
 type Audit struct{ Site, Brand, Root string }
 
@@ -119,39 +150,28 @@ func grade(score int) string {
 }
 
 func (job Audit) Handle(ctx context.Context) error {
-	pages, err := publicPages(ctx, job.Site, firstNonEmpty(job.Brand, "GoCMS"))
-	if err != nil {
-		return err
-	}
+	// Only title counts and paths need a site-wide view. Score local checks
+	// immediately so rich content and resolved metadata die with the batch.
 	counts := map[string]int{}
 	known := map[string]bool{}
-	for _, p := range pages {
-		known[strings.TrimSuffix(p.URI, "/")] = true
-		if p.Meta.Indexable() {
-			counts[strings.ToLower(p.Meta.FullTitle())]++
-		}
+	type pending struct {
+		Result
+		links []string
 	}
-	results := []Result{}
-	total := 0
-	for _, p := range pages {
+	var results []pending
+	err := walkPages(ctx, job.Site, firstNonEmpty(job.Brand, "GoCMS"), func(p page) {
+		known[strings.TrimSuffix(p.URI, "/")] = true
 		m := p.Meta
 		if !m.Indexable() {
-			continue
+			return
 		}
+		counts[strings.ToLower(m.FullTitle())]++
 		r := Result{URI: m.Path(p.URI), Title: m.FullTitle(), Score: 100}
-		issue := func(msg string, cost int) {
-			if !slices.Contains(r.Issues, msg) {
-				r.Issues = append(r.Issues, msg)
-				r.Score = max(0, r.Score-cost)
-			}
-		}
+		issue := r.deduct
 		if m.Title == "" {
 			issue("Add a title", 25)
 		} else if n := utf8.RuneCountInString(r.Title); n < 20 || n > 60 {
 			issue("Aim for a title of 20–60 characters", 10)
-		}
-		if counts[strings.ToLower(r.Title)] > 1 {
-			issue("Make the title unique", 20)
 		}
 		if m.Description == "" {
 			issue("Add a description", 25)
@@ -167,9 +187,21 @@ func (job Audit) Handle(ctx context.Context) error {
 		if m.Canonical != "" && absolute(job.Root, m.Canonical) != absolute(job.Root, r.URI) {
 			issue("Check the alternate canonical URL", 10)
 		}
+		results = append(results, pending{r, p.Links})
+	})
+	if err != nil {
+		return err
+	}
+	total := 0
+	for i := range results {
+		r := &results[i]
+		issue := r.deduct
+		if counts[strings.ToLower(r.Title)] > 1 {
+			issue("Make the title unique", 20)
+		}
 		base, _ := url.Parse(absolute(job.Root, r.URI))
 		if base != nil {
-			for _, ref := range p.Links {
+			for _, ref := range r.links {
 				u, err := base.Parse(ref)
 				if err == nil && u.Host == base.Host && (u.Scheme == "http" || u.Scheme == "https") && !known[strings.TrimSuffix(u.Path, "/")] {
 					issue("Verify link outside public CMS pages · "+u.Path, 10)
@@ -178,14 +210,34 @@ func (job Audit) Handle(ctx context.Context) error {
 		}
 		r.Grade = grade(r.Score)
 		total += r.Score
-		results = append(results, r)
+		r.links = nil
 	}
 	score := total / max(len(results), 1)
 	letter := grade(score)
 	if len(results) == 0 {
 		letter = "—"
 	}
-	return model.Create(ctx, &Report{Site: job.Site, Grade: letter, Score: score, Pages: db.NewJSON(results)})
+	return db.Transaction(ctx, func(tx context.Context) error {
+		report := Report{Site: job.Site, Grade: letter, Score: score, PageCount: len(results)}
+		if err := model.Create(tx, &report); err != nil {
+			return err
+		}
+		for batch := range slices.Chunk(results, 200) {
+			rows := make([]db.Values, 0, len(batch))
+			for _, result := range batch {
+				rows = append(rows, db.Values{"report_id": report.ID, "result": db.NewJSON(result.Result)})
+			}
+			if err := db.Table("cms_seo_pages").Insert(tx, rows...); err != nil {
+				return err
+			}
+		}
+		stale := db.Table("cms_seo_reports").WhereEq("site", job.Site).OrderByDesc("id").Offset(20).Limit(100).Select("id")
+		if _, err := db.Table("cms_seo_pages").WhereIn("report_id", stale).Delete(tx); err != nil {
+			return err
+		}
+		_, err := db.Table("cms_seo_reports").WhereIn("id", stale).Delete(tx)
+		return err
+	})
 }
 
 type Miss struct {

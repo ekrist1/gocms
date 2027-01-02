@@ -11,12 +11,16 @@
 </div>
 <p class="hint values-note">Public, indexable pages on {{.Locale}}. Links to application routes and files may need manual review.</p>
 {{range $i,$report := .Reports}}
-<details class="setting-group" {{if eq $i 0}}open{{end}}>
-  <summary><strong>{{.Grade}} · {{.Score}}/100</strong> &nbsp; {{len .Pages.V}} pages · {{.CreatedAt.Format "Jan 2, 2006 · 15:04 MST"}}</summary>
+<details class="setting-group" {{if eq .ID $.Selected}}open{{end}}>
+  <summary><strong>{{.Grade}} · {{.Score}}/100</strong> &nbsp; {{.PageCount}} pages · {{.CreatedAt.Format "Jan 2, 2006 · 15:04 MST"}}</summary>
+  {{if eq .ID $.Selected}}
   <div class="list-shell"><table class="entry-table">
     <thead><tr><th>Grade</th><th>Page</th><th>Suggestions</th></tr></thead>
-    <tbody>{{range .Pages.V}}<tr><td>{{.Grade}} · {{.Score}}</td><td>{{.Title}}<small class="hint">{{.URI}}</small></td><td>{{range .Issues}}<div>{{.}}</div>{{else}}No issues found{{end}}</td></tr>{{end}}</tbody>
+    <tbody>{{range $.Results.Items}}{{with .Result.V}}<tr><td>{{.Grade}} · {{.Score}}</td><td>{{.Title}}<small class="hint">{{.URI}}</small></td><td>{{range .Issues}}<div>{{.}}</div>{{else}}No issues found{{end}}</td></tr>{{end}}{{end}}</tbody>
   </table></div>
+  {{with $.Results.PreviousPageURL}}<a class="link" href="{{.}}">Previous</a>{{end}}
+  {{with $.Results.NextPageURL}}<a class="link" href="{{.}}">Next</a>{{end}}
+  {{else}}<a class="link" href="?site={{$.Locale}}&amp;report={{.ID}}">Open report</a>{{end}}
 </details>
 {{else}}<p class="empty-list">Run your first report to see grades and suggestions.</p>{{end}}
 <div class="section-heading"><h2>Recent 404s</h2></div>

@@ -44,6 +44,10 @@ type ResolvedMeta struct {
 // ResolveForEntry includes inherited translation fields.
 func ResolveForEntry(ctx context.Context, entry *models.Entry, siteName string) ResolvedMeta {
 	data, _ := entry.ResolvedData(ctx)
+	return ResolveEntryData(ctx, entry, data, siteName)
+}
+
+func ResolveEntryData(ctx context.Context, entry *models.Entry, data map[string]any, siteName string) ResolvedMeta {
 	m := resolve(loadDefault(ctx, "site", entry.Site), loadDefault(ctx, "collections::"+entry.Collection, entry.Site), siteName, data, entry.Title(), false)
 	if !entry.Published {
 		m.Robots = "noindex, nofollow"
@@ -131,20 +135,41 @@ func BuildSitemapXML(ctx context.Context, rootURL, site string) ([]byte, error) 
 }
 
 func BuildSitemapWithHook(ctx context.Context, rootURL, site string, hook SitemapHook) ([]byte, error) {
+	return SitemapPart(ctx, rootURL, site, hook, 0)
+}
+
+const partSize = 10000
+
+type indexLocation struct {
+	Loc string `xml:"loc"`
+}
+
+type sitemapIndex struct {
+	XMLName   xml.Name        `xml:"sitemapindex"`
+	Xmlns     string          `xml:"xmlns,attr"`
+	Locations []indexLocation `xml:"sitemap"`
+}
+
+// SitemapPart returns the root document for zero and one-based parts otherwise.
+// Only hooks that transform the complete list require keeping every URL.
+func SitemapPart(ctx context.Context, rootURL, site string, hook SitemapHook, part int) ([]byte, error) {
 	rootURL = strings.TrimRight(rootURL, "/")
-	pages, err := publicPages(ctx, site, "")
-	if err != nil {
-		return nil, err
-	}
 	set := sitemapURLSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-	for _, p := range pages {
+	count := 0
+	add := func(u SitemapURL) {
+		if hook != nil || count/partSize == max(0, part-1) {
+			set.URLs = append(set.URLs, u)
+		}
+		count++
+	}
+	err := walkPages(ctx, site, "", func(p page) {
 		m := p.Meta
 		if !m.SitemapEnabled || !m.Indexable() {
-			continue
+			return
 		}
 		loc := rootURL + m.Path(p.URI)
 		if m.Canonical != "" && absolute(rootURL, m.Canonical) != loc {
-			continue
+			return
 		}
 		priority := "0.5"
 		if p.Term {
@@ -152,15 +177,29 @@ func BuildSitemapWithHook(ctx context.Context, rootURL, site string, hook Sitema
 		} else if p.URI == "/" {
 			priority = "1.0"
 		}
-		set.URLs = append(set.URLs, SitemapURL{Loc: loc, LastMod: p.Updated.UTC().Format(time.RFC3339), ChangeFreq: firstNonEmpty(m.SitemapChangeFreq, "weekly"), Priority: firstNonEmpty(m.SitemapPriority, priority)})
+		add(SitemapURL{Loc: loc, LastMod: p.Updated.UTC().Format(time.RFC3339), ChangeFreq: firstNonEmpty(m.SitemapChangeFreq, "weekly"), Priority: firstNonEmpty(m.SitemapPriority, priority)})
+	})
+	if err != nil {
+		return nil, err
 	}
 	if hook != nil {
 		set.URLs, err = hook(ctx, site, set.URLs)
 		if err != nil {
 			return nil, err
 		}
+		count = len(set.URLs)
+		start := min(count, max(0, part-1)*partSize)
+		set.URLs = set.URLs[start:min(start+partSize, count)]
 	}
-	body, err := xml.MarshalIndent(set, "", "  ")
+	var document any = set
+	if part == 0 && count > partSize {
+		idx := sitemapIndex{Xmlns: set.Xmlns}
+		for i := 0; i < count; i += partSize {
+			idx.Locations = append(idx.Locations, indexLocation{rootURL + "/sitemap.xml?page=" + strconv.Itoa(i/partSize+1)})
+		}
+		document = idx
+	}
+	body, err := xml.MarshalIndent(document, "", "  ")
 	if err != nil {
 		return nil, err
 	}
@@ -292,6 +331,7 @@ func ValidPriority(s string) bool {
 	v, err := strconv.ParseFloat(s, 64)
 	return s == "" || err == nil && v >= 0 && v <= 1
 }
+
 func ValidFrequency(s string) bool {
 	switch s {
 	case "", "always", "hourly", "daily", "weekly", "monthly", "yearly", "never":

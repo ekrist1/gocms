@@ -18,19 +18,23 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	fw "go.laravel.com/middleware"
+	"go.laravel.com/model"
 	"go.laravel.com/routing"
 
 	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/commands"
+	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/handlers/api"
 	"github.com/ekrist1/gocms/handlers/cp"
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/middleware"
 	"github.com/ekrist1/gocms/migrations"
+	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
 	"github.com/ekrist1/gocms/seo"
+	"github.com/ekrist1/gocms/sites"
 )
 
 //go:embed views
@@ -94,6 +98,10 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	if err := access.Check(); err != nil {
 		return err
 	}
+	siteMiddleware, err := sites.Middleware(cfg.Sites, cfg.DefaultSite, cfg.SiteResolver)
+	if err != nil {
+		return err
+	}
 	c.cfg = cfg
 
 	app.Services(c)
@@ -140,6 +148,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		UISDKStyleURL:  cfg.UISDKStyleURL,
 	})
 	cp.RegisterNav(cpPanel, cfg.DefaultSite)
+
 	cpCtrl := &cp.Controller{
 		Panel:          cpPanel,
 		RenderEntry:    frontCtrl.Preview,
@@ -161,22 +170,28 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		UISDKStyleURL:  cfg.UISDKStyleURL,
 	}
 
+	cpCtrl.RegisterSEO()
 	for _, site := range cfg.Sites {
 		cpCtrl.SEOSites = append(cpCtrl.SEOSites, site.Handle)
 	}
+	redirector := &middleware.Redirects{Site: cfg.DefaultSite, SkipPrefixes: []string{"/api", "/vendor", cfg.APIPrefix, cfg.CPPrefix}}
+	if cfg.EnableRedirects {
+		observe[models.Redirect](app, func(context.Context) error { redirector.Invalidate(); return nil })
+	}
+	observe[models.Blueprint](app, content.InvalidateIndex)
+	observe[models.Fieldset](app, content.InvalidateIndex)
+	observe[models.SharedSet](app, content.InvalidateIndex)
 	app.Middleware(func(m *laravel.Middleware) {
 		for _, mw := range m.Web {
 			if start, ok := mw.(fw.StartSession); ok {
 				cpCtrl.Session.Store = start.Store
 			}
 		}
+		m.Web.Append(siteMiddleware)
+		m.API.Append(siteMiddleware)
 		m.Web.Append(frontend.RememberRequest{Private: access.Used()})
 		if cfg.EnableRedirects {
-			skip := []string{"/api", "/vendor"}
-			if cfg.CPPrefix != "" {
-				skip = append(skip, cfg.CPPrefix)
-			}
-			m.Web.Append(middleware.Redirects{SkipPrefixes: skip, Site: cfg.DefaultSite})
+			m.Web.Append(redirector)
 		}
 	})
 
@@ -216,6 +231,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	}
 
 	app.Commands(
+		&commands.Doctor{}, &commands.MakeAddon{}, &commands.Reindex{},
 		&commands.MakeUser{},
 		&commands.ResetTwoFactor{},
 		&commands.ImportStatamic{DefaultSite: cfg.DefaultSite},
@@ -232,4 +248,13 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	})
 
 	return nil
+}
+
+// Observe model writes by both CMS controllers and installed packages.
+func observe[T any](app *laravel.Registrar, changed func(context.Context) error) {
+	app.Listeners(
+		laravel.Listen(func(ctx context.Context, _ model.Created[T]) error { return changed(ctx) }),
+		laravel.Listen(func(ctx context.Context, _ model.Updated[T]) error { return changed(ctx) }),
+		laravel.Listen(func(ctx context.Context, _ model.Deleted[T]) error { return changed(ctx) }),
+	)
 }

@@ -21,7 +21,8 @@
 {{end}}
 {{if .Redirects}}
 <div class="filter-bar">
-  <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search addresses and notes" aria-label="Search redirects" x-model="q"></label>
+  <form method="get" class="filter-bar"><input type="search" name="q" class="control" placeholder="Search all source addresses" value="{{.Search}}"><button class="secondary">Search</button></form>
+  <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Filter this page by addresses and notes" aria-label="Search redirects" x-model="q"></label>
 </div>
 {{end}}
 <div class="list-shell">
@@ -72,4 +73,5 @@
   </form>
 </dialog>
 </div>
+{{template "cms::cp.pager" .Pager}}
 {{end}}

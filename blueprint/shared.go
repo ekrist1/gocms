@@ -41,8 +41,10 @@ func expandSets(ctx context.Context, sets map[string]any, stack []string) map[st
 	}
 	found := map[string]map[string]any{}
 	if len(wanted) > 0 {
-		// As with fieldsets, what can't be read isn't on the form.
-		rows, _ := model.Query[models.SharedSet]().WhereIn("handle", wanted).Get(ctx)
+		rows, err := model.Query[models.SharedSet]().WhereIn("handle", wanted).Get(ctx)
+		if err != nil {
+			fieldsetError(ctx, "shared sets", err)
+		}
 		for _, row := range rows {
 			found[row.Handle] = row.Data.V
 		}

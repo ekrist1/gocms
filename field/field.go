@@ -59,7 +59,17 @@ type Type struct {
 	// for an empty value. If it fails, the error is reported and the field is empty.
 	Value func(ctx context.Context, f Field, value any) (any, error)
 
-	source string
+	// Serialize returns the public representation of an explicitly visible field.
+	Serialize func(context.Context, Field, any) (any, error)
+	// References lists additional qualified asset references for this field.
+	References func(Field, any) []string
+	// Index supplies searchable text for this field.
+	Index func(Field, any) string
+	// Preview supplies a short label for listing columns.
+	Preview func(Field, any) string
+	// Migrate converts an older stored representation during an explicit migration.
+	Migrate func(context.Context, Field, any) (any, error)
+	source  string
 }
 
 // Asset is a file that a package has registered with app.Assets.

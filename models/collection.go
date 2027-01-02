@@ -3,7 +3,6 @@ package models
 import (
 	"context"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -76,6 +75,7 @@ type Entry struct {
 
 	ID         string     `json:"id" db:",uuid"`
 	Site       string     `json:"site"`
+	Version    int64      `json:"version"`
 	OriginID   *string    `json:"origin_id"`
 	Published  bool       `json:"published"`
 	Status     string     `json:"status"`
@@ -202,17 +202,38 @@ func (e Entry) computeURI(col *Collection, parent string, depth int, root bool) 
 // ResolvedData merges origin entry data underneath localized entry data,
 // mirroring Statamic's multi-site origin inheritance.
 func (e Entry) ResolvedData(ctx context.Context) (map[string]any, error) {
+	return e.ResolveOrigins(ctx, func(ctx context.Context, id string) (Entry, error) { return model.Find[Entry](ctx, id) })
+}
+
+// ResolveOrigins accepts a request or batch loader to share translations.
+func (e Entry) ResolveOrigins(ctx context.Context, load func(context.Context, string) (Entry, error)) (map[string]any, error) {
 	merged := map[string]any{}
-	if e.OriginID != nil && *e.OriginID != "" {
-		origin, err := model.Find[Entry](ctx, *e.OriginID)
-		if err == nil {
-			originData, err := origin.ResolvedData(ctx)
-			if err == nil {
-				maps.Copy(merged, originData)
+	seen := map[string]bool{}
+	for {
+		if seen[e.ID] || len(seen) >= 64 {
+			return nil, fmt.Errorf("%w: cyclic or too deep at %s", ErrOrigin, e.ID)
+		}
+		seen[e.ID] = true
+		for k, v := range e.Data.V {
+			if _, exists := merged[k]; !exists {
+				merged[k] = v
 			}
 		}
+		if e.OriginID == nil || *e.OriginID == "" {
+			break
+		}
+		origin, err := load(ctx, *e.OriginID)
+		if db.IsNotFound(err) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if origin.Collection != e.Collection {
+			return nil, ErrOrigin
+		}
+		e = origin
 	}
-	maps.Copy(merged, e.Data.V)
 	return merged, nil
 }
 

@@ -54,6 +54,36 @@ type Summary struct {
 //   - resources/users/roles.yaml & resources/users/groups.yaml
 //   - users/*.yaml
 func ImportStatamicDir(ctx context.Context, rootDir string, defaultSite string) (*Summary, error) {
+	return Import(ctx, rootDir, defaultSite, false)
+}
+
+// Import is atomic. A dry run executes the same checks and rolls back all writes.
+func Import(ctx context.Context, rootDir, defaultSite string, dryRun bool) (*Summary, error) {
+	if info, err := os.Stat(rootDir); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", rootDir)
+	}
+	rollback := errors.New("dry run")
+	var sum *Summary
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		var err error
+		sum, err = importDirectory(tx, rootDir, defaultSite)
+		if err != nil {
+			return err
+		}
+		if dryRun {
+			return rollback
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, rollback) {
+		return nil, err
+	}
+	return sum, nil
+}
+
+func importDirectory(ctx context.Context, rootDir, defaultSite string) (*Summary, error) {
 	if defaultSite == "" {
 		defaultSite = "default"
 	}
@@ -160,8 +190,13 @@ func importFieldsets(ctx context.Context, dir string, sum *Summary) error {
 		handle := stripExt(de.Name())
 		norm := normalizeMap(data)
 		existing, err := model.Query[models.Fieldset]().WhereEq("handle", handle).First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"data": db.NewJSON(norm)})
+			if err := model.Update(ctx, &existing, db.Values{"data": db.NewJSON(norm)}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 		} else {
 			rec := models.Fieldset{Handle: handle, Data: db.NewJSON(norm)}
 			if err := model.Create(ctx, &rec); err != nil {
@@ -178,7 +213,10 @@ func importBlueprints(ctx context.Context, dir string, sum *Summary) error {
 		return nil
 	}
 	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !isYAML(d.Name()) {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !isYAML(d.Name()) {
 			return err
 		}
 		raw, err := os.ReadFile(p)
@@ -203,8 +241,13 @@ func importBlueprints(ctx context.Context, dir string, sum *Summary) error {
 			WhereEq("namespace", ns).
 			WhereEq("handle", handle).
 			First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"data": db.NewJSON(norm)})
+			if err := model.Update(ctx, &existing, db.Values{"data": db.NewJSON(norm)}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 		} else {
 			rec := models.Blueprint{Namespace: ns, Handle: handle, Data: db.NewJSON(norm)}
 			if err := model.Create(ctx, &rec); err != nil {
@@ -230,8 +273,13 @@ func importRolesAndGroups(ctx context.Context, dir string, sum *Summary) error {
 				r.Permissions = []string{}
 			}
 			existing, err := model.Query[models.Role]().WhereEq("handle", handle).First(ctx)
+			if err != nil && !db.IsNotFound(err) {
+				return err
+			}
 			if err == nil {
-				_ = model.Update(ctx, &existing, db.Values{"title": r.Title, "permissions": db.NewJSON(r.Permissions)})
+				if err := model.Update(ctx, &existing, db.Values{"title": r.Title, "permissions": db.NewJSON(r.Permissions)}); err != nil {
+					return fmt.Errorf("update imported record: %w", err)
+				}
 			} else {
 				rec := models.Role{Handle: handle, Title: r.Title, Permissions: db.NewJSON(r.Permissions)}
 				if err := model.Create(ctx, &rec); err != nil {
@@ -240,6 +288,8 @@ func importRolesAndGroups(ctx context.Context, dir string, sum *Summary) error {
 			}
 			sum.Roles++
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 
 	if raw, err := os.ReadFile(filepath.Join(dir, "groups.yaml")); err == nil {
@@ -255,8 +305,13 @@ func importRolesAndGroups(ctx context.Context, dir string, sum *Summary) error {
 				g.Roles = []string{}
 			}
 			existing, err := model.Query[models.Group]().WhereEq("handle", handle).First(ctx)
+			if err != nil && !db.IsNotFound(err) {
+				return err
+			}
 			if err == nil {
-				_ = model.Update(ctx, &existing, db.Values{"title": g.Title, "roles": db.NewJSON(g.Roles)})
+				if err := model.Update(ctx, &existing, db.Values{"title": g.Title, "roles": db.NewJSON(g.Roles)}); err != nil {
+					return fmt.Errorf("update imported record: %w", err)
+				}
 			} else {
 				rec := models.Group{Handle: handle, Title: g.Title, Roles: db.NewJSON(g.Roles)}
 				if err := model.Create(ctx, &rec); err != nil {
@@ -265,6 +320,8 @@ func importRolesAndGroups(ctx context.Context, dir string, sum *Summary) error {
 			}
 			sum.Groups++
 		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
 	return nil
 }
@@ -302,7 +359,7 @@ func importUsers(ctx context.Context, dir string, sum *Summary) error {
 		if name == "" {
 			name = email
 		}
-		password, _ := data["password"].(string)
+
 		super, _ := data["super"].(bool)
 		var avatar *string
 		if av, ok := data["avatar"].(string); ok && av != "" {
@@ -318,7 +375,7 @@ func importUsers(ctx context.Context, dir string, sum *Summary) error {
 		custom := map[string]any{}
 		for k, v := range data {
 			switch k {
-			case "id", "name", "email", "password", "super", "avatar", "roles", "groups", "preferences":
+			case "id", "name", "email", "password", "password_hash", "remember_token", "two_factor_secret", "two_factor_recovery_codes", "super", "avatar", "roles", "groups", "preferences":
 				continue
 			default:
 				custom[k] = v
@@ -326,8 +383,11 @@ func importUsers(ctx context.Context, dir string, sum *Summary) error {
 		}
 
 		existing, err := model.Query[models.User]().WhereEq("email", email).First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{
+			if err := model.Update(ctx, &existing, db.Values{
 				"name":        name,
 				"super":       super,
 				"avatar":      avatar,
@@ -335,13 +395,15 @@ func importUsers(ctx context.Context, dir string, sum *Summary) error {
 				"groups":      db.NewJSON(groups),
 				"preferences": db.NewJSON(prefs),
 				"data":        db.NewJSON(custom),
-			})
+			}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 		} else {
 			rec := models.User{
-				ID:          id,
-				Name:        name,
-				Email:       email,
-				Password:    password,
+				ID:    id,
+				Name:  name,
+				Email: email,
+
 				Super:       super,
 				Avatar:      avatar,
 				Roles:       db.NewJSON(roles),
@@ -401,8 +463,13 @@ func importAssetContainers(ctx context.Context, dir string, sum *Summary) error 
 			CreateFolders:    boolDefault(doc.CreateFolders, true),
 		}
 		existing, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"title": doc.Title, "disk": doc.Disk, "settings": db.NewJSON(settings)})
+			if err := model.Update(ctx, &existing, db.Values{"title": doc.Title, "disk": doc.Disk, "settings": db.NewJSON(settings)}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 		} else {
 			rec := models.AssetContainer{Handle: handle, Title: doc.Title, Disk: doc.Disk, Settings: db.NewJSON(settings)}
 			if err := model.Create(ctx, &rec); err != nil {
@@ -444,7 +511,9 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 			title = handle
 		}
 		var settings models.CollectionSettings
-		_ = yaml.Unmarshal(raw, &settings)
+		if err := yaml.Unmarshal(raw, &settings); err != nil {
+			return fmt.Errorf("settings %s: %w", de.Name(), err)
+		}
 		if rStr, ok := doc["route"].(string); ok && rStr != "" {
 			if settings.Routes == nil {
 				settings.Routes = map[string]string{}
@@ -461,8 +530,13 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 
 		var col models.Collection
 		existing, err := model.Query[models.Collection]().WhereEq("handle", handle).First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"title": title, "settings": db.NewJSON(settings)})
+			if err := model.Update(ctx, &existing, db.Values{"title": title, "settings": db.NewJSON(settings)}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 			col = existing
 		} else {
 			col = models.Collection{Handle: handle, Title: title, Settings: db.NewJSON(settings)}
@@ -484,7 +558,10 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 		col := colMap[colHandle]
 		colDir := filepath.Join(dir, colHandle)
 		err := filepath.WalkDir(colDir, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() || !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
 				return err
 			}
 			raw, err := os.ReadFile(p)
@@ -573,8 +650,15 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 			entry.URI = entry.ComputeURI(col)
 
 			existing, findErr := model.Find[models.Entry](ctx, id)
+			if findErr != nil && !db.IsNotFound(findErr) {
+				return findErr
+			}
 			if findErr == nil {
-				_ = model.Update(ctx, &existing, db.Values{
+				if _, err := db.Table("cms_entry_index").WhereEq("entry_id", id).Delete(ctx); err != nil {
+					return err
+				}
+				if err := model.Update(ctx, &existing, db.Values{
+					"version":    existing.Version + 1,
 					"site":       entry.Site,
 					"origin_id":  entry.OriginID,
 					"published":  entry.Published,
@@ -586,7 +670,9 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 					"blueprint":  entry.Blueprint,
 					"data":       entry.Data,
 					"access":     entry.Access,
-				})
+				}); err != nil {
+					return fmt.Errorf("update imported record: %w", err)
+				}
 			} else {
 				if err := model.Create(ctx, &entry); err != nil {
 					return err
@@ -743,12 +829,19 @@ func importTaxonomiesAndTerms(ctx context.Context, dir, defaultSite string, sum 
 			title = handle
 		}
 		var settings models.TaxonomySettings
-		_ = yaml.Unmarshal(raw, &settings)
+		if err := yaml.Unmarshal(raw, &settings); err != nil {
+			return fmt.Errorf("settings %s: %w", de.Name(), err)
+		}
 
 		var tax models.Taxonomy
 		existing, err := model.Query[models.Taxonomy]().WhereEq("handle", handle).First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"title": title, "settings": db.NewJSON(settings)})
+			if err := model.Update(ctx, &existing, db.Values{"title": title, "settings": db.NewJSON(settings)}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 			tax = existing
 		} else {
 			tax = models.Taxonomy{Handle: handle, Title: title, Settings: db.NewJSON(settings)}
@@ -803,8 +896,13 @@ func importTaxonomiesAndTerms(ctx context.Context, dir, defaultSite string, sum 
 				WhereEq("slug", slug).
 				WhereEq("site", defaultSite).
 				First(ctx)
+			if findErr != nil && !db.IsNotFound(findErr) {
+				return findErr
+			}
 			if findErr == nil {
-				_ = model.Update(ctx, &existing, db.Values{"uri": term.URI, "blueprint": term.Blueprint, "data": term.Data})
+				if err := model.Update(ctx, &existing, db.Values{"uri": term.URI, "blueprint": term.Blueprint, "data": term.Data}); err != nil {
+					return fmt.Errorf("update imported record: %w", err)
+				}
 			} else {
 				if err := model.Create(ctx, &term); err != nil {
 					return err
@@ -848,8 +946,13 @@ func importGlobals(ctx context.Context, dir, defaultSite string, sum *Summary) e
 		}
 
 		existing, err := model.Query[models.GlobalSet]().WhereEq("handle", handle).First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existing, db.Values{"title": title})
+			if err := model.Update(ctx, &existing, db.Values{"title": title}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 		} else {
 			gs := models.GlobalSet{Handle: handle, Title: title, Settings: db.NewJSON(map[string]any{})}
 			if err := model.Create(ctx, &gs); err != nil {
@@ -861,8 +964,13 @@ func importGlobals(ctx context.Context, dir, defaultSite string, sum *Summary) e
 			WhereEq("handle", handle).
 			WhereEq("site", defaultSite).
 			First(ctx)
+		if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		if err == nil {
-			_ = model.Update(ctx, &existingVar, db.Values{"data": db.NewJSON(varsData)})
+			if err := model.Update(ctx, &existingVar, db.Values{"data": db.NewJSON(varsData)}); err != nil {
+				return fmt.Errorf("update imported record: %w", err)
+			}
 		} else {
 			gv := models.GlobalVariables{Handle: handle, Site: defaultSite, Data: db.NewJSON(varsData)}
 			if err := model.Create(ctx, &gv); err != nil {

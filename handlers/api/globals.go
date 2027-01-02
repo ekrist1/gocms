@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -32,13 +33,13 @@ func (c *GlobalsController) IndexGlobals(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	site := querySite(r, c.DefaultSite)
+	values, err := content.GlobalsBySite(r, site)
+	if err != nil {
+		return web.Fail(err)
+	}
 	out := make([]map[string]any, 0, len(sets))
 	for _, s := range sets {
-		vars, _ := model.Query[models.GlobalVariables]().
-			WhereEq("handle", s.Handle).
-			WhereEq("site", site).
-			First(r)
-		data := vars.Data.V
+		data := values[s.Handle].Data.V
 		if data == nil {
 			data = map[string]any{}
 		}
@@ -62,10 +63,13 @@ func (c *GlobalsController) ShowGlobal(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	site := querySite(r, c.DefaultSite)
-	vars, _ := model.Query[models.GlobalVariables]().
+	vars, err := model.Query[models.GlobalVariables]().
 		WhereEq("handle", handle).
 		WhereEq("site", site).
 		First(r)
+	if err != nil && !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
 	data := vars.Data.V
 	if data == nil {
 		data = map[string]any{}
@@ -99,24 +103,20 @@ func (c *GlobalsController) StoreGlobal(r *web.Request) *web.Response {
 	}
 	site := in.Site
 	if site == "" {
-		site = c.DefaultSite
+		site = querySite(r, c.DefaultSite)
 	}
 	if refused := checkGlobal(r, in.Handle, in.Data); refused != nil {
 		return refused
 	}
 	set := models.GlobalSet{Handle: in.Handle, Title: in.Title, Settings: db.NewJSON(in.Settings)}
-	if err := model.Create(r, &set); err != nil {
-		return web.Fail(err)
-	}
-	vars := models.GlobalVariables{Handle: in.Handle, Site: site, Data: db.NewJSON(in.Data)}
-	if err := model.Create(r, &vars); err != nil {
+	if err := content.CreateGlobal(r, set, site, in.Data); err != nil {
 		return web.Fail(err)
 	}
 	return CreatedEnvelope(map[string]any{
 		"handle": set.Handle,
 		"title":  set.Title,
 		"site":   site,
-		"data":   vars.Data.V,
+		"data":   in.Data,
 	})
 }
 
@@ -141,10 +141,12 @@ func (c *GlobalsController) UpdateGlobal(r *web.Request) *web.Response {
 	if err != nil && !isNotFound(err) {
 		return web.Fail(err)
 	}
-	exists := err == nil
+	if isNotFound(err) {
+		vars = models.GlobalVariables{Handle: handle, Site: site}
+	}
 	merged := map[string]any{}
 	if r.Method != http.MethodPut || in.Data == nil {
-		maps.Copy(merged, vars.Data.V)
+		maps.Copy(merged, models.CloneData(vars.Data.V))
 	}
 	maps.Copy(merged, in.Data)
 	if in.Data != nil {
@@ -152,25 +154,18 @@ func (c *GlobalsController) UpdateGlobal(r *web.Request) *web.Response {
 			return refused
 		}
 	}
-	if title := strings.TrimSpace(in.Title); title != "" {
-		if err := model.Update(r, &set, db.Values{"title": title}); err != nil {
-			return web.Fail(err)
-		}
-	}
-	if exists {
-		err = model.Update(r, &vars, db.Values{"data": db.NewJSON(merged)})
-	} else {
-		vars = models.GlobalVariables{Handle: handle, Site: site, Data: db.NewJSON(merged)}
-		err = model.Create(r, &vars)
-	}
-	if err != nil {
+	title := strings.TrimSpace(in.Title)
+	if err := content.UpdateGlobal(r, set, vars, title, merged); err != nil {
 		return web.Fail(err)
+	}
+	if title != "" {
+		set.Title = title
 	}
 	return Envelope(map[string]any{
 		"handle": set.Handle,
 		"title":  set.Title,
 		"site":   site,
-		"data":   vars.Data.V,
+		"data":   merged,
 	})
 }
 
@@ -180,8 +175,7 @@ func (c *GlobalsController) DestroyGlobal(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	_, _ = model.Query[models.GlobalVariables]().WhereEq("handle", handle).Delete(r)
-	if err := model.Delete(r, &set); err != nil {
+	if err := content.DeleteGlobal(r, set); err != nil {
 		return web.Fail(err)
 	}
 	return web.NoContent()

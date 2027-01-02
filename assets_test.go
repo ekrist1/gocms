@@ -107,6 +107,15 @@ func TestAssetFoldersMovesAndReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(got.Data.V)
+	if got.Version <= e.Version {
+		t.Error("a stale editor can restore an old asset path")
+	}
+	if refs, err := assets.Usages(ctx, "media", want); err != nil || len(refs) != 1 || refs[0].ID != e.ID {
+		t.Fatalf("moved references: %v %v", refs, err)
+	}
+	if refs, err := assets.Usages(ctx, "media", "blog/2027/hero.txt"); err != nil || len(refs) != 0 {
+		t.Fatalf("stale references: %v %v", refs, err)
+	}
 	if !got.UpdatedAt.Equal(e.UpdatedAt) {
 		t.Error("moving an asset must not count as editing the entry")
 	}

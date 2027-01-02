@@ -17,7 +17,7 @@ gocms.New(func(cfg *gocms.Config) {
 | `CMS_CP_PREFIX` | `CPPrefix` | `/cp` | Control panel address |
 | `CMS_API_ENABLED` | `EnableAPI` | `true` | Register the REST API |
 | `CMS_API_PREFIX` | `APIPrefix` | `/cms` | API address, below `/api` |
-| `CMS_API_PUBLIC_READ` | `APIPublicRead` | `true` | Allow API reads without a token. See [what becomes public](rest-api.md#what-is-public) |
+| `CMS_API_PUBLIC_READ` | `APIPublicRead` | `false` | Allow delivery reads without a token. See [what becomes public](rest-api.md#what-is-public) |
 | `CMS_FRONTEND_ENABLED` | `EnableFrontend` | `true` | Serve entries, terms, `/sitemap.xml`, `/robots.txt` and optional `/humans.txt` |
 | `CMS_REDIRECTS_ENABLED` | `EnableRedirects` | `true` | Apply redirects |
 | `CMS_ASSET_DISK` | `AssetDisk` | `s3` | Disk for containers that don't name one |
@@ -39,3 +39,7 @@ Storage disks, the database, sessions and caching use Laravel Go's own configura
 ## Sites
 
 Content has a `site` column and the API accepts `?site=`. The control panel edits the default site only.
+
+## Selecting a site
+
+Set `Config.Sites` to a list of sites with unique handles and absolute URLs. The frontend and API resolve the hostname once per request. Unmatched hosts use `DefaultSite`. For sites sharing a host, register `Config.SiteResolver` to return the configured handle from a `*web.Request`. In package code use `sites.Current(ctx, fallback)`. An explicit API `?site=fr` selects the requested site. Site selection controls content routing and does not grant permissions.

@@ -99,12 +99,13 @@ func (s *resolver) query(handles string, args []any) (*entryQuery, options, erro
 			}
 		}
 	}
+	if !hasSite {
+		q = q.WhereEq("site", s.site)
+	}
 	if len(names) == 1 && names[0] != "*" {
 		if col, err := model.Query[models.Collection]().WhereEq("handle", names[0]).First(s.ctx); err == nil {
 			if col.Settings.V.Structure != nil {
-				if !hasSite {
-					q = q.WhereEq("site", s.c.DefaultSite)
-				}
+
 				if opt.sort == "" {
 					opt.sort = "order"
 				}
@@ -311,6 +312,7 @@ func (s *resolver) paginate(handles string, args ...any) (*pagination.Paginator[
 	if err != nil {
 		return nil, err
 	}
+	s.preload(page.Items())
 	return page.WithQueryString().Map(func(e models.Entry) *Entry { return s.entry(e) }), nil
 }
 

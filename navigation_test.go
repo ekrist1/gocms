@@ -28,7 +28,7 @@ func navApp(t *testing.T) *laraveltest.Client {
 	client := laraveltest.New(t, laravel.Options{
 		Drivers:  testDrivers,
 		Views:    fstest.MapFS{"pages/show.html": &fstest.MapFile{Data: []byte(navView)}},
-		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) { cfg.AssetDisk = "public" })},
+		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) { cfg.APIPublicRead = true; cfg.AssetDisk = "public" })},
 	}, laraveltest.Env(map[string]string{"DATABASE_URL": testDatabase()}), laraveltest.RefreshDatabase, laraveltest.FakeDisk("public"))
 	create(t, client, models.Collection{Handle: "pages", Title: "Pages", Settings: db.NewJSON(models.CollectionSettings{Dated: true, FutureDateBehavior: "private"})})
 	for _, p := range []struct {

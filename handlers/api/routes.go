@@ -42,45 +42,42 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		readRouter = base.Middleware(auth.Authenticate{})
 	}
 	readRouter.Group(func(r *routing.Router) {
-		r.Get("/collections", cols.IndexCollections).Name("collections.index")
-		r.Get("/collections/{collection}", cols.ShowCollection).Name("collections.show")
 		r.Get("/collections/{collection}/entries", cols.IndexEntries).Name("entries.index")
 		r.Get("/collections/{collection}/entries/{entry}", cols.ShowEntry).Name("entries.show")
 		r.Get("/collections/{collection}/tree", cols.ShowTree).Name("collections.tree.show")
 
-		r.Get("/taxonomies", tax.IndexTaxonomies).Name("taxonomies.index")
-		r.Get("/taxonomies/{taxonomy}", tax.ShowTaxonomy).Name("taxonomies.show")
 		r.Get("/taxonomies/{taxonomy}/terms", tax.IndexTerms).Name("terms.index")
 		r.Get("/taxonomies/{taxonomy}/terms/{term}", tax.ShowTerm).Name("terms.show")
-
-		r.Get("/globals", globs.IndexGlobals).Name("globals.index")
-		r.Get("/globals/{global}", globs.ShowGlobal).Name("globals.show")
 
 		r.Get("/navigation", navs.IndexNavigation).Name("navigation.index")
 		r.Get("/navigation/{navigation}", navs.ShowNavigation).Name("navigation.show")
 
-		r.Get("/blueprints", bps.IndexBlueprints).Name("blueprints.index")
-		r.Get("/blueprints/{blueprint}", bps.ShowBlueprint).Name("blueprints.show")
-		r.Get("/fieldsets", bps.IndexFieldsets).Name("fieldsets.index")
-		r.Get("/fieldsets/{fieldset}", bps.ShowFieldset).Name("fieldsets.show")
-		r.Get("/sets", bps.IndexSets).Name("sets.index")
-		r.Get("/sets/{set}", bps.ShowSet).Name("sets.show")
-
-		r.Get("/assets/containers", ast.IndexContainers).Name("assets.containers.index")
-		r.Get("/assets/containers/{container}", ast.ShowContainer).Name("assets.containers.show")
-		r.Get("/assets/{container}", ast.IndexAssets).Name("assets.index")
-		r.Get("/assets/{container}/{path...}", ast.ShowAsset).Name("assets.show")
-
 		r.Get("/collections/{collection}/entries/{entry}/seo", seoCtrl.EntrySEO).Name("entries.seo")
 		r.Get("/taxonomies/{taxonomy}/terms/{term}/seo", seoCtrl.TermSEO).Name("terms.seo")
-		r.Get("/seo", seoCtrl.IndexSEO).Name("seo.index")
-		r.Get("/seo/{handle}", seoCtrl.ShowSEO).Name("seo.show")
-		r.Get("/redirects", seoCtrl.IndexRedirects).Name("redirects.index")
-		r.Get("/redirects/{redirect}", seoCtrl.ShowRedirect).Name("redirects.show")
 	})
 
 	// Authenticated write routes & user/role/group management
 	base.Middleware(auth.Authenticate{}).Group(func(r *routing.Router) {
+		r.Get("/collections", cols.IndexCollections).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("collections.index")
+		r.Get("/collections/{collection}", cols.ShowCollection).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("collections.show")
+		r.Get("/taxonomies", tax.IndexTaxonomies).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("taxonomies.index")
+		r.Get("/taxonomies/{taxonomy}", tax.ShowTaxonomy).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("taxonomies.show")
+		r.Get("/globals", globs.IndexGlobals).Middleware(middleware.RequirePermission{Permission: "edit globals"}).Name("globals.index")
+		r.Get("/globals/{global}", globs.ShowGlobal).Middleware(middleware.RequirePermission{Permission: "edit globals"}).Name("globals.show")
+		r.Get("/blueprints", bps.IndexBlueprints).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.index")
+		r.Get("/blueprints/{blueprint}", bps.ShowBlueprint).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("blueprints.show")
+		r.Get("/fieldsets", bps.IndexFieldsets).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("fieldsets.index")
+		r.Get("/fieldsets/{fieldset}", bps.ShowFieldset).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("fieldsets.show")
+		r.Get("/sets", bps.IndexSets).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("sets.index")
+		r.Get("/sets/{set}", bps.ShowSet).Middleware(middleware.RequirePermission{Permission: "configure blueprints"}).Name("sets.show")
+		r.Get("/assets/containers", ast.IndexContainers).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("assets.containers.index")
+		r.Get("/assets/containers/{container}", ast.ShowContainer).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("assets.containers.show")
+		r.Get("/assets/{container}", ast.IndexAssets).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("assets.index")
+		r.Get("/assets/{container}/{path...}", ast.ShowAsset).Middleware(middleware.RequirePermission{Permission: "access cp"}).Name("assets.show")
+		r.Get("/seo", seoCtrl.IndexSEO).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.index")
+		r.Get("/seo/{handle}", seoCtrl.ShowSEO).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.show")
+		r.Get("/redirects", seoCtrl.IndexRedirects).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.index")
+		r.Get("/redirects/{redirect}", seoCtrl.ShowRedirect).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.show")
 		r.Get("/me", usr.Me).Name("me")
 		r.Post("/tokens", usr.StoreToken).Name("tokens.store")
 

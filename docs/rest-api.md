@@ -14,11 +14,13 @@ A token has the permissions of its user. Use a separate user with a limited role
 
 ## What is public
 
-With `CMS_API_PUBLIC_READ=true`, which is the default, anyone can read collections, public entries, taxonomies, terms, globals, menus, blueprints, fieldsets, shared sets, asset listings, SEO settings and redirects. Don't keep secrets in globals or unused fields.
+All endpoints require a bearer token by default. Set `CMS_API_PUBLIC_READ=true` to allow delivery GETs for published public entries, collection trees, terms, navigation and resolved page metadata. Management resources still require a token with the relevant permission. For example, reading SEO defaults needs `manage seo`.
 
-Drafts, and entries their collection hides as [scheduled or expired](content-modelling.md#scheduling), are left out, also from a collection's tree. So are [protected entries](content-access.md), for everyone.
+In the blueprint editor, turn on **Include in delivery API** for each field to publish. In raw definitions, put `"api_visible": true` inside the field configuration. Only the top-level title defaults to visible. Set it to false to hide it. Groups, grids and sets require visibility on both the parent and each child. Undeclared values stay private. Review SEO mappings separately because the resolved title, social fields and structured data are public output.
 
-Set it to `false` to require a token for all of it. 
+Delivery excludes drafts, private scheduled or expired entries and protected entries. Filters are limited to `slug`, `id`, `uri` and `date`. Sort on `slug`, `id`, `date`, `created_at`, `updated_at` or `order`. The custom-field query examples below require management access.
+
+When updating an entry, include the integer `version` from its management response. HTTP 409 means someone changed it. Reload and merge changes before retrying. Omitting the version uses the record read at the start of the request and cannot detect earlier edits.
 
 Tokens of users with `access cp` can also read drafts, hidden entries and protected entries. Protected entries have who can see them in `access`, which you can also set: one or more [rules and groups](content-access.md) with commas between, such as `members,group:gold`, or `public`, or empty to follow the collection.
 

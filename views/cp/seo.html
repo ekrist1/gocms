@@ -6,18 +6,20 @@
  <h1>SEO defaults</h1>
  <a class="link" href="{{.CPPrefix}}/seo/reports?site={{.Locale}}">Reports and 404s</a>
 </div>
-<form method="GET" action="{{.CPPrefix}}/seo" class="input-action">
- <select class="control" name="site" aria-label="Site">{{range .Locales}}<option value="{{.}}" {{if eq . $.Locale}}selected{{end}}>{{.}}</option>{{end}}</select>
- <select class="control" name="scope" aria-label="Scope">{{range $key,$label := .Scopes}}<option value="{{$key}}" {{if eq $key $.Scope}}selected{{end}}>{{$label}}</option>{{end}}</select>
+<form method="GET" action="{{.CPPrefix}}/seo" class="seo-scope">
+ <label>Site<select class="control" name="site" aria-label="Site">{{range .Locales}}<option value="{{.}}" {{if eq . $.Locale}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+ <label>Settings for<select class="control" name="scope" aria-label="Scope">{{range $key,$label := .Scopes}}<option value="{{$key}}" {{if eq $key $.Scope}}selected{{end}}>{{$label}}</option>{{end}}</select></label>
  <button class="secondary">Load defaults</button>
 </form>
-<form method="POST" action="{{.CPPrefix}}/seo{{.Query}}" class="settings-form" x-data="seo" data-image="{{.SiteSEO.OGImage}}" data-image-url="{{.ImageURL}}" data-site="{{.SiteName}}" :data-dirty="dirty" @input="read();dirty=true" @change="read();dirty=true" @discard="dirty=false" data-cp-async>
+<form method="POST" action="{{.CPPrefix}}/seo{{.Query}}" class="settings-form seo-defaults" x-data="seo" data-x-image="{{.SiteSEO.TwitterImage}}" data-x-image-url="{{.XImageURL}}" data-image="{{.SiteSEO.OGImage}}" data-image-url="{{.ImageURL}}" data-site="{{.SiteName}}" :data-dirty="dirty" @input="read();dirty=true" @change="read();dirty=true" @discard="dirty=false" data-cp-async>
   {{csrfField}}
-  <div class="page-heading">
-    <h2>{{index .Scopes .Scope}} · {{.Locale}}</h2>
+  <div class="seo-context">
+    <div>
+      <h2>{{index .Scopes .Scope}} · {{.Locale}}</h2>
+      <p class="hint">{{if eq .Scope "site"}}Collections, taxonomies and individual pages can override these site defaults.{{else}}Leave a field blank to use the site default. Individual pages can override these settings.{{end}}</p>
+    </div>
     <button data-cp-save type="submit" class="primary">Save changes</button>
   </div>
-  <p class="hint values-note">Blank fields inherit the next available default. Individual pages can override these settings.</p>
 
   <div class="seo-samples" aria-label="Preview">
     <div>
@@ -29,31 +31,46 @@
       </div>
     </div>
     <div>
-      <h2>When shared</h2>
-      <div class="seo-card" :class="v.twitter_card==='summary'&&'small'">
-        <div class="seo-picture"><img alt="" x-show="picture" :src="picture||null"><cms-icon name="Image" x-show="!picture"></cms-icon></div>
-        <div><small x-text="v.site_name||$root.dataset.site"></small><strong x-text="v['extra[twitter_title]']||v['extra[og_title]']||title"></strong><p x-text="v['extra[twitter_description]']||v['extra[og_description]']||v.description"></p></div>
+      <h2>When shared <button type="button" class="link" @click="onX=!onX" x-text="onX?'Show Open Graph':'Show X card'"></button></h2>
+      <div class="seo-card" :class="onX && picture && v.twitter_card==='summary'&&'small'">
+        <div class="seo-picture" x-show="picture" x-cloak><img alt="" :src="picture||null"></div>
+        <div><small x-text="v.site_name||$root.dataset.site"></small><strong x-text="onX && v['extra[twitter_title]']||v['extra[og_title]']||title"></strong><p x-text="onX && v['extra[twitter_description]']||v['extra[og_description]']||v.description"></p></div>
       </div>
     </div>
   </div>
 
   <section class="setting-group">
     <h2>Field mapping</h2>
-    <p class="hint">Enter blueprint field handles to use their values before the fixed defaults below.</p>
-    <label class="setting"><span>Title field</span><input class="control" name="extra[title_field]" value="{{.SiteSEO.TitleField}}"></label>
-    <label class="setting"><span>Description field</span><input class="control" name="extra[description_field]" value="{{.SiteSEO.DescriptionField}}"></label>
-    <label class="setting"><span>Image field</span><input class="control" name="extra[image_field]" value="{{.SiteSEO.ImageField}}"></label>
+    <p class="hint seo-intro">Optional. Copy field handles from your blueprint. When a field has a value, it takes priority over the default below.</p>
+    <label class="setting"><span>Title field<small>Use a short headline from each page.</small></span><input class="control" name="extra[title_field]" placeholder="title" value="{{.SiteSEO.TitleField}}"></label>
+    <label class="setting"><span>Description field<small>Choose a plain-text summary of the page.</small></span><input class="control" name="extra[description_field]" placeholder="excerpt" value="{{.SiteSEO.DescriptionField}}"></label>
+    <label class="setting"><span>Image field<small>Choose an asset field for the sharing image.</small></span><input class="control" name="extra[image_field]" placeholder="hero_image" value="{{.SiteSEO.ImageField}}"></label>
   </section>
   <section class="setting-group"><h2>Search results</h2>
-    <label class="setting"><span>Default title</span><input class="control" name="extra[title]" value="{{.SiteSEO.Title}}"></label>
-    <label class="setting"><span>Canonical URL or current</span><input class="control" name="extra[canonical_mode]" value="{{.SiteSEO.CanonicalMode}}"></label>
+    <label class="setting"><span>Default title<small>Leave blank to use each page’s title. A fixed title can give many pages the same name.</small></span><input class="control" name="extra[title]" placeholder="Latest news" value="{{.SiteSEO.Title}}"></label>
+    {{$canonical := .SiteSEO.CanonicalMode}}
+    {{$custom := and (ne $canonical "") (ne $canonical "current")}}
+    <div class="setting" x-data="{ custom: {{if $custom}}true{{else}}false{{end}} }">
+      <label for="canonical-choice">Canonical URL<small>Tell search engines which URL to show for duplicate pages. Most sites should use each page’s own URL.</small></label>
+      <div class="seo-canonical">
+        <select id="canonical-choice" class="control" name="canonical_choice" @change="custom=$el.value==='custom'">
+          <option value="inherit" {{if not $canonical}}selected{{end}}>{{if eq .Scope "site"}}Default (each page’s URL){{else}}Inherit site default{{end}}</option>
+          {{if or (ne .Scope "site") (eq $canonical "current")}}<option value="current" {{if eq $canonical "current"}}selected{{end}}>Use each page’s URL</option>{{end}}
+          <option value="custom" {{if $custom}}selected{{end}}>Use one fixed URL</option>
+        </select>
+        <label x-show="custom" x-cloak>Preferred URL
+          <input class="control" name="extra[canonical_mode]" :disabled="!custom" :required="custom" value="{{if $custom}}{{$canonical}}{{end}}" placeholder="https://example.com/original">
+          <small class="warn">All pages using this default will point to the same URL.</small>
+        </label>
+      </div>
+    </div>
 
-    <label class="setting"><span>Site name<small>Follows the title of each page.</small></span><input class="control" name="site_name" value="{{.SiteSEO.SiteName}}" placeholder="{{.SiteName}}"></label>
+    <label class="setting"><span>Site name<small>Appears after the page title when no title template is set.</small></span><input class="control" name="site_name" value="{{.SiteSEO.SiteName}}" placeholder="{{.SiteName}}"></label>
 
-    <label class="setting"><span>Title template<small>%s is the page’s title. Empty it to use the separator and site name.</small></span><input class="control" name="template[title]" value="{{.SiteSEO.TitleTemplate}}"></label>
-    <label class="setting"><span>Separator<small>Goes between the two.</small></span><input class="control seo-separator" name="title_separator" value="{{.SiteSEO.TitleSeparator}}" placeholder="·"></label>
-    <label class="setting"><span>Description<small>Used before the automatic excerpt. Aim for 70–160 characters.</small></span><span><textarea class="control" name="description" rows="3">{{.SiteSEO.Description}}</textarea><small x-show="v.description" x-text="(v.description||'').length+' characters'"></small></span></label>
-    <label class="setting"><span>Search engines<small>What they are asked to do.</small></span><span><select class="control" name="robots">
+    <label class="setting"><span>Title template<small>Use %s exactly once for the page title. A template replaces the separator and site name.</small></span><input class="control" name="template[title]" placeholder="%s | {{.SiteName}}" value="{{.SiteSEO.TitleTemplate}}"></label>
+    <label class="setting"><span>Separator<small>Separates the page title from the site name.</small></span><input class="control seo-separator" name="title_separator" value="{{.SiteSEO.TitleSeparator}}" placeholder="·"></label>
+    <label class="setting"><span>Description<small>Used before the automatic excerpt. Aim for 70–160 characters.</small></span><span><textarea class="control" name="description" placeholder="Explore travel guides, local stories and practical tips for your next visit." rows="3">{{.SiteSEO.Description}}</textarea><small x-show="v.description" x-text="(v.description||'').length+' characters'"></small></span></label>
+    <label class="setting"><span>Search engines<small>Choose whether search engines may list these pages and follow their links.</small></span><span><select class="control" name="robots">
       <option value="">Inherit</option>{{$known := false}}{{range $value, $label := .RobotsChoices}}{{if eq $value $robots}}{{$known = true}}{{end}}{{end}}
       {{if and $robots (not $known)}}<option value="{{$robots}}" selected>{{$robots}}</option>{{end}}
       {{range $value, $label := .RobotsChoices}}<option value="{{$value}}"{{if eq $value $robots}} selected{{end}}>{{$label}}</option>{{end}}
@@ -62,55 +79,57 @@
 
   <section class="setting-group">
     <h2>Sharing</h2>
-    <label class="setting"><span>Open Graph type</span><input class="control" name="extra[og_type]" value="{{.SiteSEO.OGType}}"></label>
-    <label class="setting"><span>Sharing title</span><input class="control" name="extra[og_title]" value="{{.SiteSEO.OGTitle}}"></label>
-    <label class="setting"><span>Sharing description</span><input class="control" name="extra[og_description]" value="{{.SiteSEO.OGDescription}}"></label>
-    <label class="setting"><span>Image alternative text</span><input class="control" name="extra[og_image_alt]" value="{{.SiteSEO.OGImageAlt}}"></label>
-    <label class="setting"><span>X title</span><input class="control" name="extra[twitter_title]" value="{{.SiteSEO.TwitterTitle}}"></label>
-    <label class="setting"><span>X description</span><input class="control" name="extra[twitter_description]" value="{{.SiteSEO.TwitterDescription}}"></label>
-    <label class="setting"><span>X image</span><input class="control" name="extra[twitter_image]" value="{{.SiteSEO.TwitterImage}}"></label>
-
-    <div class="setting"><span>Image<small>For pages without an image of their own. 1200 × 630 pixels works everywhere.</small></span>
-      <div class="input-action" x-data="assetInput"><input x-ref="input" name="og_image" value="{{.SiteSEO.OGImage}}" placeholder="Choose one, or https://…" aria-label="Sharing image" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
+    <label class="setting"><span>Open Graph type<small>Use website for general pages or article for blog posts.</small></span><input class="control" name="extra[og_type]" list="og-types" placeholder="website" value="{{.SiteSEO.OGType}}"></label>
+    <datalist id="og-types"><option value="website"></option><option value="article"></option><option value="profile"></option></datalist>
+    <label class="setting"><span>Sharing title<small>Leave blank to use the search result title.</small></span><input class="control" name="extra[og_title]" placeholder="Explore our city guides" value="{{.SiteSEO.OGTitle}}"></label>
+    <label class="setting"><span>Sharing description<small>A short summary for shared links. Leave blank to use the search description.</small></span><input class="control" name="extra[og_description]" placeholder="Discover local tips for your next trip." value="{{.SiteSEO.OGDescription}}"></label>
+    <label class="setting"><span>Image alternative text<small>Describe the sharing image for people who cannot see it.</small></span><input class="control" name="extra[og_image_alt]" placeholder="Fishing boats in Bergen harbour" value="{{.SiteSEO.OGImageAlt}}"></label>
+    <div class="setting"><span>Sharing image<small>Used when a page has no image of its own. Try 1200 × 630 pixels.</small></span>
+      <div class="input-action" x-data="assetInput"><input x-ref="input" name="og_image" value="{{.SiteSEO.OGImage}}" placeholder="Browse or paste an image URL" aria-label="Sharing image" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
     </div>
+    <label class="setting"><span>X title<small>Leave blank to use the sharing title.</small></span><input class="control" name="extra[twitter_title]" placeholder="City guides for your next trip" value="{{.SiteSEO.TwitterTitle}}"></label>
+    <label class="setting"><span>X description<small>Leave blank to use the sharing description.</small></span><input class="control" name="extra[twitter_description]" placeholder="Find local favourites in every city." value="{{.SiteSEO.TwitterDescription}}"></label>
+    <label class="setting"><span>X image<small>Use an asset reference or image URL. Leave blank to use the sharing image.</small></span><input class="control" name="extra[twitter_image]" placeholder="media::social/cover.jpg" value="{{.SiteSEO.TwitterImage}}"></label>
+
     <label class="setting"><span>Card on X<small>How large the image is shown.</small></span><select class="control" name="twitter_card">
       <option value="">Inherit</option>{{if and $card (ne $card "summary") (ne $card "summary_large_image")}}<option value="{{$card}}" selected>{{$card}}</option>{{end}}
       <option value="summary_large_image"{{if eq $card "summary_large_image"}} selected{{end}}>Large image</option><option value="summary"{{if eq $card "summary"}} selected{{end}}>Small image</option>
     </select></label>
-    <label class="setting"><span>Account on X</span><input class="control" name="twitter_handle" value="{{.SiteSEO.TwitterHandle}}" placeholder="@name"></label>
+    <label class="setting"><span>Account on X<small>Enter the site’s username, including the @ sign.</small></span><input class="control" name="twitter_handle" value="{{.SiteSEO.TwitterHandle}}" placeholder="@name"></label>
   </section>
 
   <section class="setting-group">
     <h2>Sitemap</h2>
-    <label class="setting"><span>Include pages</span><select class="control" name="extra[sitemap_enabled]"><option value=""{{if eq .Sitemap ""}} selected{{end}}>Inherit</option><option value="true"{{if eq .Sitemap "true"}} selected{{end}}>Include</option><option value="false"{{if eq .Sitemap "false"}} selected{{end}}>Exclude</option></select></label>
-    <label class="setting"><span>Priority (0–1)</span><input class="control" name="extra[sitemap_priority]" value="{{.SiteSEO.SitemapPriority}}"></label>
-    <label class="setting"><span>Change frequency</span><select class="control" name="extra[sitemap_changefreq]"><option value=""{{if eq .SiteSEO.SitemapChangeFreq ""}} selected{{end}}>Inherit</option><option value="always"{{if eq .SiteSEO.SitemapChangeFreq "always"}} selected{{end}}>Always</option><option value="hourly"{{if eq .SiteSEO.SitemapChangeFreq "hourly"}} selected{{end}}>Hourly</option><option value="daily"{{if eq .SiteSEO.SitemapChangeFreq "daily"}} selected{{end}}>Daily</option><option value="weekly"{{if eq .SiteSEO.SitemapChangeFreq "weekly"}} selected{{end}}>Weekly</option><option value="monthly"{{if eq .SiteSEO.SitemapChangeFreq "monthly"}} selected{{end}}>Monthly</option><option value="yearly"{{if eq .SiteSEO.SitemapChangeFreq "yearly"}} selected{{end}}>Yearly</option><option value="never"{{if eq .SiteSEO.SitemapChangeFreq "never"}} selected{{end}}>Never</option></select></label>
+    <label class="setting"><span>Include pages<small>Choose whether eligible pages appear in sitemap.xml. Pages marked noindex are always excluded.</small></span><select class="control" name="extra[sitemap_enabled]"><option value=""{{if eq .Sitemap ""}} selected{{end}}>Inherit</option><option value="true"{{if eq .Sitemap "true"}} selected{{end}}>Include</option><option value="false"{{if eq .Sitemap "false"}} selected{{end}}>Exclude</option></select></label>
+    <label class="setting"><span>Priority (0–1)<small>Relative importance within the site. Use 0.5 for a typical page.</small></span><input class="control" name="extra[sitemap_priority]" inputmode="decimal" placeholder="0.5" value="{{.SiteSEO.SitemapPriority}}"></label>
+    <label class="setting"><span>Change frequency<small>How often these pages typically change. This is a hint for crawlers.</small></span><select class="control" name="extra[sitemap_changefreq]"><option value=""{{if eq .SiteSEO.SitemapChangeFreq ""}} selected{{end}}>Inherit</option><option value="always"{{if eq .SiteSEO.SitemapChangeFreq "always"}} selected{{end}}>Always</option><option value="hourly"{{if eq .SiteSEO.SitemapChangeFreq "hourly"}} selected{{end}}>Hourly</option><option value="daily"{{if eq .SiteSEO.SitemapChangeFreq "daily"}} selected{{end}}>Daily</option><option value="weekly"{{if eq .SiteSEO.SitemapChangeFreq "weekly"}} selected{{end}}>Weekly</option><option value="monthly"{{if eq .SiteSEO.SitemapChangeFreq "monthly"}} selected{{end}}>Monthly</option><option value="yearly"{{if eq .SiteSEO.SitemapChangeFreq "yearly"}} selected{{end}}>Yearly</option><option value="never"{{if eq .SiteSEO.SitemapChangeFreq "never"}} selected{{end}}>Never</option></select></label>
   </section>
   <section class="setting-group">
     <h2>Structured data</h2>
-    <label class="setting"><span>Custom JSON-LD<small>Enter one object with an @type. Schema.org context is added automatically.</small></span><textarea class="control font-mono" name="extra[json_ld]" rows="5">{{.Structured}}</textarea></label>
+    <label class="setting"><span>Custom JSON-LD<small>Enter one object with an @type. Schema.org context is added automatically.</small></span><textarea class="control font-mono" name="extra[json_ld]" placeholder="{&quot;@type&quot;: &quot;WebSite&quot;, &quot;name&quot;: &quot;North Coast Travel&quot;}" rows="5">{{.Structured}}</textarea></label>
     {{if eq .Scope "site"}}
-    <label class="setting"><span>Site identity</span><select class="control" name="extra[identity_type]"><option value=""{{if eq .SiteSEO.IdentityType ""}} selected{{end}}>None</option><option value="Organization"{{if eq .SiteSEO.IdentityType "Organization"}} selected{{end}}>Organization</option><option value="Person"{{if eq .SiteSEO.IdentityType "Person"}} selected{{end}}>Person</option></select></label>
-    <label class="setting"><span>Name</span><input class="control" name="extra[identity_name]" value="{{.SiteSEO.IdentityName}}"></label>
-    <label class="setting"><span>Logo or portrait URL</span><input class="control" name="extra[identity_logo]" value="{{.SiteSEO.IdentityLogo}}"></label>
-    <label class="setting"><span>Breadcrumbs from URL paths</span><select class="control" name="extra[breadcrumbs]"><option value="false">Off</option><option value="true"{{if .SiteSEO.Breadcrumbs}} selected{{end}}>On</option></select></label>
+    <label class="setting"><span>Site identity<small>Choose who publishes the site to add their details to structured data.</small></span><select class="control" name="extra[identity_type]"><option value=""{{if eq .SiteSEO.IdentityType ""}} selected{{end}}>None</option><option value="Organization"{{if eq .SiteSEO.IdentityType "Organization"}} selected{{end}}>Organization</option><option value="Person"{{if eq .SiteSEO.IdentityType "Person"}} selected{{end}}>Person</option></select></label>
+    <label class="setting"><span>Name<small>Public name of the organisation or person behind the site.</small></span><input class="control" name="extra[identity_name]" placeholder="North Coast Travel" value="{{.SiteSEO.IdentityName}}"></label>
+    <label class="setting"><span>Logo or portrait URL<small>Use a public image URL or an asset reference.</small></span><input class="control" name="extra[identity_logo]" placeholder="https://example.com/logo.png" value="{{.SiteSEO.IdentityLogo}}"></label>
+    <label class="setting"><span>Breadcrumbs from URL paths<small>Generate structured navigation from the segments of each page URL.</small></span><select class="control" name="extra[breadcrumbs]"><option value="false">Off</option><option value="true"{{if .SiteSEO.Breadcrumbs}} selected{{end}}>On</option></select></label>
     {{end}}
   </section>
   {{if eq .Scope "site"}}
   <section class="setting-group">
     <h2>Verification tokens</h2>
-    <label class="setting"><span>Google</span><input class="control" name="extra[google_verification]" value="{{.SiteSEO.GoogleVerification}}"></label>
-    <label class="setting"><span>Bing</span><input class="control" name="extra[bing_verification]" value="{{.SiteSEO.BingVerification}}"></label>
-    <label class="setting"><span>Yandex</span><input class="control" name="extra[yandex_verification]" value="{{.SiteSEO.YandexVerification}}"></label>
+    <p class="hint seo-intro">Paste only the value inside the verification tag’s <code>content</code> attribute. Leave unused services blank.</p>
+    <label class="setting"><span>Google</span><input class="control" name="extra[google_verification]" placeholder="Google verification code" value="{{.SiteSEO.GoogleVerification}}"></label>
+    <label class="setting"><span>Bing</span><input class="control" name="extra[bing_verification]" placeholder="Bing verification code" value="{{.SiteSEO.BingVerification}}"></label>
+    <label class="setting"><span>Yandex</span><input class="control" name="extra[yandex_verification]" placeholder="Yandex verification code" value="{{.SiteSEO.YandexVerification}}"></label>
   </section>
   <section class="setting-group">
     <h2>URLs and crawlers</h2>
-    <label class="setting"><span>Trailing slash</span><select class="control" name="extra[trailing_slash]"><option value=""{{if eq .SiteSEO.TrailingSlash ""}} selected{{end}}>Leave unchanged</option><option value="add"{{if eq .SiteSEO.TrailingSlash "add"}} selected{{end}}>Always add</option><option value="remove"{{if eq .SiteSEO.TrailingSlash "remove"}} selected{{end}}>Always remove</option></select></label>
-    <label class="setting"><span>Redirect moved public entries</span><select class="control" name="extra[auto_redirects]"><option value="false">Off</option><option value="true"{{if .SiteSEO.AutoRedirects}} selected{{end}}>On</option></select></label>
-    <label class="setting"><span>Record missing paths (up to 1,000)</span><select class="control" name="extra[track404]"><option value="false">Off</option><option value="true"{{if .SiteSEO.Track404}} selected{{end}}>On</option></select></label>
-    <label class="setting"><span>humans.txt</span><textarea class="control font-mono" name="extra[humans_txt]" rows="4">{{.SiteSEO.HumansTxt}}</textarea></label>
+    <label class="setting"><span>Trailing slash<small>Choose whether page addresses end with a slash, such as /news/.</small></span><select class="control" name="extra[trailing_slash]"><option value=""{{if eq .SiteSEO.TrailingSlash ""}} selected{{end}}>Leave unchanged</option><option value="add"{{if eq .SiteSEO.TrailingSlash "add"}} selected{{end}}>Always add</option><option value="remove"{{if eq .SiteSEO.TrailingSlash "remove"}} selected{{end}}>Always remove</option></select></label>
+    <label class="setting"><span>Redirect moved public entries<small>Send visitors from an entry’s old address to its new one with a permanent redirect.</small></span><select class="control" name="extra[auto_redirects]"><option value="false">Off</option><option value="true"{{if .SiteSEO.AutoRedirects}} selected{{end}}>On</option></select></label>
+    <label class="setting"><span>Record missing paths (up to 1,000)<small>Log missing page addresses in Reports and 404s to help you find broken links.</small></span><select class="control" name="extra[track404]"><option value="false">Off</option><option value="true"{{if .SiteSEO.Track404}} selected{{end}}>On</option></select></label>
+    <label class="setting"><span>humans.txt<small>Optional public credits for the people who built the site.</small></span><textarea class="control font-mono" name="extra[humans_txt]" placeholder="Design and development by North Coast Studio" rows="4">{{.SiteSEO.HumansTxt}}</textarea></label>
     <div class="setting"><span>Sitemap<small>Made from your published pages.</small></span><a class="entry-url" href="/sitemap.xml" target="_blank" rel="noopener">/sitemap.xml <cms-icon name="ExternalLink"></cms-icon></a></div>
-    <label class="setting"><span>robots.txt<small>Leave it empty to use the built-in one.</small></span><textarea class="control font-mono" name="robots_txt" rows="4">{{.SiteSEO.RobotsTxt}}</textarea></label>
+    <label class="setting"><span>robots.txt<small>Custom crawler instructions replace the generated file. Leave blank to keep the default.</small></span><textarea class="control font-mono" name="robots_txt" placeholder="User-agent: *&#10;Allow: /" rows="4">{{.SiteSEO.RobotsTxt}}</textarea></label>
     <div class="setting"><span>Current robots.txt</span><a class="entry-url" href="/robots.txt" target="_blank" rel="noopener">/robots.txt <cms-icon name="ExternalLink"></cms-icon></a></div>
   </section>
 {{end}}

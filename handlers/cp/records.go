@@ -134,7 +134,7 @@ func (c *Controller) saveTerm(r *web.Request, tax models.Taxonomy, schema *bluep
 		return web.Text("Invalid form. Check the field values and try again.").WithStatus(422)
 	}
 	data := map[string]any{}
-	maps.Copy(data, term.Data.V)
+	maps.Copy(data, models.CloneData(term.Data.V))
 	slug := strings.TrimSpace(form.Slug)
 	errs, err := readRecord(r, form.FieldInput, schema, data, map[string]any{"slug": slug})
 	if err != nil {
@@ -188,19 +188,11 @@ func (c *Controller) globalPage(r *web.Request, set models.GlobalSet, schema *bl
 // until they are saved.
 func (c *Controller) globalRow(r *web.Request, handle string) (models.GlobalVariables, error) {
 	row, err := model.Query[models.GlobalVariables]().WhereEq("handle", handle).WhereEq("site", c.DefaultSite).First(r)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		row, err = models.GlobalVariables{Handle: handle, Site: c.DefaultSite}, nil
 	}
 	if row.Data.V == nil {
 		row.Data = db.NewJSON(map[string]any{})
 	}
 	return row, err
-}
-
-func (c *Controller) storeGlobal(r *web.Request, row models.GlobalVariables, data map[string]any) error {
-	if row.ID != 0 {
-		return model.Update(r, &row, db.Values{"data": db.NewJSON(data)})
-	}
-	row.Data = db.NewJSON(data)
-	return model.Create(r, &row)
 }

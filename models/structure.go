@@ -213,7 +213,13 @@ func (o *CollectionOrder) write(ctx context.Context, col *Collection, reroute bo
 					return ErrInvalidRoute
 				}
 				if !equalURI(e.URI, uri) {
+					moved := *e
+					moved.URI = uri
+					if err := redirectMovedEntry(ctx, col, &moved, e); err != nil {
+						return err
+					}
 					changes["uri"] = uri
+					changes["version"] = e.Version + 1
 				}
 				e.URI = uri
 			}

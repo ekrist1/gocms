@@ -82,6 +82,8 @@ export function checkSave(
       form,
       'Session expired. Copy your edits before signing in again.',
     )
+  else if (response.status === 409)
+    showProblem(form, 'This entry has changed. Copy your edits and reload before saving.')
   else if (response.status === 403)
     showProblem(form, 'You do not have permission to save these changes.')
   else return true

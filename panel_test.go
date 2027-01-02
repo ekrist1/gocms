@@ -205,9 +205,12 @@ func TestRolesAndUsersCannotEscalate(t *testing.T) {
 
 // Every permission a route asks for must be on the role screen.
 func TestRoutePermissionsAreRegistered(t *testing.T) {
-	nav, err := os.ReadFile("handlers/cp/nav.go")
-	if err != nil {
-		t.Fatal(err)
+	permissions := map[string]bool{}
+	client := newTestApp(t, nil)
+	for _, group := range panel.From(client.Context()).PermissionGroups() {
+		for _, permission := range group.Permissions {
+			permissions[permission.Handle] = true
+		}
 	}
 	for _, file := range []string{"handlers/cp/routes.go", "handlers/api/routes.go"} {
 		source, err := os.ReadFile(file)
@@ -215,7 +218,7 @@ func TestRoutePermissionsAreRegistered(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range regexp.MustCompile(`Permission: "([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
-			if !strings.Contains(string(nav), `allow("`+m[1]+`"`) {
+			if !permissions[m[1]] {
 				t.Errorf("%s uses %q, which roles can't grant", file, m[1])
 			}
 		}

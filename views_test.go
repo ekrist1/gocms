@@ -50,6 +50,7 @@ func TestTemplateAndLayoutSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	uri := "/news/a"
+	create(t, client, simpleBlueprint("collections.news", "long", blueprintField("title", "text", nil)))
 	entry := models.Entry{ID: "a", Site: "default", Collection: "news", Blueprint: "long", Slug: "a", URI: &uri, Published: true}
 	if err := model.Create(ctx, &entry); err != nil {
 		t.Fatal(err)

@@ -8,15 +8,11 @@ import (
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/images"
 	"github.com/ekrist1/gocms/seo"
+	"github.com/ekrist1/gocms/sites"
 )
 
 // Site describes a configured CMS site/locale (mirrors Statamic's config/statamic/sites.php).
-type Site struct {
-	Handle string `json:"handle"`
-	Name   string `json:"name"`
-	Locale string `json:"locale"`
-	URL    string `json:"url"`
-}
+type Site = sites.Site
 
 // View is a template or layout that people can choose in the Control Panel.
 type View = frontend.View
@@ -52,10 +48,10 @@ type Config struct {
 	// EnableAPI registers the REST API routes (CMS_API_ENABLED, default true).
 	EnableAPI bool
 
-	// APIPublicRead allows unauthenticated GET access to published collections, entries,
-	// taxonomies, terms, globals, and assets, matching Statamic's Content API.
+	// APIPublicRead allows unauthenticated GET access to published entries,
+	// terms, navigation and collection trees.
 	// Write routes, drafts, and users/roles/groups always require authentication.
-	// (CMS_API_PUBLIC_READ, default true).
+	// (CMS_API_PUBLIC_READ, default false).
 	APIPublicRead bool
 
 	// EnableFrontend registers the catch-all frontend content router for entries and terms,
@@ -70,7 +66,8 @@ type Config struct {
 	DefaultSite string
 
 	// Sites lists the configured sites for multi-site content localization.
-	Sites []Site
+	Sites        []Site
+	SiteResolver sites.Resolver
 
 	// AssetDisk is the default Laravel storage disk name for asset containers
 	// (CMS_ASSET_DISK, default "s3"). On Laravel Cloud, attach an Object Storage bucket
@@ -151,7 +148,7 @@ func configFromEnv(env *config.Env, appCfg *config.Config) Config {
 		APIPrefix:       normalizePrefix(env.String("CMS_API_PREFIX", "/cms")),
 		EnableCP:        env.Bool("CMS_CP_ENABLED", true),
 		EnableAPI:       env.Bool("CMS_API_ENABLED", true),
-		APIPublicRead:   env.Bool("CMS_API_PUBLIC_READ", true),
+		APIPublicRead:   env.Bool("CMS_API_PUBLIC_READ", false),
 		EnableFrontend:  env.Bool("CMS_FRONTEND_ENABLED", true),
 		EnableRedirects: env.Bool("CMS_REDIRECTS_ENABLED", true),
 		DefaultSite:     defaultSite,

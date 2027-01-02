@@ -27,7 +27,7 @@ type NavItem struct {
 
 // navigation returns a menu for cmsNav, or nothing if it doesn't exist.
 func (s *resolver) navigation(handle string) ([]*NavItem, error) {
-	tree, err := models.FindNavigation(s.ctx, handle, s.c.DefaultSite)
+	tree, err := models.FindNavigation(s.ctx, handle, s.site)
 	if db.IsNotFound(err) {
 		return nil, nil
 	}
@@ -36,8 +36,9 @@ func (s *resolver) navigation(handle string) ([]*NavItem, error) {
 	}
 	return s.resolveTree(tree.Tree.V)
 }
+
 func (s *resolver) resolveTree(nodes []models.TreeNode) ([]*NavItem, error) {
-	items, err := models.ResolveNavigation(s.ctx, nodes)
+	items, err := models.ResolveNavigation(s.ctx, nodes, s.site)
 	if err != nil {
 		return nil, err
 	}

@@ -27,19 +27,19 @@ func TestPreviewFullForm(t *testing.T) {
 	path := "/cp/collections/blog/entries/" + e.ID
 	cp.Get(path).AssertOK()
 	form := url.Values{
-		"blueprint":           {"blog"},
-		"field[title]":        {"Preview post"},
-		"field[excerpt]":      {""},
-		"json_field[content]": {`[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("Hello World ", 500) + `"}]}]`},
-		"json_field[tags]":    {`["golang"]`},
-		"seo[title]":          {""},
-		"seo[description]":    {""},
-		"seo[canonical_url]":  {""},
-		"seo[robots]":         {""},
-		"seo[image]":          {""},
-		"published":           {"true"},
-		"slug":                {e.Slug},
-		"date":                {"2027-01-01"},
+		"blueprint":                     {"blog"},
+		"field[title]":                  {"Preview post"},
+		"field[excerpt]":                {""},
+		"json_field[content]":           {`[{"type":"paragraph","content":[{"type":"text","text":"` + strings.Repeat("Hello World ", 500) + `"}]}]`},
+		"json_field[tags]":              {`["golang"]`},
+		"extension[seo][title]":         {""},
+		"extension[seo][description]":   {""},
+		"extension[seo][canonical_url]": {""},
+		"extension[seo][robots]":        {""},
+		"extension[seo][image]":         {""},
+		"published":                     {"true"},
+		"slug":                          {e.Slug},
+		"date":                          {"2027-01-01"},
 	}
 	res := cp.Post(path+"/preview", form)
 	res.AssertOK().AssertSee("Preview post").AssertSee("Hello World")

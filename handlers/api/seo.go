@@ -1,7 +1,6 @@
 package api
 
 import (
-	"net/http"
 	"strings"
 
 	"go.laravel.com/db"
@@ -9,6 +8,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/redirects"
 	"github.com/ekrist1/gocms/seo"
 )
 
@@ -64,6 +64,9 @@ func (c *SEOController) UpdateSEO(r *web.Request) *web.Response {
 		}
 		return Envelope(existing)
 	}
+	if !db.IsNotFound(err) {
+		return web.Fail(err)
+	}
 	rec := models.SEODefault{
 		Handle: handle,
 		Site:   site,
@@ -108,20 +111,11 @@ func (c *SEOController) StoreRedirect(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	in.Source = strings.TrimSpace(in.Source)
-	in.Destination = strings.TrimSpace(in.Destination)
-	if in.Source == "" {
-		return ErrorJSON(http.StatusUnprocessableEntity, "source is required")
+	rule := redirects.Form{Source: in.Source, Destination: in.Destination, MatchType: in.MatchType, Type: in.Type}
+	if problem := rule.Prepare(); problem != "" {
+		return ErrorJSON(422, problem)
 	}
-	if in.Type == 0 {
-		in.Type = http.StatusMovedPermanently
-	}
-	if in.Type != http.StatusGone && in.Destination == "" {
-		return ErrorJSON(http.StatusUnprocessableEntity, "destination is required unless type is 410")
-	}
-	if in.MatchType == "" {
-		in.MatchType = "exact"
-	}
+	in.Source, in.Destination, in.MatchType, in.Type = rule.Source, rule.Destination, rule.MatchType, rule.Type
 	enabled := true
 	if in.Enabled != nil {
 		enabled = *in.Enabled
@@ -170,6 +164,23 @@ func (c *SEOController) UpdateRedirect(r *web.Request) *web.Response {
 		vals["description"] = in.Description
 	}
 	if len(vals) > 0 {
+		rule := redirects.Form{Source: rec.Source, Destination: rec.Destination, MatchType: rec.MatchType, Type: rec.Type}
+		if in.Source != "" {
+			rule.Source = in.Source
+		}
+		if in.Destination != "" {
+			rule.Destination = in.Destination
+		}
+		if in.MatchType != "" {
+			rule.MatchType = in.MatchType
+		}
+		if in.Type != 0 {
+			rule.Type = in.Type
+		}
+		if problem := rule.Prepare(); problem != "" {
+			return ErrorJSON(422, problem)
+		}
+		vals["source"], vals["destination"], vals["type"], vals["match_type"] = rule.Source, rule.Destination, rule.Type, rule.MatchType
 		vals["entry_id"] = nil
 		if err := model.Update(r, &rec, vals); err != nil {
 			return web.Fail(err)

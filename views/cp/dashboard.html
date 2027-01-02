@@ -8,7 +8,7 @@
     <a href="{{.Link "/redirects"}}"><b>{{.Counts.Redirects}}</b><span>{{if eq .Counts.Redirects 1}}Redirect{{else}}Redirects{{end}}</span><small>{{.Counts.Users}} {{if eq .Counts.Users 1}}user{{else}}users{{end}}, {{.Counts.Blueprints}} {{if eq .Counts.Blueprints 1}}blueprint{{else}}blueprints{{end}}</small></a>
 </div>
 
-{{if .Can "manage seo"}}<div class="section-heading"><h2>SEO {{if .LatestSEO.ID}}· {{.LatestSEO.Grade}} · {{.LatestSEO.Score}}/100{{end}}</h2><a class="link" href="{{.CPPrefix}}/seo/reports">View reports</a></div>{{range .Misses}}<p class="hint">404 · {{.Path}} · {{.Hits}} hits</p>{{end}}{{end}}
+{{range .Widgets}}{{.HTML}}{{end}}
 <div class="section-heading">
     <h2>Recently updated</h2>
     <a href="{{.Link "/collections"}}" class="link">All collections</a>

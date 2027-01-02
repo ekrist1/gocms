@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
+	"go.laravel.com/pagination"
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
@@ -26,6 +27,8 @@ type UserRow struct {
 }
 
 type UsersPage struct {
+	Pager  *pagination.Paginator[models.User]
+	Search string
 	LayoutData
 	Users         []UserRow
 	Roles         []models.Role
@@ -52,18 +55,23 @@ func (c *Controller) UsersIndex(r *web.Request) *web.Response {
 }
 
 func (c *Controller) usersPage(r *web.Request, form UserForm, problem string) *web.Response {
-	users, err := model.Query[models.User]().OrderBy("name").Get(r)
+	q := model.Query[models.User]()
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	if search != "" {
+		q = q.WhereContains("name", search).OrWhereLike("email", "%"+search+"%", false)
+	}
+	listing, err := q.OrderBy("name").OrderBy("id").Paginate(r, r.Page(50))
 	if err != nil {
 		return web.Fail(err)
 	}
-	page := UsersPage{LayoutData: c.layout(r, "Users & tokens"), RoleTitles: map[string]string{}, Form: form, FormError: problem}
+	page := UsersPage{Pager: listing.WithQueryString(), Search: search, LayoutData: c.layout(r, "Users & tokens"), RoleTitles: map[string]string{}, Form: form, FormError: problem}
 	if page.Roles, err = model.Query[models.Role]().OrderBy("title").Get(r); err != nil {
 		return web.Fail(err)
 	}
 	for _, role := range page.Roles {
 		page.RoleTitles[role.Handle] = role.Title
 	}
-	for _, user := range users {
+	for _, user := range listing.Items() {
 		row := UserRow{User: user, Form: UserForm{ID: user.ID, Name: user.Name, Email: user.Email, Super: user.Super, Roles: user.Roles.V}}
 		if page.Can("edit users") {
 			if row.Editable, err = page.User.MayManage(r, user); err != nil {
@@ -371,4 +379,26 @@ func (c *Controller) RoleDelete(r *web.Request) *web.Response {
 	}
 	c.flash(r, "Role deleted.")
 	return web.Redirect(c.CPPrefix + "/roles")
+}
+
+func (c *Controller) TokenStore(r *web.Request) *web.Response {
+	user := auth.User[models.User](r)
+	if user == nil {
+		return web.Fail(auth.ErrUnauthenticated)
+	}
+	var form struct {
+		Name string `json:"name"`
+	}
+	_ = r.BindInto(&form)
+	name := strings.TrimSpace(form.Name)
+	if name == "" {
+		name = "CP API Token"
+	}
+	_, plain, err := models.CreateToken(r, user, c.TokenPrefix, name)
+	if err != nil {
+		return web.Fail(err)
+	}
+	r.Session().Flash("cms_new_token", plain)
+	c.flash(r, "API token created. Copy it now — it will only be shown once.")
+	return web.Redirect(c.CPPrefix + "/users")
 }

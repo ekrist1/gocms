@@ -100,9 +100,14 @@ func Reject(field, message string) error { return Rejection{field: {message}} }
 // from what they changed, unless the address was set by hand.
 func saving(ctx context.Context, col *Collection, e, previous *Entry, working bool, author string) error {
 	computed := e.ComputeURI(col)
-	automatic := e.URI == computed || e.URI != nil && computed != nil && *e.URI == *computed
+	automatic := equalURI(e.URI, computed)
+	// A host package may edit the slug on a loaded entry. Follow the route if
+	// the caller left its previously generated URI unchanged.
+	if previous != nil && equalURI(e.URI, previous.URI) && equalURI(previous.URI, previous.ComputeURI(col)) {
+		automatic = true
+	}
 	// Listeners get a copy of the data, so a stopped save leaves the caller's as it was.
-	data := maps.Clone(e.Data.V)
+	data := CloneData(e.Data.V)
 	if data == nil {
 		data = map[string]any{}
 	}
@@ -134,9 +139,16 @@ func saved(ctx context.Context, col *Collection, e, previous *Entry, author stri
 	return nil
 }
 
-// Keep automatic redirects attached to the entry across repeated moves.
-// A manual rule always wins, and moving back releases the original path.
+// EntryRouteChanged includes changes made by collection and structure updates.
+type EntryRouteChanged struct{ Entry, Previous Entry }
+
+// Keep automatic redirects attached across repeated moves.
 func redirectMovedEntry(ctx context.Context, col *Collection, e, prev *Entry) error {
+	if prev != nil && !equalURI(e.URI, prev.URI) {
+		if err := event.Dispatch(ctx, EntryRouteChanged{*e, *prev}); err != nil {
+			return err
+		}
+	}
 	if e.URI == nil || *e.URI == "" || e.ComputeStatus(col, time.Now()) != "published" || e.Protection(col) != "" {
 		return nil
 	}
@@ -158,7 +170,9 @@ func redirectMovedEntry(ctx context.Context, col *Collection, e, prev *Entry) er
 		return nil
 	}
 	note := "Moved entry " + e.ID
-	rules, err := model.Query[Redirect]().WhereEq("site", e.Site).WhereEq("match_type", "exact").WhereNotNull("entry_id").Get(ctx)
+	rules, err := model.Query[Redirect]().WhereEq("site", e.Site).WhereEq("match_type", "exact").WhereNotNull("entry_id").WhereGroup(func(q *model.Builder[Redirect]) *model.Builder[Redirect] {
+		return q.WhereEq("entry_id", e.ID).OrWhereRaw("lower(source) = lower(?)", next)
+	}).Get(ctx)
 	if err != nil {
 		return err
 	}
@@ -177,9 +191,44 @@ func redirectMovedEntry(ctx context.Context, col *Collection, e, prev *Entry) er
 	if prev == nil || prev.URI == nil || prev.ComputeStatus(col, time.Now()) != "published" || prev.Protection(col) != "" || *prev.URI == "" || strings.EqualFold(*prev.URI, next) {
 		return nil
 	}
-	n, err := model.Query[Redirect]().WhereEq("source", *prev.URI).Count(ctx)
+	n, err := model.Query[Redirect]().WhereEq("source", *prev.URI).WhereGroup(func(q *model.Builder[Redirect]) *model.Builder[Redirect] {
+		return q.WhereNull("site").OrWhereEq("site", "").OrWhereEq("site", e.Site)
+	}).Count(ctx)
 	if err != nil || n > 0 {
 		return err
 	}
 	return model.Create(ctx, &Redirect{EntryID: &e.ID, Source: *prev.URI, Destination: next, Site: &e.Site, Description: &note, MatchType: "exact", Enabled: true, Type: 301})
+}
+
+// CloneData isolates nested grids, sets and rich text from rejected changes.
+func CloneData(data map[string]any) map[string]any {
+	out := maps.Clone(data)
+	for k, v := range out {
+		out[k] = cloneValue(v)
+	}
+	return out
+}
+
+func cloneValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		return CloneData(x)
+	case []any:
+		out := slices.Clone(x)
+		for i, v := range x {
+			out[i] = cloneValue(v)
+		}
+		return out
+	case []string:
+		return slices.Clone(x)
+	case map[string]string:
+		return maps.Clone(x)
+	case []map[string]any:
+		out := slices.Clone(x)
+		for i, v := range x {
+			out[i] = CloneData(v)
+		}
+		return out
+	}
+	return v
 }

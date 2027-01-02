@@ -83,8 +83,9 @@ func (rules AccessRules) Find(handle string) (AccessRule, bool) {
 
 // visitor remembers what the rules answered during one request.
 type visitor struct {
-	mu      sync.Mutex
-	answers map[string]bool
+	resolver *resolver
+	mu       sync.Mutex
+	answers  map[string]bool
 	// What the application answered about the groups, once asked
 	groups   []string
 	groupErr error

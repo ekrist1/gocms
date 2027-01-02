@@ -28,7 +28,7 @@ type navigationPayload struct {
 // serializeNavigation gives the items ready to show, and to users also the tree
 // as it is stored, which can name entries that visitors can't see.
 func serializeNavigation(r *web.Request, menu models.Tree) (map[string]any, error) {
-	items, err := models.ResolveNavigation(r, menu.Tree.V)
+	items, err := models.ResolveNavigation(r, menu.Tree.V, menu.Site)
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +47,15 @@ func serializeNavigation(r *web.Request, menu models.Tree) (map[string]any, erro
 	}
 	if all {
 		out["tree"] = menu.Tree.V
+	} else {
+		var strip func([]models.NavItem)
+		strip = func(nodes []models.NavItem) {
+			for i := range nodes {
+				nodes[i].Data = nil
+				strip(nodes[i].Children)
+			}
+		}
+		strip(items)
 	}
 	return out, nil
 }

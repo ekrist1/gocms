@@ -15,6 +15,7 @@ import './nested-field.ts'
 import './relation-field.ts'
 import { naming, redirects, seo, terms, users } from './forms.ts'
 import globals from './globals.ts'
+import seoPreview from './seo-preview.ts'
 import publish from './publish.ts'
 // Last, because it builds the fields on the page with everything above.
 import './form-control.ts'
@@ -28,6 +29,7 @@ declare global {
 
 Alpine.data('globals', globals)
 Alpine.data('publish', publish)
+Alpine.data('seoPreview', seoPreview)
 Alpine.data('naming', naming)
 Alpine.data('redirects', redirects)
 Alpine.data('terms', terms)

@@ -29,7 +29,7 @@ func templateApp(t *testing.T, pages map[string]string) *laraveltest.Client {
 	return laraveltest.New(t, laravel.Options{
 		Drivers:  testDrivers,
 		Views:    views,
-		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) { cfg.AssetDisk = "public" })},
+		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) { cfg.APIPublicRead = true; cfg.AssetDisk = "public" })},
 		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
 			route.Get("/t/{name}", func(r *web.Request) *web.Response { return web.View(r.PathValue("name"), nil) })
 		}},

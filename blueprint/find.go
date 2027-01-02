@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 
 	"go.laravel.com/model"
@@ -17,6 +18,9 @@ import (
 func ForTerm(ctx context.Context, taxonomy, handle string) (*ResolvedSchema, error) {
 	schema, err := FindAndResolve(ctx, "taxonomies."+taxonomy, handle)
 	if errors.Is(err, sql.ErrNoRows) {
+		if handle != "" && handle != taxonomy {
+			return nil, fmt.Errorf("%w: unknown term blueprint %q", ErrDefinition, handle)
+		}
 		return nil, nil
 	}
 	if err != nil {

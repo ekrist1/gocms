@@ -1726,9 +1726,9 @@ test('choosing who can see something keeps an unfinished choice closed', async (
 test('SEO tab previews unsaved changes and keeps the revision', async (t) => {
   const { window } = new JSDOM(
     `<form x-data="publish" data-preview="/cp/preview?revision=1" data-tab="0" @input="changed()">
-      <input name="seo[title]" value="My draft">
-      <button type="button" @click="tab=-1">SEO</button>
-      <strong x-text="snippet.title"></strong>
+      <input name="extension[seo][title]" value="My draft">
+      <button type="button" @click="tab=-3" data-component="seo" data-index="-3">SEO</button>
+      <div x-data="seoPreview"><strong x-text="snippet.title"></strong></div>
     </form>`,
     { runScripts: 'outside-only', url: 'https://test.local' },
   )
@@ -1736,13 +1736,13 @@ test('SEO tab previews unsaved changes and keeps the revision', async (t) => {
   const requests = []
   window.fetch = async (url, opts) => {
     requests.push(String(url))
-    return { ok: true, json: async () => ({ title: opts.body.get('seo[title]') + ' · Site' }) }
+    return { ok: true, json: async () => ({ title: opts.body.get('extension[seo][title]') + ' · Site' }) }
   }
   window.eval(bundle)
   const doc = window.document
   doc.querySelector('button').click()
   await new Promise((resolve) => setTimeout(resolve, 25))
-  assert.deepEqual(requests, ['https://test.local/cp/preview?revision=1&seo=1'])
+  assert.deepEqual(requests, ['https://test.local/cp/preview?revision=1&component=seo'])
   assert.equal(doc.querySelector('strong').textContent, 'My draft · Site')
   const input = doc.querySelector('input')
   input.value = 'Edited'

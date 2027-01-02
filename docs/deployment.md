@@ -22,6 +22,13 @@
 3. Run `go run . migrate`, then rebuild and restart. The control panel's files are embedded in your program.
 4. Compare any views you copied to `resources/views/vendor/cms/` with the new ones.
 
+### Content services and extensions
+
+- Migration 13 adds entry versions, search and reference indexes, and individual SEO report results. After migrating, run `go run . cms:doctor` and `go run . cms:reindex`. The latter rebuilds derived data. Use `--migrate` only when you explicitly intend to run installed field converters.
+- Review `CMS_API_PUBLIC_READ`. Anonymous delivery is off by default. If you enable it, check the [visible fields and SEO mappings](rest-api.md#what-is-public). Give management integrations a token with the required permissions.
+- Update customized entry forms to include the current entry version. SEO inputs now use `extension[seo][key]` and the preview query is `?component=seo`. Update any copied dashboard and listing templates to render the registered components and pagination.
+- Rebuild and restart the web application and queue workers together. Run a new SEO report and check the sitemap on each configured host.
+
 ### Changes with asset folders and containers
 
 - Run the migration. It adds the `asset_folders` table.

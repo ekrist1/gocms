@@ -159,9 +159,9 @@ func TestProtectedFilesInThePanelAndAPI(t *testing.T) {
 	// An open page leaves the image out, and keeps the link to the file.
 	client.Get("/open").AssertOK().AssertSee("words").AssertDontSee("<img").AssertSee("/cms-files/vault/guide%201.pdf")
 
-	client.Get("/api/cms/assets/containers").AssertOK().AssertDontSee("vault")
+	client.GetJSON("/api/cms/assets/containers").AssertStatus(401).AssertDontSee("vault")
 	for _, path := range []string{"containers/vault", "vault", "vault/guide%201.pdf"} {
-		client.GetJSON("/api/cms/assets/" + path).AssertStatus(404)
+		client.GetJSON("/api/cms/assets/" + path).AssertStatus(401)
 	}
 	api := client.WithToken(token)
 	api.Get("/api/cms/assets/containers").AssertSee("vault")

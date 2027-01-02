@@ -314,6 +314,33 @@ body.cp-shell :is(.type-picker header,.finder,.search-box) input:focus-visible {
 .value-control .switch {margin-top:7px}
 .values>.secondary {margin-top:18px}
 
+/* SEO defaults */
+.cp-shell .seo-scope {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto;align-items:end;gap:16px;margin-bottom:28px}
+.seo-scope label,.seo-canonical label {display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0}
+.seo-scope .control,.seo-defaults .control {width:100%;min-width:0;font-weight:400}
+.cp-shell .seo-scope .control,.cp-shell .seo-canonical .control {margin:0}
+.seo-context {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.cp-shell .seo-context h2 {font-size:20px;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
+.seo-context .hint {margin-top:5px;color:var(--subtle);max-width:76ch}
+.seo-defaults .setting>* {min-width:0}
+.seo-defaults .setting>label {font-weight:600}
+.seo-canonical {display:grid;gap:12px}
+.seo-defaults .seo-intro {padding:12px 0;color:var(--subtle);border-bottom:var(--hairline)}
+.seo-defaults .seo-samples {grid-template-columns:minmax(0,3fr) minmax(0,2fr);margin-bottom:28px}
+.seo-defaults .seo-samples h2 {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.seo-defaults .seo-card {max-width:none;overflow-wrap:anywhere}
+.seo-defaults .seo-card strong {display:block;font-weight:650}
+.seo-defaults .seo-card p {font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.seo-defaults .seo-card.small {grid-template-columns:96px minmax(0,1fr)}
+.seo-defaults .seo-card.small .seo-picture {width:96px}
+@media(max-width:800px) {
+  .seo-defaults .seo-samples {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:620px) {
+  .cp-shell .seo-scope {grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:24px}
+  .seo-context {flex-direction:column;align-items:stretch}
+}
+
 /* What the SEO defaults look like elsewhere */
 .seo-samples {display:grid;grid-template-columns:3fr 2fr;gap:36px;margin-bottom:40px;border-top:var(--rule);padding-top:13px}
 .cp-shell .seo-samples h2 {font-size:14px;font-weight:500;color:var(--subtle);margin-bottom:12px}

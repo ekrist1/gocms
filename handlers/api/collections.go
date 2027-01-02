@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -154,6 +155,7 @@ func (c *CollectionsController) DestroyCollection(r *web.Request) *web.Response 
 // --- Entries ---
 
 type entryPayload struct {
+	Version   *int64         `json:"version"`
 	ID        string         `json:"id"`
 	Site      string         `json:"site"`
 	OriginID  *string        `json:"origin_id"`
@@ -181,11 +183,35 @@ func (c *CollectionsController) IndexEntries(r *web.Request) *web.Response {
 	q = q.WhereEq("collection", handle)
 	if site := strings.TrimSpace(r.URL.Query().Get("site")); site != "" {
 		q = q.WhereEq("site", site)
-	} else if col.Settings.V.Structure != nil {
-		q = q.WhereEq("site", c.DefaultSite)
+	} else {
+		q = q.WhereEq("site", querySite(r, c.DefaultSite))
+	}
+	admin, err := readsAll(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !admin {
+		for key := range r.URL.Query() {
+			if strings.HasPrefix(key, "filter[") {
+				name, _, _ := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(key, "filter["), "]"), ":")
+				switch name {
+				case "slug", "id", "uri", "date":
+				default:
+					return ErrorJSON(422, "Only public columns may be filtered.")
+				}
+			}
+		}
+		for _, name := range strings.Split(r.URL.Query().Get("sort"), ",") {
+			switch strings.TrimPrefix(name, "-") {
+			case "", "slug", "id", "date", "created_at", "updated_at", "order":
+			default:
+				return ErrorJSON(422, "Only public columns may be sorted.")
+			}
+		}
 	}
 	q = applyEntryFilters(q, r)
 	allowedSort := map[string]string{
+		"id":         "id",
 		"date":       "date",
 		"order":      "order",
 		"slug":       "slug",
@@ -195,6 +221,9 @@ func (c *CollectionsController) IndexEntries(r *web.Request) *web.Response {
 		"title":      "data->title",
 	}
 	defaultSort := col.Settings.V.SortField
+	if !admin && (allowedSort[defaultSort] == "" || defaultSort == "title") {
+		defaultSort = ""
+	}
 	if defaultSort == "" {
 		if col.Settings.V.Dated {
 			defaultSort = "date"
@@ -214,9 +243,22 @@ func (c *CollectionsController) IndexEntries(r *web.Request) *web.Response {
 	}
 
 	fields := queryFields(r)
+	schemas := map[string]*blueprint.ResolvedSchema{}
+	var problem error
 	mapped := page.WithQueryString().Map(func(e models.Entry) map[string]any {
+		if !admin {
+			if problem != nil {
+				return nil
+			}
+			var result map[string]any
+			result, problem = deliverEntry(r, col, e, fields, schemas)
+			return result
+		}
 		return serializeEntry(e, fields)
 	})
+	if problem != nil {
+		return web.Fail(problem)
+	}
 	return web.JSON(mapped)
 }
 
@@ -228,7 +270,22 @@ func (c *CollectionsController) ShowEntry(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return Envelope(serializeEntry(entry, queryFields(r)))
+	admin, err := readsAll(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if admin {
+		return Envelope(serializeEntry(entry, queryFields(r)))
+	}
+	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	item, err := deliverEntry(r, col, entry, queryFields(r), map[string]*blueprint.ResolvedSchema{})
+	if err != nil {
+		return web.Fail(err)
+	}
+	return Envelope(item)
 }
 
 func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
@@ -247,24 +304,9 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 	}
 	site := in.Site
 	if site == "" {
-		site = c.DefaultSite
+		site = querySite(r, c.DefaultSite)
 	}
 	bpHandle := in.Blueprint
-	if bpHandle == "" {
-		bpHandle = handle
-	}
-
-	// Validate data against Blueprint if one exists for this collection.
-	if schema, err := blueprint.FindAndResolve(r, "collections."+handle, bpHandle); err == nil {
-		verrs, err := blueprint.Validate(r, schema, in.Data)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if verrs.HasErrors() {
-			return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", verrs)
-		}
-	}
-
 	slug := strings.TrimSpace(in.Slug)
 	if slug == "" {
 		if t, ok := in.Data["title"].(string); ok {
@@ -316,7 +358,7 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 		entry.URI = entry.ComputeURI(&col)
 	}
 
-	if _, err := models.SaveEntry(r, &col, &entry, true, false, revisionAuthor(r)); err != nil {
+	if _, err := content.Save(r, &entry, content.Change{Create: true, Author: revisionAuthor(r)}); err != nil {
 		if rejected, ok := errors.AsType[models.Rejection](err); ok {
 			return ErrorJSON(http.StatusUnprocessableEntity, "The entry was not accepted.", rejected)
 		}
@@ -347,7 +389,7 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 	}
 
 	mergedData := map[string]any{}
-	maps.Copy(mergedData, entry.Data.V)
+	maps.Copy(mergedData, models.CloneData(entry.Data.V))
 	if in.Data != nil {
 		if r.Method == http.MethodPut {
 			mergedData = in.Data
@@ -360,16 +402,9 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 	if in.Blueprint != "" {
 		bpHandle = in.Blueprint
 	}
-	if schema, err := blueprint.FindAndResolve(r, "collections."+handle, bpHandle); err == nil {
-		verrs, err := blueprint.Validate(r, schema, mergedData)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if verrs.HasErrors() {
-			return ErrorJSON(http.StatusUnprocessableEntity, "The given data failed blueprint validation.", verrs)
-		}
+	if in.Version != nil {
+		entry.Version = *in.Version
 	}
-
 	if in.Slug != "" {
 		entry.Slug = strings.TrimSpace(in.Slug)
 	}
@@ -401,7 +436,10 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 		entry.URI = entry.ComputeURI(&col)
 	}
 
-	_, err = models.SaveEntry(r, &col, &entry, false, false, revisionAuthor(r))
+	_, err = content.Save(r, &entry, content.Change{Author: revisionAuthor(r)})
+	if errors.Is(err, models.ErrConflict) {
+		return ErrorJSON(409, err.Error())
+	}
 	if rejected, ok := errors.AsType[models.Rejection](err); ok {
 		return ErrorJSON(http.StatusUnprocessableEntity, "The entry was not accepted.", rejected)
 	}
@@ -555,12 +593,12 @@ func findEntry(r *web.Request, collection, idOrSlug, site string) (models.Entry,
 	}
 	entry, err := q.
 		WhereEq("collection", collection).
-		WhereEq("id", idOrSlug).
+		WhereEq("id", idOrSlug).WhereEq("site", site).
 		First(r)
 	if err == nil {
 		return entry, nil
 	}
-	if q, err = readableEntries(r); err != nil {
+	if !db.IsNotFound(err) {
 		return models.Entry{}, err
 	}
 	return q.
@@ -568,4 +606,26 @@ func findEntry(r *web.Request, collection, idOrSlug, site string) (models.Entry,
 		WhereEq("slug", idOrSlug).
 		WhereEq("site", site).
 		First(r)
+}
+
+func deliverEntry(r *web.Request, col models.Collection, e models.Entry, fields []string, schemas map[string]*blueprint.ResolvedSchema) (map[string]any, error) {
+	schema, ok := schemas[e.Blueprint]
+	if !ok {
+		var err error
+		schema, err = content.Schema(r, col, e.Blueprint)
+		if err != nil {
+			return nil, err
+		}
+		schemas[e.Blueprint] = schema
+	}
+	data, err := blueprint.Deliver(r, schema, e.Data.V)
+	if err != nil {
+		return nil, err
+	}
+	e.Data = db.NewJSON(data)
+	out := serializeEntry(e, fields)
+	for _, k := range []string{"access", "origin_id", "blueprint", "version"} {
+		delete(out, k)
+	}
+	return out, nil
 }

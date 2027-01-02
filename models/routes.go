@@ -87,7 +87,15 @@ func UpdateCollection(ctx context.Context, col *Collection, title string, settin
 					return fmt.Errorf("%w: %s", ErrRouteConflict, *uri)
 				}
 			}
-			if err := model.Update(tx, e, db.Values{"uri": uri}); err != nil {
+			if equalURI(e.URI, uri) {
+				continue
+			}
+			moved := *e
+			moved.URI = uri
+			if err := redirectMovedEntry(tx, &next, &moved, e); err != nil {
+				return err
+			}
+			if err := model.Update(tx, e, db.Values{"uri": uri, "version": e.Version + 1}); err != nil {
 				return err
 			}
 		}

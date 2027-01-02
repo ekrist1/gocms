@@ -43,6 +43,7 @@ func newClub(t *testing.T) *club {
 	c.Client = laraveltest.New(t, laravel.Options{
 		Drivers: testDrivers, Views: views,
 		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) {
+			cfg.APIPublicRead = true
 			cfg.Access = gocms.AccessRules{{Handle: "staff", Title: "Staff", Allow: func(context.Context) (bool, error) { return c.staff.Load(), nil }}}
 			cfg.AccessGroups = gocms.AccessGroups{
 				List: func(context.Context) (out []gocms.AccessGroup, err error) {
@@ -98,7 +99,7 @@ func TestAccessGroups(t *testing.T) {
 	for _, closed := range []string{"/similar", "/capital", "/rule", "/empty"} {
 		c.Get(closed).AssertStatus(403).AssertDontSee("secret")
 	}
-	c.GetJSON("/api/cms/collections/pages/entries").AssertOK().AssertSee("secret-open").AssertDontSee("secret-gold").AssertDontSee("secret-both").AssertDontSee("secret-empty")
+	c.GetJSON("/api/cms/collections/pages/entries").AssertOK().AssertSee(`"slug":"open"`).AssertDontSee(`"slug":"gold"`).AssertDontSee(`"slug":"both"`).AssertDontSee(`"slug":"empty"`)
 	if cache := c.Get("/open").Header.Get("Cache-Control"); !strings.Contains(cache, "private") {
 		t.Errorf("Cache-Control is %q", cache)
 	}

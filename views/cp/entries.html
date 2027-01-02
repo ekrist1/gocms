@@ -96,6 +96,7 @@
   {{end}}
 </div>
 {{if gt (len .Sites) 1}}<nav class="builder-tabs" aria-label="Sites">{{range .Sites}}<a href="?site={{.}}" {{if eq . $.Site}}aria-current="page" class="active"{{end}}>{{.}}</a>{{end}}</nav>{{end}}
+{{if not $structure}}<form method="get" class="filter-bar"><input name="q" type="search" class="control" placeholder="Search all entries" value="{{.Search}}"><button class="secondary">Search</button></form>{{end}}
 <div x-data="{q:'',status:'', matches(el){return (!this.status || this.status===el.dataset.status) && el.dataset.search.toLowerCase().includes(this.q.trim().toLowerCase())}}">
   <div class="filter-bar">
     <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search titles and URLs" x-model="q" aria-label="Search entries"></label>
@@ -107,7 +108,7 @@
       <tbody>
       {{range $i,$entry:=.Entries}}
         <tr data-search="{{.Title}} {{.Slug}} {{with .URI}}{{.}}{{end}}" data-status="{{.Status}}" x-show="matches($el)">
-          <td><a {{if $structure}}style="padding-left:calc({{index $.Depth .ID}} * 1.5rem)"{{end}} class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="{{if index $.Depth .ID}}CornerDownRight{{else}}FileText{{end}}"></cms-icon>{{.Title}}{{if and $structure $structure.HasRoot (eq $i 0)}} <small class="pill">Root</small>{{end}}{{with $.Protection $entry}} <small class="pill" title="Who can see it">{{.}}</small>{{end}}</a></td>
+          <td>{{if $.Bulk}}<input form="bulk" aria-label="Select {{.Title}}" type="checkbox" name="ids[]" value="{{.ID}}">{{end}}<a {{if $structure}}style="padding-left:calc({{index $.Depth .ID}} * 1.5rem)"{{end}} class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="{{if index $.Depth .ID}}CornerDownRight{{else}}FileText{{end}}"></cms-icon>{{.Title}}{{with index $.Previews .ID}} <small class="hint">{{.}}</small>{{end}}{{if and $structure $structure.HasRoot (eq $i 0)}} <small class="pill">Root</small>{{end}}{{with $.Protection $entry}} <small class="pill" title="Who can see it">{{.}}</small>{{end}}</a></td>
           <td>{{with .URI}}<a class="entry-url" href="{{.}}" target="_blank" rel="noopener">{{.}} <cms-icon name="ExternalLink"></cms-icon></a>{{else}}—{{end}}</td>
           <td><span class="status" data-state="{{.Status}}">{{.Status}}</span></td>
           <td class="hint">{{.UpdatedAt.Format "Jan 2, 2006 · 15:04"}}</td>
@@ -123,6 +124,8 @@
     </table>
     {{if .Entries}}<p class="empty-list" x-cloak x-show="!Array.from($el.parentElement.querySelectorAll('tr[data-search]')).some(el=>matches(el))">No entries match your filters.</p>{{end}}
   </div>
+  {{if .Bulk}}<form id="bulk" method="post" action="{{$url}}/actions">{{csrfField}}{{range .Bulk}}<button class="secondary" name="action" value="{{.Handle}}">{{.Label}}</button>{{end}}</form>{{end}}
+{{template "cms::cp.pager" .Pager}}
   <div class="list-caption"><span>{{len .Entries}} {{if eq (len .Entries) 1}}entry{{else}}entries{{end}}</span><code>{{.Collection.RoutePattern .DefaultSite | default "No route"}}</code></div>
 </div>
 {{end}}

@@ -76,7 +76,7 @@ func shopApp(t *testing.T) *laraveltest.Client {
 	}
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: testDrivers, Views: views,
-		Packages: []laravel.Package{gocms.New(func(c *gocms.Config) { c.Access = rules[:3] })},
+		Packages: []laravel.Package{gocms.New(func(c *gocms.Config) { c.APIPublicRead = true; c.Access = rules[:3] })},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			m.Web.Append(auth.Session[customer]{})
 			m.Tokens = true // for the application's own API
@@ -182,13 +182,13 @@ func TestProtectedEntries(t *testing.T) {
 	client.Get("/course-free").AssertStatus(403).AssertDontSee("secret")
 	client.Get("/gone").AssertStatus(403).AssertDontSee("secret")
 	sitemap := client.Get("/sitemap.xml").AssertOK().AssertSee("/about").AssertSee("/guides/taster")
-	api := client.Get("/api/cms/collections/pages/entries").AssertOK().AssertSee("secret-about")
+	api := client.Get("/api/cms/collections/pages/entries").AssertOK().AssertSee(`"slug":"about"`).AssertDontSee("secret-about")
 	for _, slug := range []string{"club", "vip", "course-free", "gone", "inner"} {
 		sitemap.AssertDontSee(slug)
-		api.AssertDontSee("secret-" + slug)
+		api.AssertDontSee(`"slug":"` + slug + `"`)
 	}
 	client.Get("/api/cms/collections/pages/entries/vip").AssertStatus(404)
-	client.Get("/api/cms/collections/guides/entries").AssertOK().AssertSee("secret-taster").AssertDontSee("secret-inner")
+	client.Get("/api/cms/collections/guides/entries").AssertOK().AssertSee(`"slug":"taster"`).AssertDontSee(`"slug":"inner"`)
 
 	// A customer, who is sent back to the page they asked for
 	client.Get("/club").AssertRedirect("/login")
@@ -475,7 +475,7 @@ func TestAccessRulesAreChecked(t *testing.T) {
 
 func TestFailingRuleClosesThePage(t *testing.T) {
 	failing := gocms.AccessRules{{Handle: "broken", Allow: func(context.Context) (bool, error) { return true, errors.New("no database") }}}
-	client := newTestApp(t, func(c *gocms.Config) { c.Access = failing })
+	client := newTestApp(t, func(c *gocms.Config) { c.APIPublicRead = true; c.Access = failing })
 	if err := model.Create(client.Context(), &models.Collection{Handle: "pages", Title: "Pages"}); err != nil {
 		t.Fatal(err)
 	}

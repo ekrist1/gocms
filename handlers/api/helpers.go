@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/sites"
 )
 
 // Envelope wraps single resources in Statamic's standard {"data": ...} envelope.
@@ -55,7 +56,7 @@ func querySite(r *web.Request, defaultSite string) string {
 		return s
 	}
 	if defaultSite != "" {
-		return defaultSite
+		return sites.Current(r, defaultSite)
 	}
 	return "default"
 }
@@ -118,7 +119,7 @@ func applySort[T any](q *model.Builder[T], sortParam string, allowed map[string]
 // `?filter[slug]=hello`, `?filter[title:contains]=go`, `?filter[featured:is]=true`, `?filter[status]=published`.
 func applyEntryFilters(q *model.Builder[models.Entry], r *web.Request) *model.Builder[models.Entry] {
 	directCols := map[string]bool{
-		"id": true, "site": true, "slug": true, "uri": true,
+		"id": true, "site": true, "slug": true, "uri": true, "date": true,
 		"status": true, "blueprint": true, "published": true, "collection": true,
 	}
 	for key, vals := range r.URL.Query() {
@@ -177,6 +178,7 @@ func applyEntryFilters(q *model.Builder[models.Entry], r *web.Request) *model.Bu
 // work with zero data structure manipulation.
 func serializeEntry(e models.Entry, fields []string) map[string]any {
 	out := map[string]any{
+		"version":    e.Version,
 		"id":         e.ID,
 		"site":       e.Site,
 		"origin_id":  e.OriginID,

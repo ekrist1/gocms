@@ -1961,6 +1961,12 @@ export class BlueprintBuilder extends EditorElement {
           }}
         />Required</label
       >
+      <label class="toggle-label">
+        <input class="switch" role="switch" type="checkbox"
+          .checked=${Boolean(field.api_visible ?? (draft.handle === 'title' && !this.inside.length))}
+          @change=${(e: Event) => set('api_visible', (e.target as HTMLInputElement).checked)}
+        />Include in delivery API
+      </label>
     </div>`
   }
 }

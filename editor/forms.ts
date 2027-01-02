@@ -169,12 +169,14 @@ export function seo(
   dirty: boolean
   v: Record<string, string>
   title: string
+  onX: boolean
   picture: string
   read(): void
 }> {
   return {
     dirty: false,
     v: {},
+    onX: false,
     init() {
       this.read()
     },
@@ -194,9 +196,12 @@ export function seo(
       return template.replace('%s', () => this.v['extra[title]'] || 'A page')
     },
     get picture() {
-      const image = this.v.og_image || ''
+      const xImage = this.onX && this.v['extra[twitter_image]']
+      const image = xImage || this.v.og_image || ''
       if (/^(https?:\/)?\//.test(image)) return image
-      const { image: stored, imageUrl = '' } = this.$root.dataset
+      const data = this.$root.dataset
+      const stored = xImage ? data.xImage : data.image
+      const imageUrl = (xImage ? data.xImageUrl : data.imageUrl) || ''
       return lookup(image)?.preview || (image && image === stored ? imageUrl : '')
     },
   }

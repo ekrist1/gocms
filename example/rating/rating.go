@@ -4,6 +4,7 @@ package rating
 import (
 	"context"
 	"embed"
+	"fmt"
 	"io/fs"
 
 	laravel "go.laravel.com"
@@ -42,8 +43,11 @@ func (Rating) Register(app *laravel.Registrar) error {
 		Settings: []field.Setting{
 			{Handle: "stars", Label: "Number of stars", Type: "integer", Default: 5},
 		},
-		Check: check,
-		Value: value,
+		Check:     check,
+		Value:     value,
+		Serialize: value,
+		Preview:   func(f field.Field, v any) string { return fmt.Sprintf("%v/%d stars", v, f.Int("stars")) },
+		Index:     func(_ field.Field, v any) string { return fmt.Sprintf("%v stars", v) },
 	})
 	return nil
 }

@@ -1,0 +1,3 @@
+{{with .}}{{if or (gt .LastPage 1) (gt .CurrentPage 1)}}
+<nav class="list-caption" aria-label="Pages">{{with .PreviousPageURL}}<a class="link" href="{{.}}">Previous</a>{{end}}Page {{.CurrentPage}} of {{.LastPage}}{{with .NextPageURL}}<a class="link" href="{{.}}">Next</a>{{end}}</nav>
+{{end}}{{end}}

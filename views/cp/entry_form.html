@@ -6,6 +6,7 @@
 {{define "content"}}
 <form method="POST" action="{{if .IsNew}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries{{else}}{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}{{end}}{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" data-library="{{.Library}}" data-field-types="{{.FieldTypes}}" data-site="{{.Site}}" class="entry-form" data-tab="{{.Active}}" data-preview="{{.CPPrefix}}/collections/{{.Collection.Handle}}{{if not .IsNew}}/entries/{{.Entry.ID}}{{end}}/preview{{if .RevisionID}}?revision={{.RevisionID}}{{end}}" x-data="publish" :data-current-tab="tab" data-published="{{.Entry.Published}}" :data-preview-size="live ? (small ? 'small' : 'full') : ''" :class="live && 'previewing'" @input="changed()" @change="changed()" :data-dirty="String(dirty)" @discard="dirty=false" @beforeunload.window="if(dirty){$event.preventDefault();$event.returnValue=true}" data-cp-async>
     {{csrfField}}
+    {{if not .IsNew}}<input type="hidden" name="version" value="{{.Entry.Version}}">{{end}}
     <input type="hidden" name="blueprint" value="{{.Entry.Blueprint}}">
 
     <div class="page-heading entry-heading">
@@ -30,72 +31,15 @@
           {{range $i,$tab:=.Tabs}}
           <button type="button" role="tab" @click="tab={{$i}}" :aria-selected="tab==={{$i}}" :class="tab==={{$i}} && 'active'">{{$tab.Display}}</button>
           {{end}}
-          <button type="button" role="tab" @click="tab=-1" :aria-selected="tab===-1" :class="tab===-1 && 'active'">SEO</button>
+          {{range .ExtraTabs}}<button type="button" role="tab" data-component="{{.Handle}}" data-index="{{.Index}}" @click="tab={{.Index}}" :aria-selected="tab==={{.Index}}" :class="tab==={{.Index}} && 'active'">{{.Label}}</button>{{end}}
         </div>
         {{template "cms::cp.fields" .}}
-            <!-- SEO Panel -->
-            <div x-show="tab===-1" x-cloak class="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-                <h2 class="font-semibold text-slate-900">Entry SEO Overrides</h2>
-                <p class="text-xs text-slate-500">Leave blank to cascade from Collection &amp; Site SEO defaults.</p>
-                {{$seoMap := .SEOValues}}
-                <p class="warn" role="status" x-text="snippetError"></p>
-                <div class="seo-samples" aria-label="Unsaved previews">
-                  <div>
-                    <h2>In search results</h2>
-                    <div class="seo-result">
-                      <small x-text="snippet.url"></small>
-                      <strong x-text="snippet.title"></strong>
-                      <p x-text="snippet.description"></p>
-                    </div>
-                    <small class="hint" x-text="Array.from(snippet.title||'').length+' title characters · '+Array.from(snippet.description||'').length+' description characters'"></small>
-                  </div>
-                  <div>
-                    <h2>When shared <button type="button" class="link" @click="onX=!onX" x-text="onX?'Show Open Graph':'Show X card'"></button></h2>
-                    <div class="seo-card" :class="onX && snippet.card==='summary' && 'small'">
-                      <div class="seo-picture"><img alt="" :src="(onX && snippet.twitterImage)||snippet.image||null" x-show="(onX && snippet.twitterImage)||snippet.image"><cms-icon name="Image" x-show="!snippet.image && !(onX && snippet.twitterImage)"></cms-icon></div>
-                      <div><small x-text="snippet.site"></small><strong x-text="(onX && snippet.twitter)||snippet.social||snippet.title"></strong><p x-text="(onX && snippet.tweet)||snippet.summary||snippet.description"></p></div>
-                    </div>
-                  </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">SEO Title</label>
-                    <input name="seo[title]" value="{{if $seoMap}}{{index $seoMap "title"}}{{end}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-medium text-slate-700 mb-1">Meta Description</label>
-                    <textarea name="seo[description]" rows="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">{{if $seoMap}}{{index $seoMap "description"}}{{end}}</textarea>
-                </div>
-                <div class="grid sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-medium text-slate-700 mb-1">Canonical URL</label>
-                        <input name="seo[canonical_url]" value="{{if $seoMap}}{{index $seoMap "canonical_url"}}{{end}}" placeholder="https://..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-medium text-slate-700 mb-1">Robots</label>
-                        <input name="seo[robots]" value="{{if $seoMap}}{{index $seoMap "robots"}}{{end}}" placeholder="index, follow" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    </div>
-                </div>
-                <div>
-                    <label for="seo-image" class="block text-xs font-medium text-slate-700 mb-1">Social sharing image</label>
-                    <div class="input-action" x-data="assetInput"><input id="seo-image" x-ref="input" name="seo[image]" value="{{if $seoMap}}{{index $seoMap "image"}}{{end}}" placeholder="Asset reference or https://…" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
-                </div>
-                <details class="space-y-4">
-                  <summary>Sharing, sitemap and structured data</summary>
-                  {{range $key,$label := .SEOFields}}
-                  <label class="block">{{$label}}<input class="control" name="seo[{{$key}}]" value="{{index $seoMap $key}}"></label>
-                  {{end}}
-                  <label class="block">Sitemap<select name="seo[sitemap]" class="control">
-                    <option value="">Inherit</option>
-                    <option value="true" {{if eq (index $seoMap "sitemap") "true"}}selected{{end}}>Include</option>
-                    <option value="false" {{if eq (index $seoMap "sitemap") "false"}}selected{{end}}>Exclude</option>
-                  </select></label>
-                  <label class="block">Custom JSON-LD<textarea class="control font-mono" rows="4" name="seo[json_ld]">{{index $seoMap "json_ld"}}</textarea></label>
-                </details>
-            </div>
+{{range .ExtraTabs}}<section x-show="tab==={{.Index}}" x-cloak>{{.HTML}}</section>{{end}}
         </div>
 
         <!-- Entry Sidebar Meta -->
         <div class="space-y-4">
+            {{range .Sidebar}}{{.HTML}}{{end}}
             <div class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
                 <div class="flex items-center justify-between"><h3 class="font-semibold">Publishing</h3><span class="hint" title="Blueprint">{{.Entry.Blueprint}}</span></div>
                 <label class="flex items-center justify-between text-sm">
@@ -158,4 +102,5 @@
     </aside>
     </div>
 </form>
+{{if and .Actions (not .IsNew)}}<form method="post" action="{{.CPPrefix}}/collections/{{.Collection.Handle}}/entries/{{.Entry.ID}}/actions">{{csrfField}}{{range .Actions}}<button name="action" class="secondary" value="{{.Handle}}">{{.Label}}</button>{{end}}</form>{{end}}
 {{end}}

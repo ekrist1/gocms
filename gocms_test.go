@@ -31,6 +31,7 @@ func newTestApp(t testing.TB, configure func(*gocms.Config), with ...laraveltest
 
 	pkg := gocms.New(func(cfg *gocms.Config) {
 		cfg.AssetDisk = "public"
+		cfg.APIPublicRead = true // delivery tests explicitly enable public reads
 		if configure != nil {
 			configure(cfg)
 		}
@@ -283,7 +284,7 @@ func TestRESTAPICRUDAndPermissions(t *testing.T) {
 		AssertStatus(http.StatusCreated)
 
 	// 4. Public read sees only published entries & supports filtering
-	client.Get("/api/cms/collections/articles/entries?filter[title:contains]=First").
+	client.Get("/api/cms/collections/articles/entries?filter[slug:contains]=first").
 		AssertOK().
 		AssertSee("First GoCMS Article").
 		AssertDontSee("Secret Draft")
@@ -300,7 +301,7 @@ func TestRESTAPICRUDAndPermissions(t *testing.T) {
 	client.WithHeader("Authorization", authHeader).
 		PostJSON("/api/cms/globals", map[string]any{"handle": "footer", "title": "Footer", "data": map[string]any{"copyright": "2027 GoCMS"}}).
 		AssertStatus(http.StatusCreated)
-	client.Get("/api/cms/globals/footer").AssertOK().AssertSee("2027 GoCMS")
+	client.WithHeader("Authorization", authHeader).Get("/api/cms/globals/footer").AssertOK().AssertSee("2027 GoCMS")
 
 	// 6. Verify /api/cms/users requires authentication
 	client.Get("/api/cms/users").AssertStatus(http.StatusUnauthorized)
@@ -496,6 +497,7 @@ tabs:
 
 func TestAssetsStorageUploadAndAPI(t *testing.T) {
 	client := newTestApp(t, nil)
+	_, mediaToken := seedAdminAndToken(t, client)
 	ctx := client.Context()
 
 	container := models.AssetContainer{
@@ -519,13 +521,13 @@ func TestAssetsStorageUploadAndAPI(t *testing.T) {
 		t.Fatalf("unexpected asset view: %+v", view)
 	}
 
-	client.Get("/api/cms/assets/media").AssertOK().AssertSee("docs/hello.txt")
-	client.Get("/api/cms/assets/media/docs/hello.txt").AssertOK().AssertSee("Greeting file")
+	client.WithToken(mediaToken).Get("/api/cms/assets/media").AssertOK().AssertSee("docs/hello.txt")
+	client.WithToken(mediaToken).Get("/api/cms/assets/media/docs/hello.txt").AssertOK().AssertSee("Greeting file")
 
 	if err := assets.Delete(ctx, &container, "docs/hello.txt"); err != nil {
 		t.Fatalf("assets.Delete: %v", err)
 	}
-	client.Get("/api/cms/assets/media/docs/hello.txt").AssertStatus(http.StatusNotFound)
+	client.WithToken(mediaToken).Get("/api/cms/assets/media/docs/hello.txt").AssertStatus(http.StatusNotFound)
 }
 
 func TestPublishWithVisualBlueprint(t *testing.T) {

@@ -144,6 +144,7 @@ app.Listeners(laravel.Listen(func(ctx context.Context, e models.EntryPublished) 
 | Event | Sent when | Fields |
 | --- | --- | --- |
 | `EntrySaving` | An entry is about to be saved. See [below](#check-or-change-an-entry-before-it-is-saved) | `Entry`, `Previous`, `Collection`, `Working`, `Author` |
+| `EntryRouteChanged` | The URI changed during publishing, a collection update or tree reordering. | `Entry`, `Previous` |
 | `EntrySaved` | An entry was created or changed | `Entry`, `Previous`, `Collection`, `Author` |
 | `EntryPublished` | That save made the entry public | `Entry`, `Collection`, `Author` |
 | `EntryUnpublished` | That save made a public entry private | `Entry`, `Collection`, `Author` |
@@ -161,7 +162,7 @@ Good to know:
 - **Scheduled entries:** nothing is sent when an entry's publish date arrives. `EntryPublished` is sent when an entry is saved while it is public and it wasn't at the previous save.
 - **Working copies** only send `EntrySaving`.
 - **Imports and `cms:sync-assets`** don't send these events.
-- **Changed addresses:** changing a collection's route or mount gives its entries new addresses without `EntrySaved`. Listen to `model.Updated[models.Entry]` if you need to know.
+- **Changed addresses:** changing a collection's route or mount gives its entries new addresses without `EntrySaved`. Listen to `models.EntryRouteChanged` for these changes.
 
 For terms, globals, users and everything else, use Laravel Go's own `model.Created`, `model.Updated` and `model.Deleted` with the type, such as `model.Updated[models.Term]`. Rows that are changed or deleted in bulk don't send them.
 
@@ -357,3 +358,56 @@ The control panel has a look of its own, so new screens should use the same part
 - **Color:** use `--accent` for the main action and for what is selected, with `--on-accent` for text on it. `--good`, `--danger` and `--subtle` carry meaning. All have light and dark values, so never write a fixed color.
 - **Corners and shadows:** corners are `--radius`, and nothing casts a shadow. Menus and dialogs, which float above the page, have the stronger border `--edge` instead.
 - **Type:** Schibsted Grotesk, with weight and size for emphasis. Use a monospace font for handles and addresses only.
+
+## Package contracts
+
+Use a normal Laravel Go package. Run `go run . cms:make-addon --name=notices` in the host module, then add `notices.Addon{}` to its package list. The command creates a new directory with a dashboard widget and an embedded view. It refuses to overwrite an existing directory.
+
+Use these interfaces when building an extension.
+
+| Package | Supported integration |
+| --- | --- |
+| `panel` | Register pages, permissions, navigation, dashboard widgets, entry tabs, sidebar components and actions with `panel.For(app)`. |
+| `field` | Register field types with `field.For(app).Add`. |
+| `content` | Use `Schema`, `Save` and `Entries` for entry definitions, transactional saves and public site queries. |
+| `models` | Consume records and typed lifecycle events. |
+| `sites` | Resolve the current site with `Current` or pass an explicit site with `With`. |
+
+Authorize the caller before invoking `content.Save`. Read the current entry including its version, change it and pass a pointer along with `content.Change{Author: name}`. Use `Create: true` for a new entry. Use `Working: true` to save a revision without publishing it. Check `errors.Is(err, models.ErrConflict)` before retrying. Direct table writes bypass the publishing pipeline.
+
+Pin the CMS version in the host module and test your package against every version you support. During local development, expect breaking changes to exported APIs. Controller internals, embedded view markup and database tables can change independently. Use unique handles and register components during startup. Exercise both permission denial and success in host integration tests.
+
+### Components and actions
+
+A component names a registered Go view. The default view data is the entry, or an empty entry for the dashboard. Supply `Data` to prepare a different value. Dashboard components can require a permission so unauthorized requests skip data loading. See [SEO registration](../handlers/cp/seo_extension.go) for a tab with preview, a dashboard widget, navigation and protected routes.
+
+```go
+panel.For(app).Component(panel.Component{
+    Handle: "review", Label: "Review", Placement: panel.EntrySidebar,
+    Permission: "edit entries", View: "reviews::sidebar",
+    Apply: func(ctx context.Context, data map[string]any, values map[string]*string) error {
+        if note := values["note"]; note != nil {
+            data["review_note"] = *note
+        } else {
+            delete(data, "review_note")
+        }
+        return nil
+    },
+})
+```
+
+The view can use `<input name="extension[review][note]" value="{{.StringField "review_note"}}">`. Blank values bind to nil. `Apply` runs for previews too, so keep it free of persistent side effects. A component can return a response to a preview POST with `?component=review` through its `Preview` callback.
+
+Register `panel.Action{Handle, Label, Permission, Bulk, Run}` using `panel.For(app).Action`. The server checks the permission and collection, locks the selection, then calls `Run(ctx, entries)` in a transaction. Single actions appear on saved entries. Bulk actions take 1–100 distinct entries. Use `content.Save` for edits and defer external effects until commit.
+
+### Field capabilities
+
+| Callback | When it runs |
+| --- | --- |
+| `Serialize` | A visible field is returned by the delivery API. Return only public values. |
+| `Index` | A published or draft entry is indexed for control panel search. |
+| `Preview` | The entry index collects a short plain-text label for the listing. |
+| `References` | The entry index collects qualified asset references such as `media::icon.svg`. |
+| `Migrate` | An administrator explicitly runs `cms:reindex --migrate`. Keep conversions idempotent. |
+
+Run `go run . cms:doctor` after migrating to check tables, blueprint resolution and registered field types. Run `go run . cms:reindex` after imports, blueprint changes or changes to index callbacks. Schema changes invalidate the entry index. Asset usage falls back to scanning unindexed content, terms and globals. The optional `--migrate` flag saves changed entries through validation and revision handling in one transaction. Test migrations on a copy first.

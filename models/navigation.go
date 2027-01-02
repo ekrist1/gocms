@@ -116,12 +116,15 @@ type NavItem struct {
 // ResolveNavigation fills in the titles and addresses of entries. Items whose
 // entry isn't published are left out, with what is below them. Protected entries
 // stay, because a menu often leads visitors to where they can sign in.
-func ResolveNavigation(ctx context.Context, nodes []TreeNode) ([]NavItem, error) {
+func ResolveNavigation(ctx context.Context, nodes []TreeNode, site ...string) ([]NavItem, error) {
 	entries := map[string]*Entry{}
 	if ids := NavigationEntries(nodes); len(ids) > 0 {
 		q, err := PublishedEntries(ctx)
 		if err != nil {
 			return nil, err
+		}
+		if len(site) > 0 {
+			q = q.WhereEq("site", site[0])
 		}
 		rows, err := q.WhereIn("id", ids).Get(ctx)
 		if err != nil {

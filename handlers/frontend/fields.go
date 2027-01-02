@@ -23,6 +23,7 @@ import (
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/sites"
 )
 
 // Entry is an entry as templates see it. Its Fields are ready to show, while
@@ -36,7 +37,7 @@ type Entry struct {
 // Fields returns the entry's values by handle, prepared by field type.
 func (e *Entry) Fields() (map[string]any, error) {
 	if e.fields == nil {
-		data, err := e.ResolvedData(e.s.ctx)
+		data, err := e.s.resolved(e.Entry)
 		if err != nil {
 			return nil, err
 		}
@@ -64,7 +65,7 @@ func (t *Term) Fields() map[string]any {
 // global returns the values of a global set, prepared by field type. They are as
 // stored if the set has no blueprint.
 func (s *resolver) global(handle string) (map[string]any, error) {
-	row, err := model.Query[models.GlobalVariables]().WhereEq("handle", handle).WhereEq("site", s.c.DefaultSite).First(s.ctx)
+	row, err := model.Query[models.GlobalVariables]().WhereEq("handle", handle).WhereEq("site", s.site).First(s.ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return map[string]any{}, nil
 	}
@@ -94,6 +95,11 @@ func (a *Asset) String() string { return a.URL }
 
 // resolver prepares stored values for templates during one render.
 type resolver struct {
+	site     string
+	origins  map[string]models.Entry
+	metadata map[string]models.AssetMeta
+	related  map[string]*Entry
+
 	ctx        context.Context
 	c          *Controller
 	schemas    map[string][]blueprint.ResolvedField
@@ -104,7 +110,15 @@ type resolver struct {
 }
 
 func (c *Controller) resolver(ctx context.Context) *resolver {
-	return &resolver{ctx: ctx, c: c, schemas: map[string][]blueprint.ResolvedField{}, assets: map[string]*Asset{}, containers: map[string]*models.AssetContainer{}, collections: map[string]*models.Collection{}}
+	v, _ := ctx.Value(visitorKey{}).(*visitor)
+	if v != nil && v.resolver != nil {
+		return v.resolver
+	}
+	s := &resolver{site: sites.Current(ctx, c.DefaultSite), origins: map[string]models.Entry{}, metadata: map[string]models.AssetMeta{}, related: map[string]*Entry{}, ctx: ctx, c: c, schemas: map[string][]blueprint.ResolvedField{}, assets: map[string]*Asset{}, containers: map[string]*models.AssetContainer{}, collections: map[string]*models.Collection{}}
+	if v != nil {
+		v.resolver = s
+	}
+	return s
 }
 
 func (s *resolver) collection(handle string) (*models.Collection, error) {
@@ -122,6 +136,7 @@ func (s *resolver) collection(handle string) (*models.Collection, error) {
 func (s *resolver) entry(e models.Entry) *Entry { return &Entry{Entry: e, s: s} }
 
 func (s *resolver) wrap(rows []models.Entry) []*Entry {
+	s.preload(rows)
 	entries := make([]*Entry, len(rows))
 	for i, e := range rows {
 		entries[i] = s.entry(e)
@@ -134,7 +149,7 @@ func (s *resolver) schema(namespace, handle string) []blueprint.ResolvedField {
 	fields, ok := s.schemas[key]
 	if !ok {
 		found, err := blueprint.FindAndResolve(s.ctx, namespace, handle)
-		if err != nil {
+		if db.IsNotFound(err) && strings.HasPrefix(namespace, "collections.") {
 			// A collection without a blueprint of its own has the built-in form.
 			found, err = blueprint.Resolve(s.ctx, &models.Blueprint{Data: db.NewJSON(blueprint.DefaultEntryData(""))})
 		}
@@ -283,7 +298,9 @@ func (s *resolver) asset(ref string) *Asset {
 	} else if c := s.container(container); c != nil {
 		if url := s.address(c, path); url != "" {
 			a = &Asset{URL: url, s: s, public: assets.IsPublic(s.ctx, c, path)}
-			if meta, err := model.Query[models.AssetMeta]().WhereEq("container", container).WhereEq("path", path).First(s.ctx); err == nil {
+			if meta, ok := s.metadata[container+"::"+path]; ok {
+				a.AssetMeta = meta
+			} else if meta, err := model.Query[models.AssetMeta]().WhereEq("container", container).WhereEq("path", path).First(s.ctx); err == nil {
 				a.AssetMeta = meta
 			}
 		}
@@ -305,18 +322,14 @@ func (s *resolver) container(handle string) *models.AssetContainer {
 
 // entriesByID returns the chosen entries that visitors may see, in their order.
 func (s *resolver) entriesByID(ids []string) []*Entry {
-	if len(ids) == 0 {
-		return nil
+	s.loadRelated(ids)
+	var entries []*Entry
+	for _, id := range ids {
+		if e := s.related[id]; e != nil {
+			entries = append(entries, e)
+		}
 	}
-	q, err := s.visible()
-	if err != nil {
-		return nil
-	}
-	rows, err := q.WhereIn("id", ids).Get(s.ctx)
-	if err != nil {
-		return nil
-	}
-	return inOrder(ids, s.wrap(rows), func(e *Entry) string { return e.ID })
+	return entries
 }
 
 func (s *resolver) terms(f blueprint.ResolvedField, slugs []string) []*Term {
@@ -329,7 +342,7 @@ func (s *resolver) terms(f blueprint.ResolvedField, slugs []string) []*Term {
 	if len(slugs) == 0 {
 		return nil
 	}
-	q := model.Query[models.Term]().WhereIn("slug", slugs)
+	q := model.Query[models.Term]().WhereEq("site", s.site).WhereIn("slug", slugs)
 	if taxonomies := append(texts(f.Raw["taxonomies"]), texts(f.Raw["taxonomy"])...); len(taxonomies) > 0 {
 		q = q.WhereIn("taxonomy", taxonomies)
 	}
@@ -400,3 +413,16 @@ func excerpt(words int, v any) string { return str.Words(plainText(v), words) }
 
 // readingTime is in whole minutes, at 200 words a minute.
 func readingTime(v any) int { return (str.WordCount(plainText(v)) + 199) / 200 }
+
+func (s *resolver) resolved(e models.Entry) (map[string]any, error) {
+	return e.ResolveOrigins(s.ctx, func(ctx context.Context, id string) (models.Entry, error) {
+		if origin, ok := s.origins[id]; ok {
+			return origin, nil
+		}
+		origin, err := model.Find[models.Entry](ctx, id)
+		if err == nil {
+			s.origins[id] = origin
+		}
+		return origin, err
+	})
+}

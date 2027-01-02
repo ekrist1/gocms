@@ -1,0 +1,1 @@
+<div class="section-heading"><h2>SEO {{if .LatestSEO.ID}}· {{.LatestSEO.Grade}} · {{.LatestSEO.Score}}/100{{end}}</h2><a class="link" href="{{.CPPrefix}}/seo/reports">View reports</a></div>{{range .Misses}}<p class="hint">404 · {{.Path}} · {{.Hits}} hits</p>{{end}}

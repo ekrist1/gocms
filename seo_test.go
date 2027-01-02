@@ -5,11 +5,12 @@ import (
 	"net/url"
 	"testing"
 
+	"go.laravel.com/model"
+
 	"github.com/ekrist1/gocms"
 	"github.com/ekrist1/gocms/commands"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/seo"
-	"go.laravel.com/model"
 )
 
 func TestSEOFromPanelToPublicPages(t *testing.T) {
@@ -54,8 +55,8 @@ func TestSEOFromPanelToPublicPages(t *testing.T) {
 	cp.Get("/cp/seo/reports").AssertOK().AssertSee(uri).AssertSee("/lost").AssertSee("Create redirect")
 	cp.Get("/cp/redirects?source=/lost").AssertOK().AssertSee("/lost").AssertSee("data-open")
 	path := "/cp/collections/blog/entries/" + e.ID
-	form := url.Values{"field[title]": {"New heading"}, "slug": {e.Slug}, "blueprint": {"blog"}, "published": {"true"}, "seo[og_title]": {"Unsaved share"}, "seo[sitemap]": {"false"}}
-	cp.Post(path+"/preview?seo=1", form).AssertOK().AssertSee("Unsaved share").AssertSee("New heading")
+	form := url.Values{"field[title]": {"New heading"}, "slug": {e.Slug}, "blueprint": {"blog"}, "published": {"true"}, "extension[seo][og_title]": {"Unsaved share"}, "extension[seo][sitemap]": {"false"}}
+	cp.Post(path+"/preview?component=seo", form).AssertOK().AssertSee("Unsaved share").AssertSee("New heading")
 	cp.Get(uri).AssertDontSee("Unsaved share")
 	form.Set("slug", "moved")
 	cp.Post(path, form).AssertStatus(302)
@@ -111,4 +112,19 @@ func TestSEORedirectCSV(t *testing.T) {
 	cp.Get("/cp/redirects/export").AssertOK().AssertSee("/was,/better,302,true").AssertSee("One, two")
 	upload("source,destination\n/was,/oops\n/self,/self")
 	cp.Get("/was").AssertStatus(302).AssertHeader("Location", "/better")
+}
+
+func TestSEODefaultsCanonicalChoices(t *testing.T) {
+	client := newTestApp(t, nil)
+	admin, _ := seedAdminAndToken(t, client)
+	cp := client.ActingAs(&admin).WithoutRedirects()
+	path := "/cp/seo"
+	cp.Get(path).AssertOK().AssertSee(`placeholder="hero_image"`).AssertSee("Use one fixed URL")
+	cp.Post(path, url.Values{"canonical_choice": {"custom"}, "extra[canonical_mode]": {"wrong"}}).AssertStatus(422).AssertSee("Enter a complete canonical URL")
+	cp.Post(path, url.Values{"canonical_choice": {"custom"}, "extra[canonical_mode]": {"https://example.com/original"}}).AssertStatus(302)
+	cp.Get(path).AssertOK().AssertSee(`value="https://example.com/original"`)
+	for _, choice := range []string{"current", "inherit"} {
+		cp.Post(path, url.Values{"canonical_choice": {choice}, "extra[canonical_mode]": {"https://example.com/stale"}}).AssertStatus(302)
+		cp.Get(path).AssertOK().AssertSee(`value="` + choice + `" selected`).AssertDontSee("https://example.com/stale")
+	}
 }

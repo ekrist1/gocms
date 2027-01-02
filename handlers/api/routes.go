@@ -10,6 +10,7 @@ import (
 
 // RouteConfig configures how the CMS REST API routes are mounted.
 type RouteConfig struct {
+	SiteName    string
 	Prefix      string
 	DefaultSite string
 	DefaultDisk string
@@ -30,7 +31,7 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 	bps := &BlueprintsController{}
 	ast := &AssetsController{DefaultDisk: cfg.DefaultDisk, Access: cfg.Access}
 	usr := &UsersController{TokenPrefix: cfg.TokenPrefix}
-	seoCtrl := &SEOController{DefaultSite: cfg.DefaultSite}
+	seoCtrl := &SEOController{DefaultSite: cfg.DefaultSite, SiteName: cfg.SiteName}
 
 	// These tokens are GoCMS's own. The application can have others for its users.
 	base := route.Prefix(cfg.Prefix).Name("cms.api.").JSON().Middleware(auth.Via(tokenUser).Optional())
@@ -70,6 +71,8 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		r.Get("/assets/{container}", ast.IndexAssets).Name("assets.index")
 		r.Get("/assets/{container}/{path...}", ast.ShowAsset).Name("assets.show")
 
+		r.Get("/collections/{collection}/entries/{entry}/seo", seoCtrl.EntrySEO).Name("entries.seo")
+		r.Get("/taxonomies/{taxonomy}/terms/{term}/seo", seoCtrl.TermSEO).Name("terms.seo")
 		r.Get("/seo", seoCtrl.IndexSEO).Name("seo.index")
 		r.Get("/seo/{handle}", seoCtrl.ShowSEO).Name("seo.show")
 		r.Get("/redirects", seoCtrl.IndexRedirects).Name("redirects.index")

@@ -113,6 +113,7 @@ export function redirects(): AlpineComponent<
 }
 
 interface Term {
+  seo: Record<string, string>
   id: string
   title: string
   slug: string
@@ -122,6 +123,7 @@ interface Term {
 export function terms(): AlpineComponent<EditableList<Term>> {
   return {
     ...editableList<Term>((data) => ({
+      seo: data.seo || {},
       id: data.id || '',
       title: data.title || '',
       slug: data.slug || '',
@@ -189,7 +191,7 @@ export function seo(
       const template =
         this.v['template[title]'] ||
         '%s ' + (this.v.title_separator || '·') + ' ' + site
-      return template.replace('%s', () => 'A page')
+      return template.replace('%s', () => this.v['extra[title]'] || 'A page')
     },
     get picture() {
       const image = this.v.og_image || ''

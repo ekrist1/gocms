@@ -37,7 +37,26 @@
             <div x-show="tab===-1" x-cloak class="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
                 <h2 class="font-semibold text-slate-900">Entry SEO Overrides</h2>
                 <p class="text-xs text-slate-500">Leave blank to cascade from Collection &amp; Site SEO defaults.</p>
-                {{$seoMap := index .Entry.Data.V "seo"}}
+                {{$seoMap := .SEOValues}}
+                <p class="warn" role="status" x-text="snippetError"></p>
+                <div class="seo-samples" aria-label="Unsaved previews">
+                  <div>
+                    <h2>In search results</h2>
+                    <div class="seo-result">
+                      <small x-text="snippet.url"></small>
+                      <strong x-text="snippet.title"></strong>
+                      <p x-text="snippet.description"></p>
+                    </div>
+                    <small class="hint" x-text="Array.from(snippet.title||'').length+' title characters · '+Array.from(snippet.description||'').length+' description characters'"></small>
+                  </div>
+                  <div>
+                    <h2>When shared <button type="button" class="link" @click="onX=!onX" x-text="onX?'Show Open Graph':'Show X card'"></button></h2>
+                    <div class="seo-card" :class="onX && snippet.card==='summary' && 'small'">
+                      <div class="seo-picture"><img alt="" :src="(onX && snippet.twitterImage)||snippet.image||null" x-show="(onX && snippet.twitterImage)||snippet.image"><cms-icon name="Image" x-show="!snippet.image && !(onX && snippet.twitterImage)"></cms-icon></div>
+                      <div><small x-text="snippet.site"></small><strong x-text="(onX && snippet.twitter)||snippet.social||snippet.title"></strong><p x-text="(onX && snippet.tweet)||snippet.summary||snippet.description"></p></div>
+                    </div>
+                  </div>
+                </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">SEO Title</label>
                     <input name="seo[title]" value="{{if $seoMap}}{{index $seoMap "title"}}{{end}}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
@@ -60,6 +79,18 @@
                     <label for="seo-image" class="block text-xs font-medium text-slate-700 mb-1">Social sharing image</label>
                     <div class="input-action" x-data="assetInput"><input id="seo-image" x-ref="input" name="seo[image]" value="{{if $seoMap}}{{index $seoMap "image"}}{{end}}" placeholder="Asset reference or https://…" class="control"><button type="button" class="secondary" @click="browse()"><cms-icon name="Images"></cms-icon>Browse</button></div>
                 </div>
+                <details class="space-y-4">
+                  <summary>Sharing, sitemap and structured data</summary>
+                  {{range $key,$label := .SEOFields}}
+                  <label class="block">{{$label}}<input class="control" name="seo[{{$key}}]" value="{{index $seoMap $key}}"></label>
+                  {{end}}
+                  <label class="block">Sitemap<select name="seo[sitemap]" class="control">
+                    <option value="">Inherit</option>
+                    <option value="true" {{if eq (index $seoMap "sitemap") "true"}}selected{{end}}>Include</option>
+                    <option value="false" {{if eq (index $seoMap "sitemap") "false"}}selected{{end}}>Exclude</option>
+                  </select></label>
+                  <label class="block">Custom JSON-LD<textarea class="control font-mono" rows="4" name="seo[json_ld]">{{index $seoMap "json_ld"}}</textarea></label>
+                </details>
             </div>
         </div>
 

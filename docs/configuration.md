@@ -18,7 +18,7 @@ gocms.New(func(cfg *gocms.Config) {
 | `CMS_API_ENABLED` | `EnableAPI` | `true` | Register the REST API |
 | `CMS_API_PREFIX` | `APIPrefix` | `/cms` | API address, below `/api` |
 | `CMS_API_PUBLIC_READ` | `APIPublicRead` | `true` | Allow API reads without a token. See [what becomes public](rest-api.md#what-is-public) |
-| `CMS_FRONTEND_ENABLED` | `EnableFrontend` | `true` | Serve entries, terms, `/sitemap.xml` and `/robots.txt` |
+| `CMS_FRONTEND_ENABLED` | `EnableFrontend` | `true` | Serve entries, terms, `/sitemap.xml`, `/robots.txt` and optional `/humans.txt` |
 | `CMS_REDIRECTS_ENABLED` | `EnableRedirects` | `true` | Apply redirects |
 | `CMS_ASSET_DISK` | `AssetDisk` | `s3` | Disk for containers that don't name one |
 | `CMS_MAX_UPLOAD_MB` | `MaxUploadSize` | `64` | Largest asset upload request. The field is in bytes |

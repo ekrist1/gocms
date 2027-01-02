@@ -1,0 +1,27 @@
+{{template "cms::cp.layout" .}}
+{{define "content"}}
+<div class="page-heading">
+  <h1>SEO reports</h1>
+  <a class="link" href="{{.CPPrefix}}/seo?site={{.Locale}}">Defaults</a>
+  <form method="POST" action="{{.CPPrefix}}/seo/reports?site={{.Locale}}">
+    {{csrfField}}
+    <button class="secondary" formaction="{{.CPPrefix}}/seo/reports?site={{.Locale}}&amp;queue=1">Queue report</button>
+    <button class="primary">Run now</button>
+  </form>
+</div>
+<p class="hint values-note">Public, indexable pages on {{.Locale}}. Links to application routes and files may need manual review.</p>
+{{range $i,$report := .Reports}}
+<details class="setting-group" {{if eq $i 0}}open{{end}}>
+  <summary><strong>{{.Grade}} · {{.Score}}/100</strong> &nbsp; {{len .Pages.V}} pages · {{.CreatedAt.Format "Jan 2, 2006 · 15:04 MST"}}</summary>
+  <div class="list-shell"><table class="entry-table">
+    <thead><tr><th>Grade</th><th>Page</th><th>Suggestions</th></tr></thead>
+    <tbody>{{range .Pages.V}}<tr><td>{{.Grade}} · {{.Score}}</td><td>{{.Title}}<small class="hint">{{.URI}}</small></td><td>{{range .Issues}}<div>{{.}}</div>{{else}}No issues found{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+</details>
+{{else}}<p class="empty-list">Run your first report to see grades and suggestions.</p>{{end}}
+<div class="section-heading"><h2>Recent 404s</h2></div>
+<div class="list-shell"><table class="entry-table">
+  <thead><tr><th>Missing path</th><th>Hits</th><th>Last seen</th><th></th></tr></thead>
+  <tbody>{{range .Misses}}<tr><td>{{.Path}}</td><td>{{.Hits}}</td><td>{{.UpdatedAt.Format "Jan 2 · 15:04"}}</td><td>{{if $.Can "manage redirects"}}<a class="link" href="{{$.CPPrefix}}/redirects?source={{.Path}}">Create redirect</a>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="empty-list">No missing pages recorded. Enable tracking in site defaults.</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}

@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/event"
+	"go.laravel.com/model"
 )
 
 // GoCMS dispatches these events with Laravel Go's event package. Register
@@ -117,6 +118,9 @@ func saving(ctx context.Context, col *Collection, e, previous *Entry, working bo
 }
 
 func saved(ctx context.Context, col *Collection, e, previous *Entry, author string) error {
+	if err := redirectMovedEntry(ctx, col, e, previous); err != nil {
+		return err
+	}
 	if err := event.Dispatch(ctx, EntrySaved{Entry: *e, Previous: previous, Collection: *col, Author: author}); err != nil {
 		return err
 	}
@@ -128,4 +132,54 @@ func saved(ctx context.Context, col *Collection, e, previous *Entry, author stri
 		return event.Dispatch(ctx, EntryUnpublished{Entry: *e, Collection: *col, Author: author})
 	}
 	return nil
+}
+
+// Keep automatic redirects attached to the entry across repeated moves.
+// A manual rule always wins, and moving back releases the original path.
+func redirectMovedEntry(ctx context.Context, col *Collection, e, prev *Entry) error {
+	if e.URI == nil || *e.URI == "" || e.ComputeStatus(col, time.Now()) != "published" || e.Protection(col) != "" {
+		return nil
+	}
+	if prev != nil && prev.URI != nil && *prev.URI == *e.URI && prev.Published {
+		return nil
+	}
+	cfg, err := model.Query[SEODefault]().WhereEq("site", e.Site).WhereEq("handle", "site").First(ctx)
+	if db.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !cfg.Data.V.AutoRedirects {
+		return nil
+	}
+	next := *e.URI
+	if strings.HasPrefix(next, "//") || strings.ContainsAny(next, "\\\r\n") {
+		return nil
+	}
+	note := "Moved entry " + e.ID
+	rules, err := model.Query[Redirect]().WhereEq("site", e.Site).WhereEq("match_type", "exact").WhereNotNull("entry_id").Get(ctx)
+	if err != nil {
+		return err
+	}
+	for _, rule := range rules {
+
+		if strings.EqualFold(rule.Source, next) {
+			if err := model.Delete(ctx, &rule); err != nil {
+				return err
+			}
+		} else if *rule.EntryID == e.ID {
+			if err := model.Update(ctx, &rule, db.Values{"destination": next}); err != nil {
+				return err
+			}
+		}
+	}
+	if prev == nil || prev.URI == nil || prev.ComputeStatus(col, time.Now()) != "published" || prev.Protection(col) != "" || *prev.URI == "" || strings.EqualFold(*prev.URI, next) {
+		return nil
+	}
+	n, err := model.Query[Redirect]().WhereEq("source", *prev.URI).Count(ctx)
+	if err != nil || n > 0 {
+		return err
+	}
+	return model.Create(ctx, &Redirect{EntryID: &e.ID, Source: *prev.URI, Destination: next, Site: &e.Site, Description: &note, MatchType: "exact", Enabled: true, Type: 301})
 }

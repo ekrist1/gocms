@@ -30,6 +30,7 @@ import (
 	"github.com/ekrist1/gocms/middleware"
 	"github.com/ekrist1/gocms/migrations"
 	"github.com/ekrist1/gocms/panel"
+	"github.com/ekrist1/gocms/seo"
 )
 
 //go:embed views
@@ -97,6 +98,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 
 	app.Services(c)
 	app.Migrations(migrations.All...)
+	app.Jobs(seo.Audit{})
 
 	viewsFS, err := fs.Sub(embeddedViews, "views")
 	if err != nil {
@@ -111,6 +113,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	app.Assets("cms", publicFS)
 
 	frontCtrl := &frontend.Controller{
+		SitemapHook:    cfg.SitemapHook,
 		DefaultSite:    cfg.DefaultSite,
 		SiteName:       cfg.SiteName,
 		UISDK:          cfg.UISDK,
@@ -158,6 +161,9 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		UISDKStyleURL:  cfg.UISDKStyleURL,
 	}
 
+	for _, site := range cfg.Sites {
+		cpCtrl.SEOSites = append(cpCtrl.SEOSites, site.Handle)
+	}
 	app.Middleware(func(m *laravel.Middleware) {
 		for _, mw := range m.Web {
 			if start, ok := mw.(fw.StartSession); ok {
@@ -170,7 +176,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 			if cfg.CPPrefix != "" {
 				skip = append(skip, cfg.CPPrefix)
 			}
-			m.Web.Append(middleware.Redirects{SkipPrefixes: skip})
+			m.Web.Append(middleware.Redirects{SkipPrefixes: skip, Site: cfg.DefaultSite})
 		}
 	})
 
@@ -188,6 +194,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		route.Get(assets.FilePath+"/{container}/{path...}", frontCtrl.File).Timeout(0).Name("cms.file")
 		if cfg.EnableFrontend {
 			route.Get("/sitemap.xml", frontCtrl.Sitemap).Name("cms.sitemap")
+			route.Get("/humans.txt", frontCtrl.Humans).Name("cms.humans")
 			route.Get("/robots.txt", frontCtrl.Robots).Name("cms.robots")
 			route.Fallback(frontCtrl.ResolveContent).Name("cms.frontend.resolve")
 		}
@@ -197,6 +204,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		app.API(func(route *routing.Router, _ *config.Config) {
 			api.RegisterRoutes(route, api.RouteConfig{
 				Prefix:      cfg.APIPrefix,
+				SiteName:    cfg.SiteName,
 				DefaultSite: cfg.DefaultSite,
 				DefaultDisk: cfg.AssetDisk,
 				PublicRead:  cfg.APIPublicRead,

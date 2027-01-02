@@ -25,6 +25,17 @@
       {{end}}
       {{if not .Fields}}<p class="empty-list">This form has no fields yet.</p>{{end}}
       {{template "cms::cp.fields" .}}
+      {{if .IsTerm}}<details class="panel space-y-4">
+        <summary>SEO overrides</summary>
+        {{range $key,$label := .SEOFields}}
+        <label class="block">{{$label}}<input class="control" name="seo[{{$key}}]" value="{{index $.SEOValues $key}}"></label>
+        {{end}}
+        <label class="block">Sitemap<select class="control" name="seo[sitemap]" >
+          <option value="">Inherit</option>
+          <option value="true" {{if eq (index .SEOValues "sitemap") "true"}}selected{{end}}>Include</option>
+          <option value="false" {{if eq (index .SEOValues "sitemap") "false"}}selected{{end}}>Exclude</option>
+        </select></label>
+      </details>{{end}}
     </div>
     <div class="space-y-4">
       {{if .IsTerm}}

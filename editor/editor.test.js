@@ -222,7 +222,7 @@ test('global values are checked before they are saved', () => {
 })
 
 test('dialogs start empty and keep what a row holds', () => {
-  const blank = { id: '', title: '', slug: '', description: '' }
+  const blank = { id: '', title: '', slug: '', description: '', seo: {} }
   assert.deepEqual(terms().read(), blank)
   assert.deepEqual(terms().read('{"id":"1","title":"Go"}'), { ...blank, id: '1', title: 'Go' })
   assert.deepEqual(users().read('{"id":"2","roles":null}').roles, [])
@@ -1721,4 +1721,32 @@ test('choosing who can see something keeps an unfinished choice closed', async (
   assert.equal(value(), '')
   assert.ok(doc.querySelector('form').checkValidity())
   assert.match(doc.querySelector('cms-access-field').textContent, /Members only/)
+})
+
+test('SEO tab previews unsaved changes and keeps the revision', async (t) => {
+  const { window } = new JSDOM(
+    `<form x-data="publish" data-preview="/cp/preview?revision=1" data-tab="0" @input="changed()">
+      <input name="seo[title]" value="My draft">
+      <button type="button" @click="tab=-1">SEO</button>
+      <strong x-text="snippet.title"></strong>
+    </form>`,
+    { runScripts: 'outside-only', url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  const requests = []
+  window.fetch = async (url, opts) => {
+    requests.push(String(url))
+    return { ok: true, json: async () => ({ title: opts.body.get('seo[title]') + ' · Site' }) }
+  }
+  window.eval(bundle)
+  const doc = window.document
+  doc.querySelector('button').click()
+  await new Promise((resolve) => setTimeout(resolve, 25))
+  assert.deepEqual(requests, ['https://test.local/cp/preview?revision=1&seo=1'])
+  assert.equal(doc.querySelector('strong').textContent, 'My draft · Site')
+  const input = doc.querySelector('input')
+  input.value = 'Edited'
+  input.dispatchEvent(new window.Event('input', { bubbles: true }))
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  assert.equal(doc.querySelector('strong').textContent, 'Edited · Site')
 })

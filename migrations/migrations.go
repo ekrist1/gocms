@@ -16,4 +16,5 @@ var All = []db.Migration{
 	{Name: "2027_01_01_000009_create_asset_folders", Run: createAssetFolders},
 	{Name: "2027_01_01_000010_create_shared_sets", Run: createSharedSets},
 	{Name: "2027_01_01_000011_add_access_and_sign_in", Run: addAccessAndSignIn},
+	{Name: "2027_01_02_000012_seo_reports", Run: seoReports},
 }

@@ -183,9 +183,11 @@ func updateReferences(ctx context.Context, container string, renamed map[string]
 	}
 	for _, d := range defaults {
 		w := rewriter{container: container, replace: replace}
-		image, _ := w.walk(d.Data.V.OGImage, false).(string)
+		for _, ref := range []*string{&d.Data.V.OGImage, &d.Data.V.TwitterImage, &d.Data.V.IdentityLogo} {
+			*ref, _ = w.walk(*ref, false).(string)
+		}
 		if w.hit {
-			d.Data.V.OGImage = image
+
 			if err := model.Update(ctx, &d, db.Values{"data": d.Data}); err != nil {
 				return err
 			}

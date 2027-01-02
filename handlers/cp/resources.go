@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/assets"
@@ -21,6 +23,7 @@ import (
 	"github.com/ekrist1/gocms/field"
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/seo"
 )
 
 // --- Taxonomies & Terms ---
@@ -98,10 +101,11 @@ func (c *Controller) TaxonomyStore(r *web.Request) *web.Response {
 
 // TermForm is what the term dialog holds.
 type TermForm struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Slug        string `json:"slug"`
-	Description string `json:"description"`
+	SEO         formValues `json:"seo"`
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	Slug        string     `json:"slug"`
+	Description string     `json:"description"`
 }
 
 // JSON returns the form for the dialog's script.
@@ -118,6 +122,19 @@ type TermRow struct {
 	Address string
 	Form    TermForm
 }
+
+func termSEOFields() map[string]string {
+	fields := advancedSEOFields()
+	fields["title"] = "SEO title"
+	fields["description"] = "Meta description"
+	fields["image"] = "Sharing image"
+	fields["robots"] = "Robots"
+	fields["canonical_url"] = "Canonical URL"
+	fields["json_ld"] = "Custom JSON-LD"
+	return fields
+}
+
+func (TermsPage) SEOFields() map[string]string { return termSEOFields() }
 
 type TermsPage struct {
 	LayoutData
@@ -150,8 +167,12 @@ func (c *Controller) termsPage(r *web.Request, tax models.Taxonomy, form TermFor
 		if uri == nil {
 			uri = term.ComputeURI(&tax)
 		}
+		fields := formValues{}
+		for key, v := range seoValues(term.Data.V) {
+			fields[key] = &v
+		}
 		rows = append(rows, TermRow{Term: term, Address: *uri, Form: TermForm{
-			ID: term.ID, Title: term.Title(), Slug: term.Slug, Description: description,
+			ID: term.ID, Title: term.Title(), Slug: term.Slug, Description: description, SEO: fields,
 		}})
 	}
 	schema, err := blueprint.ForTerm(r, tax.Handle, tax.Handle)
@@ -213,11 +234,14 @@ func (c *Controller) TermStore(r *web.Request) *web.Response {
 		return c.termsPage(r, tax, form, "Enter a title, and a slug if the title has no letters or digits for one.")
 	}
 	message := "Term saved."
+	data := map[string]any{}
+	maps.Copy(data, term.Data.V)
+	data["title"] = form.Title
+	data["description"] = form.Description
+	if problem := applySEO(data, form.SEO); problem != "" {
+		return c.termsPage(r, tax, form, problem)
+	}
 	if form.ID != "" {
-		data := map[string]any{}
-		maps.Copy(data, term.Data.V)
-		data["title"] = form.Title
-		data["description"] = form.Description
 		// Update writes what differs from the model it gets, so leave term as it is stored.
 		next := term
 		next.Slug = form.Slug
@@ -228,7 +252,7 @@ func (c *Controller) TermStore(r *web.Request) *web.Response {
 			Slug:      form.Slug,
 			Taxonomy:  handle,
 			Blueprint: handle,
-			Data:      db.NewJSON(map[string]any{"title": form.Title, "description": form.Description}),
+			Data:      db.NewJSON(data),
 		}
 		term.URI = term.ComputeURI(&tax)
 		err = model.Create(r, &term)
@@ -694,9 +718,12 @@ func (c *Controller) TokenStore(r *web.Request) *web.Response {
 
 type SEOPage struct {
 	LayoutData
-	SiteSEO  models.SEODefaultData
-	ImageURL string // of the sharing image
-	Root     string
+	SiteSEO                                   models.SEODefaultData
+	Scope, Locale, Query, Structured, Sitemap string
+	Scopes                                    map[string]string
+	Locales                                   []string
+	ImageURL                                  string // of the sharing image
+	Root                                      string
 }
 
 // RobotsChoices are the usual instructions for search engines.
@@ -714,36 +741,98 @@ func (c *Controller) SEOIndex(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return web.View("cms::cp.seo", SEOPage{
-		LayoutData: c.layout(r, "SEO defaults"),
+	return c.seoPage(r, rec, "", "")
+}
+func (c *Controller) seoPage(r *web.Request, rec models.SEODefault, problem, raw string) *web.Response {
+	scopes := map[string]string{"site": "Entire site"}
+	cols, err := model.Query[models.Collection]().Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	taxes, err := model.Query[models.Taxonomy]().Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	locales := append([]string{c.DefaultSite, rec.Site}, c.SEOSites...)
+	for _, col := range cols {
+		scopes["collections::"+col.Handle] = "Collection · " + col.Title
+		locales = append(locales, col.Settings.V.Sites...)
+	}
+	for _, tax := range taxes {
+		scopes["taxonomies::"+tax.Handle] = "Taxonomy · " + tax.Title
+		locales = append(locales, tax.Settings.V.Sites...)
+	}
+	sites, err := model.Query[models.Entry]().Distinct().Pluck[string](r, "site")
+	if err != nil {
+		return web.Fail(err)
+	}
+	locales = append(locales, sites...)
+	slices.Sort(locales)
+	structured := ""
+	if rec.Data.V.JSONLD != nil {
+		b, _ := json.MarshalIndent(rec.Data.V.JSONLD, "", "  ")
+		structured = string(b)
+	}
+	enabled := ""
+	if v := rec.Data.V.SitemapEnabled; v != nil {
+		if *v {
+			enabled = "true"
+		} else {
+			enabled = "false"
+		}
+	}
+	layout := c.layout(r, "SEO defaults")
+	if problem != "" {
+		layout.ErrorMsg = problem
+		structured = raw
+	}
+	return formPage("cms::cp.seo", SEOPage{
+		Scopes: scopes, Locales: slices.Compact(locales), Scope: rec.Handle, Locale: rec.Site, Query: c.seoQuery(rec), Structured: structured, Sitemap: enabled,
+		LayoutData: layout,
 		SiteSEO:    rec.Data.V,
 		ImageURL:   assets.OpenRef(r, rec.Data.V.OGImage),
 		Root:       r.Root(),
-	})
+	}, problem)
+}
+
+func (c *Controller) seoQuery(rec models.SEODefault) string {
+	if rec.Site == c.DefaultSite && rec.Handle == "site" {
+		return ""
+	}
+	return "?" + url.Values{"site": {rec.Site}, "scope": {rec.Handle}}.Encode()
 }
 
 // siteSEO returns the site's SEO defaults, which have no ID until they are saved.
 func (c *Controller) siteSEO(r *web.Request) (models.SEODefault, error) {
-	rec, err := model.Query[models.SEODefault]().WhereEq("handle", "site").WhereEq("site", c.DefaultSite).First(r)
+	scope, site := r.URL.Query().Get("scope"), r.URL.Query().Get("site")
+	if scope == "" {
+		scope = "site"
+	}
+	if site == "" {
+		site = c.DefaultSite
+	}
+	if scope != "site" && !strings.HasPrefix(scope, "collections::") && !strings.HasPrefix(scope, "taxonomies::") {
+		return models.SEODefault{}, sql.ErrNoRows
+	}
+	rec, err := model.Query[models.SEODefault]().WhereEq("handle", scope).WhereEq("site", site).First(r)
 	if errors.Is(err, sql.ErrNoRows) {
-		return models.SEODefault{Handle: "site", Site: c.DefaultSite}, nil
+		return models.SEODefault{Handle: scope, Site: site}, nil
 	}
 	return rec, err
 }
 
 func (c *Controller) SEOSave(r *web.Request) *web.Response {
 	var form struct {
-		SiteName       string `json:"site_name"`
-		TitleSeparator string `json:"title_separator"`
-		Description    string `json:"description"`
-		Robots         string `json:"robots"`
-		OGImage        string `json:"og_image"`
-		TwitterCard    string `json:"twitter_card"`
-		TwitterHandle  string `json:"twitter_handle"`
-		RobotsTxt      string `json:"robots_txt"`
-		// Only on the form when there is one. It is a map for the same reason as
-		// the views of a collection.
-		Template formValues `json:"template"`
+		SiteName       string     `json:"site_name"`
+		TitleSeparator string     `json:"title_separator"`
+		Description    string     `json:"description"`
+		Robots         string     `json:"robots"`
+		OGImage        string     `json:"og_image"`
+		TwitterCard    string     `json:"twitter_card"`
+		TwitterHandle  string     `json:"twitter_handle"`
+		RobotsTxt      string     `json:"robots_txt"`
+		Extra          formValues `json:"extra"`
+		Template       formValues `json:"template"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return web.Fail(err)
@@ -765,6 +854,82 @@ func (c *Controller) SEOSave(r *web.Request) *web.Response {
 	if title, ok := form.Template.strings()["title"]; ok {
 		data.TitleTemplate = strings.TrimSpace(title)
 	}
+	extra := form.Extra.strings()
+	var problem string
+	for k, v := range extra {
+		v = strings.TrimSpace(v)
+		switch k {
+		case "title":
+			data.Title = v
+		case "title_field":
+			data.TitleField = v
+		case "description_field":
+			data.DescriptionField = v
+		case "image_field":
+			data.ImageField = v
+		case "og_title":
+			data.OGTitle = v
+		case "og_description":
+			data.OGDescription = v
+		case "og_image_alt":
+			data.OGImageAlt = v
+		case "twitter_title":
+			data.TwitterTitle = v
+		case "twitter_description":
+			data.TwitterDescription = v
+		case "twitter_image":
+			data.TwitterImage = v
+		case "google_verification":
+			data.GoogleVerification = v
+		case "bing_verification":
+			data.BingVerification = v
+		case "yandex_verification":
+			data.YandexVerification = v
+		case "humans_txt":
+			data.HumansTxt = v
+		case "trailing_slash":
+			data.TrailingSlash = v
+		case "identity_type":
+			data.IdentityType = v
+		case "identity_name":
+			data.IdentityName = v
+		case "identity_logo":
+			data.IdentityLogo = v
+		case "breadcrumbs":
+			data.Breadcrumbs = v == "true"
+		case "auto_redirects":
+			data.AutoRedirects = v == "true"
+		case "track404":
+			data.Track404 = v == "true"
+		case "canonical_mode":
+			data.CanonicalMode = v
+		case "sitemap_priority":
+			data.SitemapPriority = v
+		case "sitemap_changefreq":
+			data.SitemapChangeFreq = v
+		case "og_type":
+			data.OGType = v
+
+		case "sitemap_enabled":
+			data.SitemapEnabled = nil
+			if v != "" {
+				enabled := v == "true"
+				data.SitemapEnabled = &enabled
+			}
+		case "json_ld":
+			data.JSONLD = nil
+			if v != "" && (json.Unmarshal([]byte(v), &data.JSONLD) != nil || data.JSONLD == nil) {
+				problem = "Enter one JSON-LD object."
+			}
+		}
+	}
+	if problem == "" {
+		problem = seo.Validate(data)
+	}
+	if problem != "" {
+		rec.Data = db.NewJSON(data)
+		return c.seoPage(r, rec, problem, extra["json_ld"])
+	}
 	if rec.ID != 0 {
 		err = model.Update(r, &rec, db.Values{"data": db.NewJSON(data)})
 	} else {
@@ -775,7 +940,7 @@ func (c *Controller) SEOSave(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	c.flash(r, "SEO defaults saved.")
-	return web.Redirect(c.CPPrefix + "/seo")
+	return web.Redirect(c.CPPrefix + "/seo" + c.seoQuery(rec))
 }
 
 // RedirectForm is what the redirect dialog holds.
@@ -855,7 +1020,7 @@ type RedirectsPage struct {
 }
 
 func (c *Controller) RedirectsIndex(r *web.Request) *web.Response {
-	return c.redirectsPage(r, RedirectForm{}, "")
+	return c.redirectsPage(r, RedirectForm{Source: r.URL.Query().Get("source")}, "")
 }
 
 func (c *Controller) redirectsPage(r *web.Request, form RedirectForm, problem string) *web.Response {
@@ -903,7 +1068,7 @@ func (c *Controller) RedirectStore(r *web.Request) *web.Response {
 		desc = &form.Description
 	}
 	if form.ID != "" {
-		values := db.Values{"source": form.Source, "destination": form.Destination, "type": form.Type, "match_type": form.MatchType, "description": desc}
+		values := db.Values{"entry_id": nil, "source": form.Source, "destination": form.Destination, "type": form.Type, "match_type": form.MatchType, "description": desc}
 		if form.Enabled != nil {
 			values["enabled"] = *form.Enabled
 		}
@@ -934,4 +1099,45 @@ func (c *Controller) RedirectDelete(r *web.Request) *web.Response {
 	}
 	c.flash(r, "Redirect deleted.")
 	return web.Redirect(c.CPPrefix + "/redirects")
+}
+
+type ReportPage struct {
+	LayoutData
+	Reports []seo.Report
+	Misses  []seo.Miss
+	Locale  string
+}
+
+func (c *Controller) SEOReports(r *web.Request) *web.Response {
+	site := r.URL.Query().Get("site")
+	if site == "" {
+		site = c.DefaultSite
+	}
+	reports, err := model.Query[seo.Report]().WhereEq("site", site).OrderByDesc("id").Limit(10).Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	misses, err := model.Query[seo.Miss]().WhereEq("site", site).OrderByDesc("updated_at").Limit(100).Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.View("cms::cp.seo_reports", ReportPage{LayoutData: c.layout(r, "SEO reports"), Reports: reports, Misses: misses, Locale: site})
+}
+func (c *Controller) RunSEO(r *web.Request) *web.Response {
+	site := r.URL.Query().Get("site")
+	if site == "" {
+		site = c.DefaultSite
+	}
+	job := seo.Audit{Site: site, Root: r.Root(), Brand: c.SiteName}
+	var err error
+	if r.URL.Query().Get("queue") == "1" {
+		_, err = queue.Dispatch(r, job)
+	} else {
+		err = job.Handle(r)
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	c.flash(r, "Report submitted. Refresh to see completed runs.")
+	return web.Redirect(c.CPPrefix + "/seo/reports?site=" + url.QueryEscape(site))
 }

@@ -17,6 +17,7 @@ import (
 // Redirects checks incoming GET/HEAD requests against cms_redirects and
 // executes exact, wildcard, or regex redirects (301/302/307/308) or 410 Gone.
 type Redirects struct {
+	Site string
 	// SkipPrefixes are URL prefixes (such as the Control Panel or API) bypassed by redirects.
 	SkipPrefixes []string
 }
@@ -43,6 +44,9 @@ func (m Redirects) Handle(r *web.Request, next web.Next) *web.Response {
 
 	for i := range rules {
 		rule := rules[i]
+		if rule.Site != nil && *rule.Site != "" && m.Site != "" && *rule.Site != m.Site {
+			continue
+		}
 		if dest, matched := matchRedirect(reqPath, rule); matched {
 			recordHit(r, &rule)
 			status := int(rule.Type)

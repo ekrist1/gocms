@@ -7,6 +7,7 @@ import (
 
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/images"
+	"github.com/ekrist1/gocms/seo"
 )
 
 // Site describes a configured CMS site/locale (mirrors Statamic's config/statamic/sites.php).
@@ -36,6 +37,8 @@ type AccessGroup = frontend.AccessGroup
 // Every setting can be driven by environment variables (CMS_*) or overridden
 // in code via functional options passed to gocms.New(...).
 type Config struct {
+	// SitemapHook can filter CMS URLs or add application routes before XML encoding.
+	SitemapHook seo.SitemapHook
 	// CPPrefix is the URL prefix for the Control Panel (CMS_CP_PREFIX, default "/cp").
 	CPPrefix string
 

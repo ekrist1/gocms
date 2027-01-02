@@ -118,8 +118,12 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 
 		// SEO & Redirects
 		r.Get("/seo", c.SEOIndex).Name("seo.index")
+		r.Get("/seo/reports", c.SEOReports).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.reports")
+		r.Post("/seo/reports", c.RunSEO).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.run")
 		r.Post("/seo", c.SEOSave).Middleware(middleware.RequirePermission{Permission: "manage seo"}).Name("seo.save")
 		r.Get("/redirects", c.RedirectsIndex).Name("redirects.index")
+		r.Get("/redirects/export", c.ExportRedirects).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.export")
+		r.Post("/redirects/import", c.ImportRedirects).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.import")
 		r.Post("/redirects", c.RedirectStore).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.store")
 		r.Post("/redirects/{redirect}", c.RedirectStore).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.update")
 		r.Post("/redirects/{redirect}/delete", c.RedirectDelete).Middleware(middleware.RequirePermission{Permission: "manage redirects"}).Name("redirects.delete")

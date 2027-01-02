@@ -17,16 +17,19 @@ import (
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 
+	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
+	"github.com/ekrist1/gocms/seo"
 )
 
 // Controller handles all Control Panel (CP) pages rendered with Go html/template,
 // Tailwind CSS, Alpine.js, and optional UI-SDK web components.
 type Controller struct {
+	SEOSites    []string
 	Panel       *panel.Panel
 	RenderEntry func(*web.Request, models.Entry, models.Collection) *web.Response
 	// AssetImage gives the address of an asset in a smaller size.
@@ -93,6 +96,8 @@ type DashboardPage struct {
 		Blueprints  int
 	}
 	RecentEntries []models.Entry
+	LatestSEO     seo.Report
+	Misses        []seo.Miss
 }
 
 func (c *Controller) Dashboard(r *web.Request) *web.Response {
@@ -107,6 +112,10 @@ func (c *Controller) Dashboard(r *web.Request) *web.Response {
 	page.Counts.Blueprints, _ = model.Query[models.Blueprint]().Count(r)
 	page.RecentEntries, _ = model.Query[models.Entry]().OrderByDesc("updated_at").Limit(8).Get(r)
 
+	if page.Can("manage seo") {
+		page.LatestSEO, _ = model.Query[seo.Report]().WhereEq("site", c.DefaultSite).OrderByDesc("id").First(r)
+		page.Misses, _ = model.Query[seo.Miss]().WhereEq("site", c.DefaultSite).OrderByDesc("updated_at").Limit(3).Get(r)
+	}
 	return web.View("cms::cp.dashboard", page)
 }
 
@@ -402,6 +411,36 @@ type EntryFormPage struct {
 	Views      []viewPicker
 }
 
+func (p EntryFormPage) SEOValues() map[string]string {
+	return seoValues(p.Entry.Data.V)
+}
+func seoValues(record map[string]any) map[string]string {
+	values := map[string]string{}
+	data, _ := record["seo"].(map[string]any)
+	for k, v := range data {
+		values[k] = inputText(v)
+	}
+	return values
+}
+func (EntryFormPage) SEOFields() map[string]string { return advancedSEOFields() }
+
+func advancedSEOFields() map[string]string {
+	return map[string]string{
+		"title_template":      "Title template (%s)",
+		"og_title":            "Sharing title",
+		"og_description":      "Sharing description",
+		"og_type":             "Open Graph type",
+		"og_image_alt":        "Image alternative text",
+		"twitter_title":       "X title",
+		"twitter_description": "X description",
+		"twitter_image":       "X image",
+		"twitter_card":        "X card (summary or summary_large_image)",
+		"twitter_handle":      "X account",
+		"sitemap_priority":    "Sitemap priority (0–1)",
+		"sitemap_changefreq":  "Change frequency (e.g. weekly)",
+	}
+}
+
 func (c *Controller) EntryCreate(r *web.Request) *web.Response {
 	handle := r.PathValue("collection")
 	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
@@ -575,25 +614,14 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 
 	errs := form.fill(data)
-	if len(form.SEO) > 0 {
-		seoMap := map[string]any{}
-		if prev, ok := data["seo"].(map[string]any); ok {
-			maps.Copy(seoMap, prev)
+	if problem := applySEO(data, form.SEO); problem != "" {
+		errs["seo"] = []string{problem}
+		raw := map[string]any{}
+		for key, value := range form.SEO.strings() {
+			raw[key] = value
 		}
-		for k, v := range form.SEO.strings() {
-			if strings.TrimSpace(v) != "" {
-				seoMap[k] = strings.TrimSpace(v)
-			} else {
-				delete(seoMap, k)
-			}
-		}
-		if len(seoMap) > 0 {
-			data["seo"] = seoMap
-		} else {
-			delete(data, "seo")
-		}
+		data["seo"] = raw
 	}
-
 	slug := strings.TrimSpace(form.Slug)
 	if slug == "" {
 		if t, ok := data["title"].(string); ok {
@@ -680,6 +708,26 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		}
 		// Leave refused values out, so that templates only get checked ones.
 		errs.Remove(data)
+		if r.URL.Query().Get("seo") == "1" {
+			meta := seo.ResolveForEntry(r, &entry, c.SiteName)
+			uri := ""
+			if entry.URI != nil {
+				uri = meta.Path(*entry.URI)
+			}
+			return web.JSON(map[string]any{
+				"title":        meta.FullTitle(),
+				"description":  meta.Description,
+				"url":          strings.TrimRight(r.Root(), "/") + uri,
+				"social":       meta.OGTitle,
+				"summary":      meta.OGDescription,
+				"image":        assets.OpenRef(r, meta.OGImage),
+				"site":         meta.SiteName,
+				"card":         meta.TwitterCard,
+				"twitter":      meta.TwitterTitle,
+				"tweet":        meta.TwitterDescription,
+				"twitterImage": assets.OpenRef(r, meta.TwitterImage),
+			}).WithHeader("Cache-Control", "private, no-store")
+		}
 		return c.RenderEntry(r, entry, col).WithHeader("Cache-Control", "private, no-store").WithHeader("X-Robots-Tag", "noindex")
 	}
 	validationData := maps.Clone(data)
@@ -771,4 +819,43 @@ func (c *Controller) EntryOrder(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.JSON(map[string]any{"items": in.Items})
+}
+
+func applySEO(data map[string]any, fields formValues) string {
+	if len(fields) > 0 {
+		seoMap := map[string]any{}
+		if prev, ok := data["seo"].(map[string]any); ok {
+			maps.Copy(seoMap, prev)
+		}
+		values := fields.strings()
+		if problem := seo.Validate(models.SEODefaultData{TitleTemplate: values["title_template"], SitemapPriority: values["sitemap_priority"], SitemapChangeFreq: values["sitemap_changefreq"]}); problem != "" {
+			return problem
+		}
+		for k, v := range values {
+			if strings.TrimSpace(v) != "" {
+				v = strings.TrimSpace(v)
+				switch k {
+				case "json_ld":
+					var obj map[string]any
+					if json.Unmarshal([]byte(v), &obj) != nil || obj == nil || seo.Validate(models.SEODefaultData{JSONLD: obj}) != "" {
+						return "Enter a JSON-LD object with @type and no empty values."
+					}
+					seoMap[k] = obj
+				case "sitemap":
+					seoMap[k] = v == "true"
+				default:
+					seoMap[k] = v
+				}
+			} else {
+				delete(seoMap, k)
+			}
+		}
+		if len(seoMap) > 0 {
+			data["seo"] = seoMap
+		} else {
+			delete(data, "seo")
+		}
+	}
+
+	return ""
 }

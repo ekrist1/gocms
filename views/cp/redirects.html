@@ -6,6 +6,19 @@
   <h1>Redirects</h1>
   <button type="button" class="primary" @click="open()"><cms-icon name="Plus"></cms-icon>Create redirect</button>
 </div>
+{{if .Can "manage redirects"}}
+<details class="setting-group">
+  <summary>Import or export redirects</summary>
+  <form method="POST" enctype="multipart/form-data" action="{{.CPPrefix}}/redirects/import" data-confirm="Import redirects and update matching sources?">
+    {{csrfField}}
+    <p class="hint">Include source and destination in the header. Rows with matching sources and sites update the existing rules.</p>
+    <input type="file" name="file" accept=".csv,text/csv" aria-label="Redirect CSV">
+    <textarea name="csv" class="control font-mono" rows="3" placeholder="Or paste CSV here" aria-label="Paste CSV"></textarea>
+    <button class="secondary">Import CSV</button>
+    <a class="link" href="{{.CPPrefix}}/redirects/export" download>Export CSV</a>
+  </form>
+</details>
+{{end}}
 {{if .Redirects}}
 <div class="filter-bar">
   <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" placeholder="Search addresses and notes" aria-label="Search redirects" x-model="q"></label>
@@ -39,7 +52,7 @@
 </div>
 {{if .Redirects}}<div class="list-caption"><span>{{len .Redirects}} {{if eq (len .Redirects) 1}}redirect{{else}}redirects{{end}}. If several match, the oldest is used.</span></div>{{end}}
 
-<dialog class="cp-modal field-modal" x-ref="dialog" aria-label="Redirect"{{if .FormError}} data-open{{end}}>
+<dialog class="cp-modal field-modal" x-ref="dialog" aria-label="Redirect"{{if or .FormError .Form.Source}} data-open{{end}}>
   <form method="POST" action="{{.CPPrefix}}/redirects" :action="$root.dataset.base+(form.id&&'/'+form.id)" data-cp-async>
     {{csrfField}}
     <input type="hidden" name="enabled" :value="String(form.enabled)">

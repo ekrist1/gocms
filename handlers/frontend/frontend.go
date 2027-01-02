@@ -4,6 +4,7 @@ import (
 	"context"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ import (
 
 // Controller serves database-driven frontend content pages, sitemap.xml, and robots.txt.
 type Controller struct {
+	SitemapHook    seo.SitemapHook
 	DefaultSite    string
 	SiteName       string
 	UISDK          bool
@@ -99,6 +101,9 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 	if err == nil {
 		tax, _ := model.Query[models.Taxonomy]().WhereEq("handle", term.Taxonomy).First(r)
 		meta := seo.ResolveForTerm(r, &term, c.SiteName)
+		if redirect := slashRedirect(r, meta); redirect != nil {
+			return redirect
+		}
 		seo.ApplyHead(r, meta)
 
 		// Fetch published entries tagged with this term slug
@@ -131,6 +136,9 @@ func (c *Controller) ResolveContent(r *web.Request) *web.Response {
 		}, func(d *TermPageData, html template.HTML) { d.Content = html })
 	}
 
+	if seo.SiteDefaults(r, c.DefaultSite).Track404 {
+		seo.RecordMiss(r, c.DefaultSite, uri)
+	}
 	return web.Abort(http.StatusNotFound)
 }
 
@@ -143,6 +151,9 @@ func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.
 
 	// Cascade SEO metadata into Laravel Go's head package
 	meta := seo.ResolveForEntry(r, &entry, c.SiteName)
+	if redirect := slashRedirect(r, meta); redirect != nil {
+		return redirect
+	}
 	seo.ApplyHead(r, meta)
 
 	// Read from the resolved data, so that a translation follows its original.
@@ -181,7 +192,7 @@ func (c *Controller) RenderEntry(r *web.Request, entry models.Entry, col models.
 
 // Sitemap renders /sitemap.xml dynamically from all published entries and terms.
 func (c *Controller) Sitemap(r *web.Request) *web.Response {
-	xmlBytes, err := seo.BuildSitemapXML(r, r.Root(), c.DefaultSite)
+	xmlBytes, err := seo.BuildSitemapWithHook(r, r.Root(), c.DefaultSite, c.SitemapHook)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -360,4 +371,29 @@ func normalizeURI(p string) string {
 		p = strings.TrimRight(p, "/")
 	}
 	return p
+}
+
+func slashRedirect(r *web.Request, m seo.ResolvedMeta) *web.Response {
+	if r.Method != "GET" && r.Method != "HEAD" || m.TrailingSlash == "" {
+		return nil
+	}
+	// Laravel trims trailing slashes from URL.Path before routing.
+	original, err := url.ParseRequestURI(r.RequestURI)
+	if err != nil {
+		return nil
+	}
+	path := m.Path(r.URL.Path)
+	if path == original.Path || strings.HasPrefix(path, "//") || strings.Contains(path, `\`) {
+		return nil
+	}
+	dest := url.URL{Path: path, RawQuery: r.URL.RawQuery}
+	return web.Redirect(dest.String()).WithStatus(301)
+}
+
+func (c *Controller) Humans(r *web.Request) *web.Response {
+	text := seo.SiteDefaults(r, c.DefaultSite).HumansTxt
+	if text == "" {
+		return c.ResolveContent(r)
+	}
+	return web.Text(text).WithHeader("Content-Type", "text/plain; charset=utf-8")
 }

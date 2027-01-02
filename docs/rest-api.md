@@ -47,6 +47,7 @@ Paths are relative to `/api/cms`. Writes need a token and the permission listed 
 | Roles | `GET`, `POST /roles` · `PUT`, `DELETE /roles/{role}` |
 | Groups | `GET`, `POST /groups` · `PUT`, `DELETE /groups/{group}` |
 | SEO | `GET /seo` · `GET`, `PUT /seo/{handle}` |
+| Page metadata | `GET /collections/{collection}/entries/{entry}/seo` · `GET /taxonomies/{taxonomy}/terms/{term}/seo` |
 | Redirects | `GET`, `POST /redirects` · `GET`, `PUT`, `DELETE /redirects/{redirect}` |
 | Account | `GET /me` · `POST /tokens` |
 

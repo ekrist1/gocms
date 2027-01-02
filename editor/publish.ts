@@ -2,6 +2,12 @@ import type { AlpineComponent } from 'alpinejs'
 
 // The entry form: unsaved changes, tabs and the live preview.
 export default function publish(): AlpineComponent<{
+  snippet: Record<string, string>
+  snippetError: string
+  onX: boolean
+  seoTimer: number
+  seoVersion: number
+  previewSEO(): Promise<void>
   dirty: boolean
   published: boolean
   live: boolean
@@ -14,6 +20,11 @@ export default function publish(): AlpineComponent<{
   refresh(): Promise<void>
 }> {
   return {
+    snippet: {},
+    snippetError: '',
+    onX: false,
+    seoVersion: 0,
+    seoTimer: 0,
     dirty: false,
     published: false,
     live: false,
@@ -23,6 +34,9 @@ export default function publish(): AlpineComponent<{
     version: 0,
     timer: 0,
     init() {
+      this.$watch('tab', (tab: number) => {
+        if (tab === -1) this.previewSEO()
+      })
       this.tab = Number(this.$el.dataset.tab)
       this.$el.addEventListener('validation', (event) => {
         this.tab = (event as CustomEvent<number>).detail
@@ -40,12 +54,40 @@ export default function publish(): AlpineComponent<{
     },
     destroy() {
       clearTimeout(this.timer)
+      clearTimeout(this.seoTimer)
+      this.seoVersion++
       this.version++
     },
     changed() {
       this.dirty = true
+      clearTimeout(this.seoTimer)
+      if (this.tab === -1) this.seoTimer = window.setTimeout(() => this.previewSEO(), 350)
       clearTimeout(this.timer)
       if (this.live) this.timer = window.setTimeout(() => this.refresh(), 400)
+    },
+    async previewSEO() {
+      const form = this.$root as HTMLFormElement
+      const version = ++this.seoVersion
+      const endpoint = new URL(form.dataset.preview!, location.href)
+      endpoint.searchParams.set('seo', '1')
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          body: new URLSearchParams(
+            [...new FormData(form)].map(([key, value]) => [key, String(value)]),
+          ),
+          headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
+          redirect: 'error',
+        })
+        if (!response.ok) throw Error()
+        const data = await response.json()
+        if (version !== this.seoVersion) return
+        this.snippet = data
+        this.snippetError = ''
+      } catch {
+        if (version === this.seoVersion)
+          this.snippetError = 'Preview unavailable. Check the form and try again.'
+      }
     },
     async refresh() {
       const version = ++this.version

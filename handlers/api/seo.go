@@ -9,10 +9,12 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/seo"
 )
 
 // SEOController handles REST API requests for SEO defaults and redirects.
 type SEOController struct {
+	SiteName    string
 	DefaultSite string
 }
 
@@ -48,6 +50,9 @@ func (c *SEOController) UpdateSEO(r *web.Request) *web.Response {
 	}
 	if err := r.BindInto(&in); err != nil {
 		return web.Fail(err)
+	}
+	if problem := seo.Validate(in.Data); problem != "" {
+		return ErrorJSON(422, problem)
 	}
 	existing, err := model.Query[models.SEODefault]().
 		WhereEq("handle", handle).
@@ -165,6 +170,7 @@ func (c *SEOController) UpdateRedirect(r *web.Request) *web.Response {
 		vals["description"] = in.Description
 	}
 	if len(vals) > 0 {
+		vals["entry_id"] = nil
 		if err := model.Update(r, &rec, vals); err != nil {
 			return web.Fail(err)
 		}
@@ -181,4 +187,31 @@ func (c *SEOController) DestroyRedirect(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.NoContent()
+}
+
+// EntrySEO and TermSEO use the same read rules as the corresponding detail endpoints.
+func (c *SEOController) EntrySEO(r *web.Request) *web.Response {
+	entry, err := findEntry(r, r.PathValue("collection"), r.PathValue("entry"), querySite(r, c.DefaultSite))
+	if err != nil {
+		return web.Fail(err)
+	}
+	return resolvedSEO(r, seo.ResolveForEntry(r, &entry, c.SiteName), entry.URI)
+}
+
+func (c *SEOController) TermSEO(r *web.Request) *web.Response {
+	term, err := model.Query[models.Term]().WhereEq("taxonomy", r.PathValue("taxonomy")).WhereEq("slug", r.PathValue("term")).WhereEq("site", querySite(r, c.DefaultSite)).First(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return resolvedSEO(r, seo.ResolveForTerm(r, &term, c.SiteName), term.URI)
+}
+
+func resolvedSEO(r *web.Request, m seo.ResolvedMeta, uri *string) *web.Response {
+	if m.Canonical == "" && uri != nil {
+		m.Canonical = strings.TrimRight(r.Root(), "/") + m.Path(*uri)
+	}
+	return Envelope(map[string]any{"title": m.FullTitle(), "description": m.Description, "robots": m.Robots, "canonical_url": m.Canonical,
+		"og_title": m.OGTitle, "og_description": m.OGDescription, "og_type": m.OGType, "og_image": m.OGImage, "og_image_alt": m.OGImageAlt,
+		"twitter_title": m.TwitterTitle, "twitter_description": m.TwitterDescription, "twitter_image": m.TwitterImage, "twitter_card": m.TwitterCard, "twitter_handle": m.TwitterHandle,
+		"site_name": m.SiteName, "json_ld": m.JSONLD})
 }

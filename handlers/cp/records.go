@@ -30,9 +30,11 @@ type RecordPage struct {
 	// Kept has the stored values that aren't on the form.
 	Kept []string
 	// The rest is for terms.
-	IsTerm  bool
-	Slug    string
-	Address string
+	IsTerm    bool
+	SEOValues map[string]string
+	SEOFields map[string]string
+	Slug      string
+	Address   string
 }
 
 func (c *Controller) recordPage(r *web.Request, schema *blueprint.ResolvedSchema, data map[string]any, errs blueprint.ValidationErrors, page RecordPage, skip ...string) *web.Response {
@@ -110,7 +112,7 @@ func (c *Controller) termPage(r *web.Request, tax models.Taxonomy, schema *bluep
 	back := c.CPPrefix + "/taxonomies/" + tax.Handle
 	page := RecordPage{
 		Heading: "New term", Action: back + "/terms", Back: back, BackTitle: tax.Title,
-		Editable: true, IsTerm: true, Slug: slug,
+		Editable: true, IsTerm: true, Slug: slug, SEOValues: seoValues(term.Data.V), SEOFields: termSEOFields(),
 	}
 	if term.ID != "" {
 		page.Heading, page.Action = term.Title(), back+"/terms/"+term.ID
@@ -125,7 +127,8 @@ func (c *Controller) termPage(r *web.Request, tax models.Taxonomy, schema *bluep
 func (c *Controller) saveTerm(r *web.Request, tax models.Taxonomy, schema *blueprint.ResolvedSchema, term models.Term) *web.Response {
 	var form struct {
 		FieldInput
-		Slug string `json:"slug"`
+		Slug string     `json:"slug"`
+		SEO  formValues `json:"seo"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return web.Text("Invalid form. Check the field values and try again.").WithStatus(422)
@@ -136,6 +139,9 @@ func (c *Controller) saveTerm(r *web.Request, tax models.Taxonomy, schema *bluep
 	errs, err := readRecord(r, form.FieldInput, schema, data, map[string]any{"slug": slug})
 	if err != nil {
 		return web.Fail(err)
+	}
+	if problem := applySEO(data, form.SEO); problem != "" {
+		errs["seo"] = []string{problem}
 	}
 	if title, _ := data["title"].(string); slug == "" {
 		slug = slugify(title)

@@ -45,6 +45,17 @@
       <label>Title<input class="control" name="title" required autofocus autocomplete="off" x-model="form.title"></label>
       <label>Slug<input class="control font-mono" name="slug" autocomplete="off" x-model="form.slug"><small class="hint" x-show="form.id">Changing it changes the term’s address.</small></label>
       <label>Description<textarea class="control" name="description" rows="3" x-model="form.description"></textarea></label>
+      <details class="panel space-y-4">
+        <summary>SEO overrides</summary>
+        {{range $key,$label := .SEOFields}}
+        <label class="block">{{$label}}<input class="control" name="seo[{{$key}}]" x-model="form.seo.{{$key}}"></label>
+        {{end}}
+        <label class="block">Sitemap<select class="control" name="seo[sitemap]" x-model="form.seo.sitemap">
+          <option value="">Inherit</option>
+          <option value="true" >Include</option>
+          <option value="false" >Exclude</option>
+        </select></label>
+      </details>
     </div>
     <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Save term</button></footer>
   </form>

@@ -55,6 +55,7 @@ cd example
 cp .env.example .env
 go run . migrate
 go run . cms:seed-demo
+go run . db:seed members:demo
 go run . serve
 ```
 
@@ -63,8 +64,9 @@ go run . serve
 | Site | `http://localhost:8000/` |
 | Control panel | `http://localhost:8000/cp` (`admin@example.com` / `password`) |
 | REST API | `http://localhost:8000/api/cms/collections` |
+| Member area | `http://localhost:8000/members` (`member@example.com` / `password`) |
 
-The demo account and the `APP_KEY` in `.env.example` are public. Never use either on a real site.
+The demo accounts and the `APP_KEY` in `.env.example` are public. Never use either on a real site.
 
 ## First steps
 

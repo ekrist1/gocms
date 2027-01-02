@@ -283,14 +283,14 @@ func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 			return gv.Data.V
 		},
 		"cmsAssetURL": func(container, assetPath string) string {
-			cont, err := model.Query[models.AssetContainer]().WhereEq("handle", container).First(ctx)
-			if err != nil {
+			cont := s.container(container)
+			if cont == nil {
 				return ""
 			}
-			return assets.URLFor(ctx, &cont, assetPath)
+			return s.address(cont, assetPath)
 		},
 		"cmsAsset": func(ref any) string {
-			return assets.ResolveRef(ctx, firstRef(ref))
+			return s.ref(firstRef(ref))
 		},
 		"cmsAssetMeta": func(ref any) *Asset {
 			if a := s.asset(firstRef(ref)); a != nil && a.ID > 0 {

@@ -22,6 +22,10 @@ Set it to `false` to require a token for all of it.
 
 Tokens of users with `access cp` can also read drafts, hidden entries and protected entries. Protected entries have the rule in `access`, which you can also set: a rule's handle, `public`, or empty to follow the collection.
 
+[Protected asset containers](content-access.md#protect-files) and their files are only shown to these users too. The `url` of such a file works for one to two hours without asking the rule, so don't pass it on to visitors.
+
+A container or collection has its rule in `settings.access`. Leave it out of an update to keep it, and send `public` to remove it.
+
 ## Endpoints
 
 Paths are relative to `/api/cms`. Writes need a token and the permission listed in [Users and permissions](users-and-permissions.md#permissions).

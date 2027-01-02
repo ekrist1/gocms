@@ -717,7 +717,7 @@ func (c *Controller) SEOIndex(r *web.Request) *web.Response {
 	return web.View("cms::cp.seo", SEOPage{
 		LayoutData: c.layout(r, "SEO defaults"),
 		SiteSEO:    rec.Data.V,
-		ImageURL:   assets.ResolveRef(r, rec.Data.V.OGImage),
+		ImageURL:   assets.OpenRef(r, rec.Data.V.OGImage),
 		Root:       r.Root(),
 	})
 }

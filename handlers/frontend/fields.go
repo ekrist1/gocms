@@ -281,7 +281,7 @@ func (s *resolver) asset(ref string) *Asset {
 			a = &Asset{URL: ref, s: s}
 		}
 	} else if c := s.container(container); c != nil {
-		if url := assets.URLFor(s.ctx, c, path); url != "" {
+		if url := s.address(c, path); url != "" {
 			a = &Asset{URL: url, s: s, public: assets.IsPublic(s.ctx, c, path)}
 			if meta, err := model.Query[models.AssetMeta]().WhereEq("container", container).WhereEq("path", path).First(s.ctx); err == nil {
 				a.AssetMeta = meta
@@ -367,7 +367,7 @@ func (s *resolver) link(text string) any {
 		return nil
 	}
 	if strings.HasPrefix(text, "asset::") {
-		return assets.ResolveRef(s.ctx, text)
+		return s.ref(text)
 	}
 	return text
 }

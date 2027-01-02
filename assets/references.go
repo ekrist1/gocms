@@ -207,17 +207,3 @@ func Usages(ctx context.Context, container, assetPath string) ([]Usage, error) {
 	})
 	return found, err
 }
-
-// ResolveRef returns the URL of a "container::path" reference. It returns other
-// values, such as web addresses, unchanged.
-func ResolveRef(ctx context.Context, ref string) string {
-	container, assetPath, ok := SplitRef(ref)
-	if !ok {
-		return ref
-	}
-	c, err := model.Query[models.AssetContainer]().WhereEq("handle", container).First(ctx)
-	if err != nil {
-		return ""
-	}
-	return URLFor(ctx, &c, assetPath)
-}

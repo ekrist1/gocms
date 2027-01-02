@@ -8,7 +8,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/view"
 
-	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/blueprint"
 )
@@ -44,7 +43,8 @@ var figure = map[string]any{"fields": []any{
 func (s *resolver) bard(v any, sets map[string]any) template.HTML {
 	opt := bard.RenderOptions{
 		SetRenderers: s.c.SetRenderers,
-		AssetURL:     func(ref string) string { return assets.ResolveRef(s.ctx, ref) },
+		AssetURL:     s.ref,
+		Hide:         s.hides,
 	}
 	if s.c.RichTextImage != "" {
 		opt.Image = func(src string, attributes ...string) template.HTML {

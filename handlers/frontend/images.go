@@ -63,7 +63,7 @@ func (c *Controller) imagePreset(name string) (images.Preset, bool) {
 // its own address if it can't be resized.
 func (c *Controller) AssetImage(ctx context.Context, container *models.AssetContainer, a *models.AssetMeta, preset string) string {
 	if !canResize(a) {
-		return assets.URLFor(ctx, container, a.Path)
+		return assets.OpenURL(ctx, container, a.Path)
 	}
 	return c.imageURL(ctx, a, assets.IsPublic(ctx, container, a.Path), preset, 0)
 }
@@ -176,7 +176,7 @@ func (c *Controller) Image(r *web.Request) *web.Response {
 				laravel.Report(r, fmt.Errorf("resize %s::%s: %w", asset.Container, asset.Path, err))
 			}
 			// The page is better off with the original than without an image.
-			return web.Redirect(assets.URLFor(r, &container, asset.Path)).WithHeader("Cache-Control", "private, max-age=300")
+			return web.Redirect(assets.OpenURL(r, &container, asset.Path)).WithHeader("Cache-Control", "private, max-age=300")
 		}
 	}
 	if err != nil {
@@ -342,9 +342,13 @@ func (a *Asset) preset(name string) (images.Preset, error) {
 }
 
 // ImageURL returns the address of the image in a preset. Files that can't be
-// resized, such as SVG and GIF, keep their own address.
+// resized, such as SVG and GIF, keep their own address. It is empty if the
+// visitor may not see the image.
 func (a *Asset) ImageURL(preset string) (string, error) {
 	if _, err := a.preset(preset); err != nil {
+		return "", err
+	}
+	if ok, err := a.Allowed(); err != nil || !ok {
 		return "", err
 	}
 	if !canResize(&a.AssetMeta) {
@@ -357,7 +361,8 @@ var attributeName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // Picture returns an img element for the image in a preset, with other widths
 // for browsers to choose from. Attributes follow as names and values, and
-// replace its own. It is empty for files that aren't images.
+// replace its own. It is empty for files that aren't images, and for those that
+// the visitor may not see.
 func (a *Asset) Picture(preset string, attributes ...string) (template.HTML, error) {
 	p, err := a.preset(preset)
 	if err != nil {
@@ -368,6 +373,9 @@ func (a *Asset) Picture(preset string, attributes ...string) (template.HTML, err
 	}
 	if !a.IsImage() {
 		return "", nil
+	}
+	if ok, err := a.Allowed(); err != nil || !ok {
+		return "", err
 	}
 	own := map[string]string{"src": a.URL, "alt": a.Alt(), "loading": "lazy", "decoding": "async"}
 	for i := 0; i < len(attributes); i += 2 {

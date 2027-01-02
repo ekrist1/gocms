@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/event"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
+	"go.laravel.com/urls"
 
 	"github.com/ekrist1/gocms/images"
 	"github.com/ekrist1/gocms/models"
@@ -45,17 +46,24 @@ func DiskFor(ctx context.Context, container *models.AssetContainer) *storage.Dis
 
 // IsPublic reports whether an asset has an address of its own that anyone can open.
 func IsPublic(ctx context.Context, container *models.AssetContainer, assetPath string) bool {
+	if container != nil && container.Protected() {
+		return false
+	}
 	link, err := DiskFor(ctx, container).URL(ctx, ObjectKey(container, assetPath))
 	return err == nil && link != ""
 }
 
 // URLFor returns a public URL for asset when supported by the disk, or a 1-hour
 // signed temporary URL for private S3 / Laravel Cloud Object Storage buckets.
+// Files in a protected container get an address that asks its access rule.
 func URLFor(ctx context.Context, container *models.AssetContainer, assetPath string) string {
 	disk := DiskFor(ctx, container)
 	cleanPath := sanitizePath(assetPath)
 	if cleanPath == "" {
 		return ""
+	}
+	if container != nil && container.Protected() {
+		return urls.To(ctx, filePath(container, cleanPath))
 	}
 	cleanPath = ObjectKey(container, cleanPath)
 	if link, err := disk.URL(ctx, cleanPath); err == nil && link != "" {
@@ -217,7 +225,7 @@ func Upload(ctx context.Context, container *models.AssetContainer, folder, filen
 
 	return &AssetView{
 		AssetMeta: record,
-		URL:       URLFor(ctx, container, record.Path),
+		URL:       OpenURL(ctx, container, record.Path),
 	}, nil
 }
 

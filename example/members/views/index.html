@@ -1,0 +1,19 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+{{template "members::form" .}}
+<h1 class="text-4xl font-bold tracking-tight text-slate-950 mb-4">{{.Title}}</h1>
+{{with .Member}}
+<form method="POST" action="/logout" class="mb-8">{{csrfField}}Signed in as {{.Name}}. <button class="member-link">Sign out</button></form>
+{{else}}
+<p class="mb-8"><a class="member-link" href="/login">Sign in</a> or <a class="member-link" href="/register">become a member</a> to open the locked pages.</p>
+{{end}}
+<ul class="grid gap-6">
+{{range cmsEntries "members" "protected" true "sort" "title"}}
+  <li>
+    <a class="text-lg font-semibold text-slate-950" href="{{.URI}}">{{.Title}}</a>{{if not .Allowed}} <span class="text-sm text-slate-500">Members only</span>{{end}}
+    {{with .Fields.intro}}<p class="text-slate-600">{{.}}</p>{{end}}
+  </li>
+{{else}}<li>There is nothing here yet.</li>{{end}}
+</ul>
+{{end}}

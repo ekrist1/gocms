@@ -31,8 +31,8 @@
         <ui-rating name="score" required{{with old "score"}} default-value="{{.}}"{{end}}></ui-rating>
       </ui-field>
       {{else}}
-      <label>What is it about?<select name="topic" required><option value="">Choose a topic</option><option>Content</option><option>Design</option><option>Something else</option></select></label>
-      <label>How do you like it, from 1 to 5?<input type="number" name="score" min="1" max="5" required></label>
+      <label>What is it about?<select name="topic" required><option value="">Choose a topic</option><option{{if eq (old "topic") "Content"}} selected{{end}}>Content</option><option{{if eq (old "topic") "Design"}} selected{{end}}>Design</option><option{{if eq (old "topic") "Something else"}} selected{{end}}>Something else</option></select></label>
+      <label>How do you like it, from 1 to 5?<input type="number" name="score" value="{{old "score"}}" min="1" max="5" required></label>
       {{end}}
       {{with error "topic"}}<p role="alert">{{.}}</p>{{end}}
       {{with error "score"}}<p role="alert">{{.}}</p>{{end}}

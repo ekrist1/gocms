@@ -40,4 +40,9 @@ func TestWithoutUISDK(t *testing.T) {
 	client := site(t, "false")
 	client.Get(page).AssertOK().AssertDontSee("ui-sdk.dev").AssertDontSee("<ui-tabs").AssertDontSee("<ui-rating").
 		AssertSee("UI-SDK is turned off").AssertSee("<h3>Editors</h3>").AssertSee(`<select name="topic"`).AssertSee("In resources/views/sets/faq.html")
+	client.Get(page).AssertDontSee("<ui-accordion").AssertSee("<h3>Where is the HTML?</h3>")
+
+	// what was right is kept when the rest is rejected
+	client.Post("/examples/feedback", url.Values{"topic": {"Design"}, "score": {"9"}}).AssertInvalid("score")
+	client.Get(page).AssertOK().AssertSee("<option selected>Design</option>").AssertSee(`name="score" value="9"`)
 }

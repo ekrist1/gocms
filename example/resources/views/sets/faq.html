@@ -1,5 +1,6 @@
 {{/* Questions that open one at a time. The answers aren't hidden here, so that
      people can read them if the script doesn't load. */}}
+{{if cmsUISDK}}
 <ui-accordion class="example-faq">
   {{range $i, $row := .Fields.questions}}
   <ui-accordion-item value="{{$i}}">
@@ -8,3 +9,6 @@
   </ui-accordion-item>
   {{end}}
 </ui-accordion>
+{{else}}
+{{range .Fields.questions}}<h3>{{.question}}</h3><p>{{.answer}}</p>{{end}}
+{{end}}

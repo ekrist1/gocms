@@ -35,7 +35,7 @@ type Controller struct {
 	Templates []frontend.View
 	Layouts   []frontend.View
 	// Access are the rules that can protect collections and entries.
-	Access frontend.AccessRules
+	Access frontend.Access
 	// Session signs people in to the Control Panel, apart from the site's own users.
 	Session Session
 	// TokenPrefix starts each API token.
@@ -270,8 +270,12 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 		}
 		settings.Dated = form.Dated
 		settings.DefaultPublishState = form.DefaultPublish
+		pickers, err := c.collectionViews(r, col)
+		if err != nil {
+			return web.Fail(err)
+		}
 		for key, name := range form.Views.strings() {
-			picker, ok := findPicker(c.collectionViews(r, col), key)
+			picker, ok := findPicker(pickers, key)
 			if !ok || !picker.allows(name) {
 				return web.Abort(422)
 			}
@@ -281,7 +285,7 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 			case "layout":
 				settings.Layout = name
 			case "access":
-				settings.Access = name
+				settings.Access = strings.Join(models.ParseAccess(name), ",")
 			}
 		}
 	}
@@ -297,7 +301,7 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 }
 
 type EntriesPage struct {
-	access                   frontend.AccessRules
+	access                   []frontend.AccessChoice
 	Site                     string
 	Sites                    []string
 	Depth                    map[string]int
@@ -310,13 +314,9 @@ type EntriesPage struct {
 	Views      []viewPicker
 }
 
-// Protection names the rule that protects an entry, or is empty.
+// Protection names who can see an entry, or is empty if everyone can.
 func (p EntriesPage) Protection(entry models.Entry) string {
-	handle := entry.Protection(&p.Collection)
-	if rule, ok := p.access.Find(handle); ok {
-		return rule.Label()
-	}
-	return handle
+	return strings.Join(frontend.Titles(entry.Protection(&p.Collection), p.access), ", ")
 }
 
 func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
@@ -325,7 +325,11 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	page := EntriesPage{access: c.Access, Configure: r.URL.Query().Get("settings") == "1", LayoutData: c.layout(r, col.Title), Collection: col, Site: c.DefaultSite}
+	access, err := c.Access.Choices(r, false, "")
+	if err != nil {
+		return web.Fail(err)
+	}
+	page := EntriesPage{access: access, Configure: r.URL.Query().Get("settings") == "1", LayoutData: c.layout(r, col.Title), Collection: col, Site: c.DefaultSite}
 	if col.Settings.V.Structure != nil {
 		page.Sites, err = model.Query[models.Entry]().WhereEq("collection", handle).Distinct().Pluck[string](r, "site")
 		if err != nil {
@@ -372,7 +376,9 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 		page.OrderEntries = string(entries)
 	}
 	if page.Configure {
-		page.Views = c.collectionViews(r, col)
+		if page.Views, err = c.collectionViews(r, col); err != nil {
+			return web.Fail(err)
+		}
 	}
 	return web.View("cms::cp.entries", page)
 }
@@ -484,6 +490,10 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 	if entry.Date != nil {
 		dateStr = entry.Date.Format("2006-01-02")
 	}
+	views, err := c.entryViews(r, col, entry, schema)
+	if err != nil {
+		return web.Fail(err)
+	}
 	title := "New " + col.Title + " Entry"
 	if !isNew {
 		title = "Edit: " + entry.Title()
@@ -505,7 +515,7 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 		IsNew:      isNew,
 		FieldForm:  form,
 		DateString: dateStr,
-		Views:      c.entryViews(r, col, entry, schema),
+		Views:      views,
 	})
 	if errs.HasErrors() {
 		return response.WithStatus(422)
@@ -629,13 +639,17 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 	form.convert(schema, data, errs)
 	access := existing.Access
+	pickers, err := c.entryViews(r, col, existing, schema)
+	if err != nil {
+		return web.Fail(err)
+	}
 	for key, name := range form.Views.strings() {
-		picker, ok := findPicker(c.entryViews(r, col, existing, schema), key)
+		picker, ok := findPicker(pickers, key)
 		if !ok || !picker.allows(name) {
 			return web.Abort(422)
 		}
 		if key == "access" {
-			access = name
+			access = strings.Join(models.ParseAccess(name), ",")
 		} else if name == "" {
 			delete(data, key)
 		} else {

@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/head"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
@@ -16,9 +18,9 @@ import (
 	"github.com/ekrist1/gocms/models"
 )
 
-// AccessRule decides who may see protected entries and files. The application knows its
-// own users, so it provides the rules. People choose one for a collection or an
-// entry in the Control Panel.
+// AccessRule decides who may see protected entries and files. The application
+// knows its own users, so it provides the rules. People choose one or more for a
+// collection, entry or asset container in the Control Panel.
 type AccessRule struct {
 	// Handle is stored with the content, such as "members".
 	Handle string
@@ -30,11 +32,11 @@ type AccessRule struct {
 	// bought. Set this or Allow.
 	AllowEntry func(ctx context.Context, entry models.Entry) (bool, error)
 	// Denied answers when the page isn't allowed, such as with a redirect.
-	// Without it, visitors see the view "{collection}.denied", "cms.denied" or a
+	// Without it, or if it returns nil, visitors see the view "{collection}.denied", "cms.denied" or a
 	// short message.
 	Denied func(r *web.Request, entry models.Entry) *web.Response
 	// DeniedFile answers when a file in a protected container isn't allowed.
-	// Without it, visitors get status 403.
+	// Without it, or if it returns nil, visitors get status 403.
 	DeniedFile func(r *web.Request) *web.Response
 }
 
@@ -83,6 +85,10 @@ func (rules AccessRules) Find(handle string) (AccessRule, bool) {
 type visitor struct {
 	mu      sync.Mutex
 	answers map[string]bool
+	// What the application answered about the groups, once asked
+	groups   []string
+	groupErr error
+	asked    bool
 	// editor is set in previews, which show everything. The rules are about the
 	// application's users, and can't be asked there.
 	editor bool
@@ -103,13 +109,14 @@ func (c *Controller) Preview(r *web.Request, entry models.Entry, col models.Coll
 	return c.RenderEntry(r, entry, col)
 }
 
-// allowed asks a rule. A rule that doesn't exist allows nobody, so that removing
-// one from the code doesn't publish what it protected.
-func (s *resolver) allowed(handle string, entry *models.Entry) (bool, error) {
-	if handle == "" || s.editor() {
-		return true, nil
+// passes asks one rule or group. One that doesn't exist allows nobody, so that
+// removing it doesn't publish what it protected.
+func (s *resolver) passes(handle string, entry *models.Entry) (bool, error) {
+	if strings.HasPrefix(handle, GroupPrefix) {
+		groups, err := s.groups()
+		return slices.Contains(groups, handle), err
 	}
-	rule, ok := s.c.Access.Find(handle)
+	rule, ok := s.c.Access.Rules.Find(handle)
 	if !ok {
 		warnOnce(s.ctx, "access "+handle, "cms: no access rule has this name, so nobody can see what it protects", "rule", handle)
 		return false, nil
@@ -143,8 +150,13 @@ func (s *resolver) visible() (*entryQuery, error) {
 	if s.editor() {
 		return models.PublishedEntries(s.ctx)
 	}
-	var open []string
-	for _, rule := range s.c.Access {
+	groups, err := s.groups()
+	if err != nil {
+		// In no group then. What a rule allows is still listed.
+		laravel.Report(s.ctx, err)
+	}
+	open := slices.Clone(groups)
+	for _, rule := range s.c.Access.Rules {
 		if rule.Allow == nil {
 			continue
 		}
@@ -159,7 +171,8 @@ func (s *resolver) visible() (*entryQuery, error) {
 	return models.PublicEntries(s.ctx, open...)
 }
 
-// Protection returns the handle of the rule that protects the entry, or "".
+// Protection returns the handles of the rules and groups that the entry is open
+// to, separated by commas, or "" if everyone may see it.
 func (e *Entry) Protection() (string, error) {
 	if e.Access != "" {
 		return e.Entry.Protection(nil), nil
@@ -180,10 +193,16 @@ func (e *Entry) Allowed() (bool, error) {
 	return e.s.allowed(rule, &e.Entry)
 }
 
-// cmsAllowed asks a rule from a template.
+// asks is cmsAllowed, which names rules and groups in a template.
 func (s *resolver) asks(handle string, entry []any) (bool, error) {
-	if _, ok := s.c.Access.Find(handle); !ok {
-		return false, fmt.Errorf("no access rule is named %q", handle)
+	for _, part := range models.ParseAccess(handle) {
+		_, ok := s.c.Access.Rules.Find(part)
+		if !ok && (!strings.HasPrefix(part, GroupPrefix) || s.c.Access.Groups.Visitor == nil) {
+			return false, fmt.Errorf("no access rule is named %q", part)
+		}
+	}
+	if len(models.ParseAccess(handle)) == 0 {
+		return false, errors.New("cmsAllowed takes the name of a rule")
 	}
 	if len(entry) == 0 {
 		return s.allowed(handle, nil)
@@ -202,8 +221,11 @@ func (s *resolver) asks(handle string, entry []any) (bool, error) {
 // DeniedPageData is passed to the view for entries that the visitor may not see.
 type DeniedPageData struct {
 	// Entry has the whole entry, so that the view can show an introduction.
-	Entry          *Entry
-	Collection     models.Collection
+	Entry      *Entry
+	Collection models.Collection
+	// Rules are the rules and groups that the entry is open to, and Rule is the
+	// first of them.
+	Rules          []AccessRule
 	Rule           AccessRule
 	Title          string
 	SiteName       string
@@ -213,9 +235,17 @@ type DeniedPageData struct {
 }
 
 func (c *Controller) denied(r *web.Request, handle string, entry models.Entry, col models.Collection) *web.Response {
-	rule, _ := c.Access.Find(handle)
-	if rule.Denied != nil {
-		return rule.Denied(r, entry)
+	rules := c.named(r, handle)
+	for _, rule := range rules {
+		if rule.Denied != nil {
+			if answer := rule.Denied(r, entry); answer != nil {
+				return answer
+			}
+		}
+	}
+	rule := AccessRule{}
+	if len(rules) > 0 {
+		rule = rules[0]
 	}
 	head.Merge(r, head.Head{Title: entry.Title(), Robots: "noindex"})
 	name := "cms::frontend.denied"
@@ -226,7 +256,7 @@ func (c *Controller) denied(r *web.Request, handle string, entry models.Entry, c
 		}
 	}
 	return web.View(name, DeniedPageData{
-		Entry: c.resolver(r).entry(entry), Collection: col, Rule: rule, Title: entry.Title(), SiteName: c.SiteName,
+		Entry: c.resolver(r).entry(entry), Collection: col, Rules: rules, Rule: rule, Title: entry.Title(), SiteName: c.SiteName,
 		UISDK: c.UISDK, UISDKScriptURL: c.UISDKScriptURL, UISDKStyleURL: c.UISDKStyleURL,
 	}).WithStatus(http.StatusForbidden)
 }

@@ -24,6 +24,7 @@ func Options() laravel.Options {
 			gocms.New(func(cfg *gocms.Config) {
 				cfg.SiteName = "GoCMS Demo"
 				cfg.Access = gocms.AccessRules{members.Rule()}
+				cfg.AccessGroups = members.Groups()
 				cfg.Templates = []gocms.View{members.Template}
 			}),
 			// Examples of extensions. See docs/extending.md.

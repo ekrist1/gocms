@@ -15,10 +15,8 @@ type RouteConfig struct {
 	DefaultDisk string
 	PublicRead  bool
 	MaxUpload   int64
-	// Access are the handles of the rules that can protect entries.
-	Access []string
-	// FileAccess are those that can protect asset containers.
-	FileAccess []string
+	// Access checks the rules and groups that someone chose.
+	Access AccessCheck
 	// TokenPrefix starts each API token.
 	TokenPrefix string
 }
@@ -30,7 +28,7 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 	globs := &GlobalsController{DefaultSite: cfg.DefaultSite}
 	navs := &NavigationController{DefaultSite: cfg.DefaultSite}
 	bps := &BlueprintsController{}
-	ast := &AssetsController{DefaultDisk: cfg.DefaultDisk, Access: cfg.FileAccess}
+	ast := &AssetsController{DefaultDisk: cfg.DefaultDisk, Access: cfg.Access}
 	usr := &UsersController{TokenPrefix: cfg.TokenPrefix}
 	seoCtrl := &SEOController{DefaultSite: cfg.DefaultSite}
 

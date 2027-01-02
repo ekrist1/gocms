@@ -13,8 +13,8 @@ import (
 // collection is protected. An entry without access follows its collection.
 const Public = "public"
 
-// Protection returns the access rule that decides who may see the entry, or ""
-// if everyone may.
+// Protection returns the access rules and groups that decide who may see the
+// entry, separated by commas, or "" if everyone may.
 func (e Entry) Protection(col *Collection) string {
 	access := e.Access
 	if access == "" && col != nil {
@@ -36,21 +36,24 @@ func PublishedEntries(ctx context.Context) (*model.Builder[Entry], error) {
 }
 
 // PublicEntries queries the published entries that aren't protected, or that
-// are protected by one of the rules in allowed.
+// are open to one of the rules and groups in allowed.
 func PublicEntries(ctx context.Context, allowed ...string) (*model.Builder[Entry], error) {
 	q, collections, err := publishedEntries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	open := append([]string{Public}, allowed...)
 	var closed []string
 	for _, col := range collections {
-		if access := col.Settings.V.Access; access != "" && !slices.Contains(open, access) {
+		if access := col.Settings.V.Access; access != "" && access != Public && !slices.ContainsFunc(ParseAccess(access), func(h string) bool { return slices.Contains(allowed, h) }) {
 			closed = append(closed, col.Handle)
 		}
 	}
 	return q.WhereGroup(func(g *model.Builder[Entry]) *model.Builder[Entry] {
-		return g.WhereIn("access", open).OrWhereGroup(func(g *model.Builder[Entry]) *model.Builder[Entry] {
+		g = g.WhereEq("access", Public)
+		if len(allowed) > 0 {
+			g = g.OrWhereGroup(func(g *model.Builder[Entry]) *model.Builder[Entry] { return WhereAccess(g, allowed...) })
+		}
+		return g.OrWhereGroup(func(g *model.Builder[Entry]) *model.Builder[Entry] {
 			g = g.WhereEq("access", "")
 			if len(closed) > 0 {
 				g = g.WhereNotIn("collection", closed)

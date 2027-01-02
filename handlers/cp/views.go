@@ -1,7 +1,9 @@
 package cp
 
 import (
+	"encoding/json"
 	"slices"
+	"strings"
 
 	"go.laravel.com/view"
 	"go.laravel.com/web"
@@ -20,10 +22,32 @@ type viewPicker struct {
 	Current string
 	Warning string // about a current value that doesn't work
 	Choices []frontend.View
+	// Access has the choices of an access picker, where several can be chosen.
+	// Inherits is set if an entry can follow its collection.
+	Access   []frontend.AccessChoice
+	Inherits bool
+}
+
+// AccessJSON is for the element that shows the picker.
+func (p viewPicker) AccessJSON() (string, error) {
+	b, err := json.Marshal(p.Access)
+	return string(b), err
 }
 
 // allows reports whether name is one of the choices. An empty name is the default.
 func (p viewPicker) allows(name string) bool {
+	if p.Name == "access" {
+		handles := models.ParseAccess(name)
+		if len(handles) == 1 && handles[0] == models.Public {
+			return p.Inherits
+		}
+		for _, handle := range handles {
+			if !slices.ContainsFunc(p.Access, func(c frontend.AccessChoice) bool { return c.Handle == handle }) {
+				return false
+			}
+		}
+		return name == "" || len(handles) > 0 // an empty list mustn't open anything
+	}
 	return name == "" || slices.ContainsFunc(p.Choices, func(v frontend.View) bool { return v.Name == name })
 }
 
@@ -57,42 +81,30 @@ func picker(r *web.Request, name, label, hint, current string, views []frontend.
 }
 
 // accessPicker lists who can see something. None is needed in an application
-// without rules.
-func (c *Controller) accessPicker(hint, current, inherited string, entry bool) []viewPicker {
-	if len(c.Access) == 0 && current == "" && inherited == "" {
-		return nil
+// without rules or groups.
+func (c *Controller) accessPicker(r *web.Request, hint, current, inherited string, entry bool) ([]viewPicker, error) {
+	if !c.Access.Used() && current == "" && inherited == "" {
+		return nil, nil
 	}
 	p := viewPicker{Name: "access", Default: "Everyone", Label: "Who can see it", Hint: hint, Current: current}
-	title := func(handle string) string {
-		if rule, ok := c.Access.Find(handle); ok {
-			return rule.Label()
-		}
-		return handle
+	var err error
+	if p.Access, err = c.Access.Choices(r, false, current); err != nil {
+		return nil, err
 	}
 	if entry {
-		p.Choices = append(p.Choices, frontend.View{Name: models.Public, Label: "Everyone"})
-		p.Default = "As the collection: everyone"
-		if inherited != "" {
-			p.Default = "As the collection: " + title(inherited)
+		p.Default, p.Inherits = "Everyone", true
+		if inherited != "" && inherited != models.Public {
+			all, err := c.Access.Choices(r, false, inherited)
+			if err != nil {
+				return nil, err
+			}
+			p.Default = strings.Join(frontend.Titles(inherited, all), ", ")
 		}
 	}
-	for _, rule := range c.Access {
-		p.Choices = append(p.Choices, frontend.View{Name: rule.Handle, Label: rule.Label()})
-	}
-	if !p.allows(current) {
-		p.Choices = append(p.Choices, frontend.View{Name: current, Label: current})
-	}
-	effective := current
-	if effective == "" {
-		effective = inherited
-	}
-	if _, ok := c.Access.Find(effective); !ok && effective != "" && effective != models.Public {
-		p.Warning = "The site has no access rule named “" + effective + "”, so visitors can’t see this."
-	}
-	return []viewPicker{p}
+	return []viewPicker{p}, nil
 }
 
-func (c *Controller) collectionViews(r *web.Request, col models.Collection) []viewPicker {
+func (c *Controller) collectionViews(r *web.Request, col models.Collection) ([]viewPicker, error) {
 	templates := append([]frontend.View{{Name: frontend.BlueprintTemplate, Label: "Match the blueprint"}}, c.Templates...)
 	hint := "How entries look."
 	if len(c.Templates) > 0 {
@@ -102,12 +114,13 @@ func (c *Controller) collectionViews(r *web.Request, col models.Collection) []vi
 	if len(c.Layouts) > 0 || col.Settings.V.Layout != "" {
 		pickers = append(pickers, picker(r, "layout", "Layout", "The frame around the template, such as the header and footer.", col.Settings.V.Layout, c.Layouts))
 	}
-	return append(pickers, c.accessPicker("The pages of its entries. Entries can choose something else.", col.Settings.V.Access, "", false)...)
+	access, err := c.accessPicker(r, "The pages of its entries. Entries can choose something else.", col.Settings.V.Access, "", false)
+	return append(pickers, access...), err
 }
 
 // entryViews leaves out a choice that has nothing to choose from, or that the
 // blueprint has a field of its own for.
-func (c *Controller) entryViews(r *web.Request, col models.Collection, entry models.Entry, schema *blueprint.ResolvedSchema) []viewPicker {
+func (c *Controller) entryViews(r *web.Request, col models.Collection, entry models.Entry, schema *blueprint.ResolvedSchema) ([]viewPicker, error) {
 	var pickers []viewPicker
 	add := func(name, label string, views []frontend.View) {
 		current := entry.StringField(name)
@@ -123,7 +136,8 @@ func (c *Controller) entryViews(r *web.Request, col models.Collection, entry mod
 		if col.Settings.V.Revisions {
 			hint = "Applies when you save the entry, not a working copy."
 		}
-		pickers = append(pickers, c.accessPicker(hint, entry.Access, col.Settings.V.Access, true)...)
+		access, err := c.accessPicker(r, hint, entry.Access, col.Settings.V.Access, true)
+		return append(pickers, access...), err
 	}
-	return pickers
+	return pickers, nil
 }

@@ -42,8 +42,14 @@ func (c *Controller) File(r *web.Request) *web.Response {
 		}
 		if !ok {
 			res := web.Abort(http.StatusForbidden)
-			if found, _ := c.Access.Find(rule); found.DeniedFile != nil {
-				res = found.DeniedFile(r)
+			for _, rule := range c.named(r, rule) {
+				if rule.DeniedFile == nil {
+					continue
+				}
+				if answer := rule.DeniedFile(r); answer != nil {
+					res = answer
+					break
+				}
 			}
 			return res.WithHeader("Cache-Control", "private, no-store")
 		}

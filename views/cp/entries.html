@@ -48,12 +48,17 @@
   </section>
   <section class="setting-group">
     <h2>Appearance and access</h2>
-    {{range .Views}}
+    {{range .Views}}{{if eq .Name "access"}}
+    <div class="setting">
+      <span>{{.Label}}<small>{{.Hint}}</small></span>
+      <cms-access-field name="view[access]" value="{{.Current}}" choices="{{.AccessJSON}}" label="{{.Label}}"></cms-access-field>
+    </div>
+    {{else}}
     <label class="setting">
       <span>{{.Label}}<small>{{.Hint}}</small></span>
       <span><select class="control" name="view[{{.Name}}]"><option value="">{{.Default}}</option>{{$current := .Current}}{{range .Choices}}<option value="{{.Name}}" {{if eq .Name $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{with .Warning}}<small class="text-rose-700">{{.}}</small>{{end}}</span>
     </label>
-    {{end}}
+    {{end}}{{end}}
   </section>
   <section class="setting-group">
     <h2>Publishing</h2>

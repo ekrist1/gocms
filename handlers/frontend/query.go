@@ -172,6 +172,17 @@ func where(q *entryQuery, key string, value any) (*entryQuery, error) {
 	if err != nil {
 		return nil, err
 	}
+	if name == "access" && (operator == "" || operator == "not") {
+		// An entry can name several, and matches if it has one of them.
+		handles := make([]string, len(values))
+		for i, v := range values {
+			handles[i] = fmt.Sprint(v)
+		}
+		if operator == "" {
+			return models.WhereAccess(q, handles...), nil
+		}
+		return models.WhereNoAccess(q, handles...), nil
+	}
 	inData := strings.HasPrefix(col, "data->")
 
 	switch operator {

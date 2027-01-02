@@ -89,7 +89,8 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	if _, ok := cfg.Images[cfg.RichTextImage]; !ok && cfg.RichTextImage != "" {
 		return fmt.Errorf("RichTextImage names the image preset %q, which isn't in Images", cfg.RichTextImage)
 	}
-	if err := cfg.Access.Check(); err != nil {
+	access := frontend.Access{Rules: cfg.Access, Groups: cfg.AccessGroups}
+	if err := access.Check(); err != nil {
 		return err
 	}
 	c.cfg = cfg
@@ -120,7 +121,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		Images:         cfg.Images,
 		ImageDriver:    cfg.ImageDriver,
 		RichTextImage:  cfg.RichTextImage,
-		Access:         cfg.Access,
+		Access:         access,
 	}
 	app.ViewFuncs(frontCtrl.ViewFuncs)
 
@@ -139,7 +140,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 	cpCtrl := &cp.Controller{
 		Panel:          cpPanel,
 		RenderEntry:    frontCtrl.Preview,
-		Access:         cfg.Access,
+		Access:         access,
 		Session:        cp.Session{Prefix: cfg.CPPrefix},
 		TokenPrefix:    cfg.TokenPrefix,
 		AssetImage:     frontCtrl.AssetImage,
@@ -163,7 +164,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 				cpCtrl.Session.Store = start.Store
 			}
 		}
-		m.Web.Append(frontend.RememberRequest{Private: len(cfg.Access) > 0})
+		m.Web.Append(frontend.RememberRequest{Private: access.Used()})
 		if cfg.EnableRedirects {
 			skip := []string{"/api", "/vendor"}
 			if cfg.CPPrefix != "" {
@@ -192,12 +193,6 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		}
 	})
 
-	handles := func(rules AccessRules) (out []string) {
-		for _, rule := range rules {
-			out = append(out, rule.Handle)
-		}
-		return out
-	}
 	if cfg.EnableAPI {
 		app.API(func(route *routing.Router, _ *config.Config) {
 			api.RegisterRoutes(route, api.RouteConfig{
@@ -206,8 +201,7 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 				DefaultDisk: cfg.AssetDisk,
 				PublicRead:  cfg.APIPublicRead,
 				MaxUpload:   cfg.MaxUploadSize,
-				Access:      handles(cfg.Access),
-				FileAccess:  handles(cfg.Access.ForFiles()),
+				Access:      access.Clean,
 				TokenPrefix: cfg.TokenPrefix,
 			})
 		})

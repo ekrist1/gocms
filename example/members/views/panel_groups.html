@@ -1,0 +1,46 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+{{$edit := .Can "edit members"}}
+<div class="page-heading">
+  <h1>Groups</h1>
+  {{if $edit}}<button type="button" class="primary" data-dialog="create-group"><cms-icon name="Plus"></cms-icon>Create group</button>{{end}}
+</div>
+<div class="list-shell">
+  <table class="entry-table">
+    <thead><tr><th>Group</th><th class="keep">Members</th><th class="keep" aria-label="Actions"></th></tr></thead>
+    <tbody>
+    {{range .Groups}}
+      <tr>
+        <td>{{if $edit}}<button type="button" class="entry-name" data-dialog="group-{{.ID}}">{{.Title}}</button>{{else}}<span class="entry-name">{{.Title}}</span>{{end}}<code class="row-note">group:{{.Handle}}</code></td>
+        <td class="number keep"><a class="underline" href="{{$.Link .Link}}">{{.Members}}</a></td>
+        <td class="keep"><div class="row-actions">{{if $edit}}
+          <button type="button" class="icon-action" title="Rename group" aria-label="Rename {{.Title}}" data-dialog="group-{{.ID}}"><cms-icon name="Pencil"></cms-icon></button>
+          <form method="POST" action="{{$.Link (print "/member-groups/" .ID "/delete")}}" data-confirm="Delete {{.Title}}? What is only open to this group is then closed to everyone.">{{csrfField}}<button class="icon-action destructive" title="Delete group" aria-label="Delete {{.Title}}"><cms-icon name="Trash2"></cms-icon></button></form>
+        {{end}}</div></td>
+      </tr>
+    {{else}}<tr><td class="empty-list" colspan="3">No groups yet. Create one to open content to some of the members.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{if $edit}}
+<dialog class="cp-modal" id="create-group" aria-label="Create group">
+  <form method="POST" action="{{.Link "/member-groups"}}" data-cp-async>
+    {{csrfField}}
+    <header><cms-icon name="Layers"></cms-icon><h2>Create group</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body"><label>Name<input class="control" name="title" required maxlength="100" autofocus autocomplete="off" placeholder="Board"></label></div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Create group</button></footer>
+  </form>
+</dialog>
+{{range .Groups}}
+<dialog class="cp-modal" id="group-{{.ID}}" aria-label="Rename {{.Title}}">
+  <form method="POST" action="{{$.Link (print "/member-groups/" .ID)}}" data-cp-async>
+    {{csrfField}}
+    <header><cms-icon name="Layers"></cms-icon><h2>Rename group</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body"><label>Name<input class="control" name="title" value="{{.Title}}" required maxlength="100" autofocus autocomplete="off"></label></div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Save group</button></footer>
+  </form>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

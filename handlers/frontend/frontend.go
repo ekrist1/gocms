@@ -36,7 +36,7 @@ type Controller struct {
 	// RichTextImage is the size for images in rich text, or "" to show the files themselves.
 	RichTextImage string
 	// Access are the rules that decide who may see protected entries.
-	Access AccessRules
+	Access Access
 }
 
 // EntryPageData is passed to entry frontend views (`cms::frontend.entry` or app overrides).

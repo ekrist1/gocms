@@ -1674,3 +1674,43 @@ test('the editor shows a smaller image, and keeps the reference when it is copie
   assert.equal(stored.find((n) => n.type === 'image').attrs.src, 'asset::media::a.jpg')
   assert.equal(JSON.stringify(stored).includes('preview'), false)
 })
+
+test('choosing who can see something keeps an unfinished choice closed', async (t) => {
+  const { window } = new JSDOM(
+    `<form><cms-access-field name="view[access]" value="group:old" inherits="Members only"
+      choices='[{"handle":"staff","title":"Staff"},{"handle":"group:gold","title":"Gold"}]'></cms-access-field></form>`,
+    { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local' },
+  )
+  t.after(() => window.close())
+  window.eval(bundle)
+  await tick()
+  const doc = window.document
+  const value = () => new window.FormData(doc.querySelector('form')).get('view[access]')
+  const select = doc.querySelector('select')
+  const mode = async (to) => {
+    select.value = to
+    select.dispatchEvent(new window.Event('change', { bubbles: true }))
+    await tick()
+  }
+  const box = (title) =>
+    [...doc.querySelectorAll('.check-list label')].find((l) => l.textContent.includes(title)).querySelector('input')
+  assert.equal(select.value, 'some')
+  assert.ok(box('old (no longer exists)').checked)
+  box('Gold').click()
+  box('Staff').click()
+  await tick()
+  assert.equal(value(), 'group:old,group:gold,staff')
+  box('old').click()
+  box('Gold').click()
+  box('Staff').click()
+  await tick()
+  assert.equal(value(), ',')
+  assert.equal(doc.querySelector('form').checkValidity(), false)
+  await mode('public')
+  assert.equal(value(), 'public')
+  assert.equal(doc.querySelector('.check-list'), null)
+  await mode('')
+  assert.equal(value(), '')
+  assert.ok(doc.querySelector('form').checkValidity())
+  assert.match(doc.querySelector('cms-access-field').textContent, /Members only/)
+})

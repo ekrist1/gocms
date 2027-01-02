@@ -38,31 +38,69 @@ gocms.New(func(cfg *gocms.Config) {
 | `Title` | What people see in the control panel. Without it, they see the handle |
 | `Allow` | Decides for the visitor. It's asked at most once per request |
 | `AllowEntry` | Decides for one entry at a time, such as a course that was bought. Use this or `Allow` |
-| `Denied` | Answers when a page isn't allowed. Without it, visitors see a [page](#the-page-for-others) |
-| `DeniedFile` | Answers when a [file](#protect-files) isn't allowed. Without it, visitors get status 403 |
+| `Denied` | Answers when a page isn't allowed. Without it, or if it returns `nil`, visitors see a [page](#the-page-for-others) |
+| `DeniedFile` | Answers when a [file](#protect-files) isn't allowed. Without it, or if it returns `nil`, visitors get status 403 |
 
-The example site has a complete member area in [`example/members`](../example/members/members.go), with registration, sign-in and a protected file. It uses a `members` table of its own.
+## Add groups
+
+Rules are for what is decided in code. If people should be able to add choices themselves, such as customer groups or subscription plans, let GoCMS read them from your application:
+
+```go
+cfg.AccessGroups = gocms.AccessGroups{
+	// Every group, to choose from in the control panel
+	List: func(ctx context.Context) ([]gocms.AccessGroup, error) {
+		plans, err := model.Query[shop.Plan]().OrderBy("title").Get(ctx)
+		var groups []gocms.AccessGroup
+		for _, plan := range plans {
+			groups = append(groups, gocms.AccessGroup{Handle: plan.Handle, Title: plan.Title})
+		}
+		return groups, err
+	},
+	// The handles of those that the visitor is in
+	Visitor: func(ctx context.Context) ([]string, error) {
+		user := auth.User[models.User](ctx)
+		if user == nil {
+			return nil, nil
+		}
+		return user.Plans(ctx)
+	},
+}
+```
+
+A new group can be chosen at once, without restarting. `Visitor` is asked at most once per request. `Denied` and `DeniedFile` work as in a rule.
+
+A group is stored with the content as `group:` and its handle, such as `group:gold`. **Never change a handle, or use it again for another group.** The new group could then see what was for the old one. Give groups with names that people choose a random ending, as the example does.
+
+GoCMS doesn't have pages for your users and groups, because it doesn't know what they are. Add your own to the control panel, as an [extension](extending.md).
+
+## An example
+
+The example site has a complete member area in [`example/members`](../example/members/members.go). It uses tables of its own, and has registration, sign-in, a protected file, and **Members** and **Groups** pages in the control panel. Groups are in [`groups.go`](../example/members/groups.go).
+
+GoCMS's own [roles and groups](users-and-permissions.md) are something else: they decide what editors can do in the control panel.
 
 ## Protect something
 
-With rules in place, **Who can see it** appears in two places:
+With rules or groups in place, **Who can see it** appears in two places:
 
 - **On a collection**, under **Configure**. It applies to all its entries.
-- **On an entry**, beside its slug and date. It can follow the collection, choose another rule, or be open to everyone.
+- **On an entry**, beside its slug and date. It can follow the collection, have a choice of its own, or be open to everyone.
+
+You can choose several rules and groups. A visitor who passes **one of them** gets in.
 
 Translations follow their original, which has to be in the same collection. The choice isn't part of the revision history, so restoring an old version never opens an entry.
 
-If you remove a rule from the code, nobody can see what it protected. The control panel says so where the rule is chosen. If a rule returns an error, the page isn't shown either.
+If a rule or group is removed, nobody can see what was only open to it. The control panel says so where it is chosen. If a rule returns an error, the page isn't shown either, unless another choice lets the visitor in.
 
 ## Protect files
 
 An entry's access doesn't cover the files it uses. Put those in a container of their own and protect that:
 
 1. Create an [asset container](assets.md#containers) on a **private disk**, such as `local`.
-2. Choose a rule under **Who can open the files**.
+2. Choose one or more rules or groups under **Who can open the files**.
 3. Upload the files there, and use them in your content as usual.
 
-GoCMS then serves the files itself, at `/cms-files/...`, and asks the rule each time. `{{.URL}}`, `cmsAsset` and `cmsAssetURL` give that address. It can be shared, but only works for people the rule allows.
+GoCMS then serves the files itself, at `/cms-files/...`, and checks each time. `{{.URL}}`, `cmsAsset` and `cmsAssetURL` give that address. It can be shared, but only works for people the rule allows.
 
 - **A public disk can't be protected**, because its files have addresses that don't pass GoCMS. The disk of a container with files can't be changed, so files that are on a public disk have to be uploaded to a new container.
 - **GoCMS can't see whether an S3 bucket is private.** Check that its files can't be opened directly.
@@ -84,7 +122,7 @@ Files go through your application, which also answers requests for parts of them
 
 | | What visitors without access get |
 | --- | --- |
-| The entry's page | The answer from `Denied`, or the page below |
+| The entry's page | The answer from the first `Denied` among the choices, or the page below |
 | `cmsEntries`, `cmsPaginate`, `cmsCollection`, `cmsEntry`, `cmsTree` and related entries | The entry is left out |
 | Menus | The link stays, so that it can lead to where they sign in |
 | The sitemap and the [REST API](rest-api.md#what-is-public) | The entry is left out for everyone, whatever the rules say |
@@ -93,7 +131,7 @@ Files go through your application, which also answers requests for parts of them
 
 Previews in the control panel show everything.
 
-When there are rules, pages are sent with `Cache-Control: private`, because they can differ between visitors. This includes your application's own pages, unless they set the header themselves. Don't make a page public if its template uses `cmsAllowed` or lists protected content.
+When there are rules or groups, pages are sent with `Cache-Control: private`, because they can differ between visitors. This includes your application's own pages, unless they set the header themselves. Don't make a page public if its template uses `cmsAllowed` or lists protected content.
 
 ## In templates
 
@@ -107,7 +145,7 @@ Show part of a page to some with `cmsAllowed`:
 {{end}}
 ```
 
-For a rule with `AllowEntry`, name the entry too: `cmsAllowed "bought" .Entry`.
+Name several with a comma, as `cmsAllowed "premium,group:gold"`. One of them is then enough. For a rule with `AllowEntry`, name the entry too: `cmsAllowed "bought" .Entry`.
 
 To show locked entries in a list, ask for them with `"protected" true`, and check each one:
 
@@ -117,11 +155,11 @@ To show locked entries in a list, ask for them with `"protected" true`, and chec
 {{end}}
 ```
 
-Lists leave out entries whose rule has `AllowEntry`, unless you ask for them like this.
+Lists leave out entries that are only open to rules with `AllowEntry`, unless you ask for them like this.
 
 ## The page for others
 
-Without `Denied`, visitors get a short message with status 403. Write your own as `cms/denied.html`, or `courses/denied.html` for the collection `courses`. It gets the whole `.Entry`, so it can show an introduction, and the `.Rule`:
+Without `Denied`, visitors get a short message with status 403. Write your own as `cms/denied.html`, or `courses/denied.html` for the collection `courses`. It gets the whole `.Entry`, so it can show an introduction, and what it is open to in `.Rules`, each with a `.Handle` and `.Title`. `.Rule` is the first of them:
 
 ```html
 <h1>{{.Title}}</h1>

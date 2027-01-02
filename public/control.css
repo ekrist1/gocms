@@ -808,3 +808,9 @@ cms-navigation-editor[collection] .field-title {cursor:default}
 .recovery-codes {display:grid;grid-template-columns:repeat(2,max-content);gap:8px 28px;list-style:none;margin:0;padding:0}
 .recovery-codes code {user-select:all}
 @media(max-width:480px) {.recovery-codes {grid-template-columns:1fr}}
+cms-access-field {display:block;min-width:0}
+cms-access-field .search-box {margin-top:8px}
+.cp-shell cms-access-field .check-list {margin-top:8px;max-height:230px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.cp-shell cms-access-field .check-list label {display:flex;margin:0;padding:4px 0;font-weight:400}
+.cp-shell cms-access-field .check-list .missing {color:var(--danger)}
+.cp-modal .field-label {display:block;font-size:14px;font-weight:600;margin-bottom:4px}

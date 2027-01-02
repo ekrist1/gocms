@@ -1,10 +1,10 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,16 +22,39 @@ import (
 // CollectionsController handles REST API requests for Statamic collections, entries, and trees.
 type CollectionsController struct {
 	DefaultSite string
-	// Access are the handles of the rules that can protect entries.
-	Access []string
+	Access      AccessCheck
 }
 
-// refusesAccess answers a request with an access rule that doesn't exist.
-func (c *CollectionsController) refusesAccess(access string) *web.Response {
-	if access == "" || access == models.Public || slices.Contains(c.Access, access) {
+// AccessCheck returns the access to store, or the part of it that doesn't exist.
+type AccessCheck func(ctx context.Context, chosen, current string, forFiles bool) (stored string, ok bool, err error)
+
+// choose sets access to what someone chose, or answers why it can't be used.
+func (check AccessCheck) choose(r *web.Request, access *string, current string, forFiles bool) *web.Response {
+	stored, ok, err := check(r, *access, current, forFiles)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !ok {
+		return ErrorJSON(http.StatusUnprocessableEntity, "There is no access rule or group named "+strconv.Quote(stored)+".")
+	}
+	*access = stored
+	return nil
+}
+
+// setting is choose for a collection or container. Leaving the access out keeps
+// it, so that nothing opens by accident. Send "public" to remove it.
+func (check AccessCheck) setting(r *web.Request, access *string, current string, forFiles bool) *web.Response {
+	if *access == "" {
+		*access = current
 		return nil
 	}
-	return ErrorJSON(http.StatusUnprocessableEntity, "There is no access rule named "+strconv.Quote(access)+".")
+	if refused := check.choose(r, access, current, forFiles); refused != nil {
+		return refused
+	}
+	if *access == models.Public {
+		*access = ""
+	}
+	return nil
 }
 
 type collectionPayload struct {
@@ -64,7 +87,7 @@ func (c *CollectionsController) StoreCollection(r *web.Request) *web.Response {
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	in.Handle = ensureHandle(in.Handle, in.Title)
-	if refused := c.refusesAccess(in.Settings.Access); refused != nil {
+	if refused := c.Access.setting(r, &in.Settings.Access, "", false); refused != nil {
 		return refused
 	}
 	if in.Settings.Structure != nil && in.Settings.Structure.MaxDepth < 0 {
@@ -100,18 +123,8 @@ func (c *CollectionsController) UpdateCollection(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	// Leaving the rule out keeps it, so that nothing opens by accident. Send
-	// "public" to remove it.
-	if in.Settings.Access == "" {
-		in.Settings.Access = col.Settings.V.Access
-	} else if in.Settings.Access == models.Public {
-		in.Settings.Access = ""
-	}
-	// One that is already there may be kept, also when its rule is gone.
-	if in.Settings.Access != col.Settings.V.Access {
-		if refused := c.refusesAccess(in.Settings.Access); refused != nil {
-			return refused
-		}
+	if refused := c.Access.setting(r, &in.Settings.Access, col.Settings.V.Access, false); refused != nil {
+		return refused
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
@@ -290,7 +303,7 @@ func (c *CollectionsController) StoreEntry(r *web.Request) *web.Response {
 		Data:       db.NewJSON(in.Data),
 	}
 	if in.Access != nil {
-		if refused := c.refusesAccess(*in.Access); refused != nil {
+		if refused := c.Access.choose(r, in.Access, "", false); refused != nil {
 			return refused
 		}
 		entry.Access = *in.Access
@@ -370,8 +383,8 @@ func (c *CollectionsController) UpdateEntry(r *web.Request) *web.Response {
 		}
 		entry.Date = d
 	}
-	if in.Access != nil && *in.Access != entry.Access {
-		if refused := c.refusesAccess(*in.Access); refused != nil {
+	if in.Access != nil {
+		if refused := c.Access.choose(r, in.Access, entry.Access, false); refused != nil {
 			return refused
 		}
 		entry.Access = *in.Access

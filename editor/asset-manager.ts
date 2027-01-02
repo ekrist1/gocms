@@ -2,6 +2,8 @@ import { afterSave } from './navigation.ts'
 import { html, nothing } from 'lit'
 import { customElement, property, state } from 'lit/decorators.js'
 import { request } from './api.ts'
+import type { AccessChoice } from './access-field.ts'
+import './access-field.ts'
 import './asset-browser.ts'
 import type { Container, ContainerSettings, Listing } from './asset-data.ts'
 import { ask } from './dialog.ts'
@@ -19,8 +21,8 @@ export class AssetManager extends PanelElement {
     string,
     'private' | 'public' | 'unknown'
   > = {}
-  /** Access rules that can protect a container. */
-  @property({ type: Array }) rules: { handle: string; title: string }[] = []
+  /** Access rules and groups that a container can be open to. */
+  @property({ type: Array }) rules: AccessChoice[] = []
   /** Whether the user may change containers. */
   @property({ type: Boolean }) configure = false
 
@@ -171,43 +173,32 @@ export class AssetManager extends PanelElement {
     </div>`
   }
 
-  // Nothing to choose from in an application without rules.
+  // Nothing to choose from in an application without rules or groups.
   private access(draft: Draft) {
     const stored = draft.settings.access ?? ''
     const current = stored === 'public' ? '' : stored
     if (!this.rules.length && !current) return nothing
-    const gone = current && !this.rules.some((r) => r.handle === current)
     const privacy = this.privacy[draft.disk] ?? 'unknown'
     const blocked = privacy === 'public'
-    return html`<label class="full"
-      >Who can open the files<select
-        class="control"
-        name="access"
+    return html`<div class="full">
+      <span class="field-label">Who can open the files</span>
+      <cms-access-field
+        label="Who can open the files"
+        everyone="Everyone with the address"
+        .value=${current}
+        .choices=${this.rules}
         ?disabled=${blocked && !current}
-        @change=${(e: Event) =>
-          this.change({}, { access: (e.target as HTMLSelectElement).value })}
-      >
-        <option value="" .selected=${!current}>Everyone with the address</option>
-        ${this.rules.map(
-          ({ handle, title }) =>
-            html`<option value=${handle} .selected=${handle === current}>
-              ${title}
-            </option>`,
-        )}
-        ${gone
-          ? html`<option value=${current} .selected=${true}>${current}</option>`
-          : nothing}
-      </select>
+        @access-change=${(e: CustomEvent<string>) =>
+          this.change({}, { access: e.detail })}
+      ></cms-access-field>
       <small class="hint"
-        >${gone
-          ? 'The site has no access rule with this name for files, so visitors can’t open them.'
-          : blocked
-            ? 'Files on this disk have public addresses. Choose a private disk to protect them.'
-            : privacy === 'unknown' && current
-              ? 'GoCMS can’t see if this bucket is private. Check that its files can’t be opened directly.'
-              : 'With a rule, GoCMS checks it each time someone opens a file.'}</small
-      ></label
-    >`
+        >${blocked
+          ? 'Files on this disk have public addresses. Choose a private disk to protect them.'
+          : privacy === 'unknown' && current
+            ? 'GoCMS can’t see if this bucket is private. Check that its files can’t be opened directly.'
+            : 'If you choose some people, GoCMS checks each time someone opens a file.'}</small
+      >
+    </div>`
   }
 
   private settings(draft: Draft) {

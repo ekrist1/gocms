@@ -1,0 +1,67 @@
+{{template "cms::cp.layout" .}}
+
+{{define "content"}}
+{{$edit := .Can "edit members"}}
+<div class="page-heading">
+  <h1>Members</h1>
+  {{if $edit}}<button type="button" class="primary" data-dialog="create-member"><cms-icon name="Plus"></cms-icon>Create member</button>{{end}}
+</div>
+<form method="GET" action="{{.Link "/members"}}"><div class="filter-bar">
+  <label class="search-box"><cms-icon name="Search"></cms-icon><input type="search" name="q" value="{{.Search}}" placeholder="Search names and email addresses" aria-label="Search members"></label>
+  {{if .Groups}}<select class="control" name="group" aria-label="Group" style="width:auto"><option value="">All groups</option>{{range .Groups}}<option value="{{.ID}}" {{if eq .ID $.Group}}selected{{end}}>{{.Title}}</option>{{end}}</select>{{end}}
+  <button class="secondary">Search</button>
+</div></form>
+<div class="list-shell">
+  <table class="entry-table">
+    <thead><tr><th>Member</th><th class="keep">Groups</th><th class="wide">Joined</th><th class="keep" aria-label="Actions"></th></tr></thead>
+    <tbody>
+    {{range .Members.Items}}
+      <tr>
+        <td>{{if $edit}}<button type="button" class="entry-name" data-dialog="member-{{.ID}}">{{.Name}}</button>{{else}}<span class="entry-name">{{.Name}}</span>{{end}}<small class="hint">{{.Email}}</small></td>
+        <td class="keep">{{range .In}}<span class="pill">{{.Title}}</span>{{else}}<span class="hint">None</span>{{end}}</td>
+        <td class="hint wide">{{.CreatedAt.Format "Jan 2, 2006"}}</td>
+        <td class="keep"><div class="row-actions">{{if $edit}}
+          <button type="button" class="icon-action" title="Edit member" aria-label="Edit {{.Name}}" data-dialog="member-{{.ID}}"><cms-icon name="Pencil"></cms-icon></button>
+          <form method="POST" action="{{$.Link (print "/members/" .ID "/delete")}}" data-confirm="Delete {{.Name}}? They can no longer sign in.">{{csrfField}}<button class="icon-action destructive" title="Delete member" aria-label="Delete {{.Name}}"><cms-icon name="Trash2"></cms-icon></button></form>
+        {{end}}</div></td>
+      </tr>
+    {{else}}<tr><td class="empty-list" colspan="4">{{if or .Search .Group}}No members match.{{else}}Nobody has an account yet.{{end}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{if gt .Members.LastPage 1}}
+<p class="hint" style="display:flex;gap:16px;margin-top:12px">Page {{.Members.CurrentPage}} of {{.Members.LastPage}}
+  {{with .Members.PreviousPageURL}}<a class="underline" href="{{.}}">Previous</a>{{end}}
+  {{with .Members.NextPageURL}}<a class="underline" href="{{.}}">Next</a>{{end}}</p>
+{{end}}
+{{if $edit}}
+<dialog class="cp-modal" id="create-member" aria-label="Create member">
+  <form method="POST" action="{{.Link "/members"}}" data-cp-async>
+    {{csrfField}}
+    <header><cms-icon name="Users"></cms-icon><h2>Create member</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body">
+      <label>Name<input class="control" name="name" required autofocus autocomplete="off"></label>
+      <label>Email<input class="control" type="email" name="email" required autocomplete="off"></label>
+      <label>Password<input class="control" type="password" name="password" required minlength="8" autocomplete="new-password"><small class="hint">At least 8 characters</small></label>
+      {{if .Groups}}<fieldset class="check-list"><legend>Groups</legend>{{range .Groups}}<label><input type="checkbox" name="groups[]" value="{{.ID}}">{{.Title}}</label>{{end}}</fieldset>{{end}}
+    </div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Create member</button></footer>
+  </form>
+</dialog>
+{{range $member := .Members.Items}}
+<dialog class="cp-modal" id="member-{{.ID}}" aria-label="Edit {{.Name}}">
+  <form method="POST" action="{{$.Link (print "/members/" .ID)}}" data-cp-async>
+    {{csrfField}}
+    <header><cms-icon name="Users"></cms-icon><h2>Edit member</h2><button type="button" class="icon-action" data-close aria-label="Close"><cms-icon name="X"></cms-icon></button></header>
+    <div class="modal-body">
+      <label>Name<input class="control" name="name" value="{{.Name}}" required autofocus autocomplete="off"></label>
+      <label>Email<input class="control" type="email" name="email" value="{{.Email}}" required autocomplete="off"></label>
+      <label>New password<input class="control" type="password" name="password" minlength="8" autocomplete="new-password"><small class="hint">Leave it empty to keep the one they have</small></label>
+      {{if $.Groups}}<fieldset class="check-list"><legend>Groups</legend>{{range $.Groups}}<label><input type="checkbox" name="groups[]" value="{{.ID}}" {{if $member.Has .ID}}checked{{end}}>{{.Title}}</label>{{end}}</fieldset>{{end}}
+    </div>
+    <footer><button type="button" class="secondary" data-close>Cancel</button><button class="primary">Save member</button></footer>
+  </form>
+</dialog>
+{{end}}
+{{end}}
+{{end}}

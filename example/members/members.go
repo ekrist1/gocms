@@ -1,5 +1,6 @@
 // Package members is an example of a member area. The members are users of the
-// application, in a table of their own. GoCMS only asks the rule in [Rule].
+// application, in a table of their own, and can be in groups. GoCMS only asks
+// [Rule] and [Groups] who may see something.
 package members
 
 import (
@@ -24,6 +25,7 @@ import (
 
 	"github.com/ekrist1/gocms"
 	cms "github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/panel"
 )
 
 //go:embed views
@@ -82,7 +84,11 @@ func (Members) Register(app *laravel.Registrar) error {
 		return err
 	}
 	app.Views("members", files)
-	app.Migrations(db.Migration{Name: "2027_01_02_000001_create_members", Run: createTable})
+	app.Migrations(
+		db.Migration{Name: "2027_01_02_000001_create_members", Run: createTable},
+		db.Migration{Name: "2027_01_02_000002_create_member_groups", Run: createGroups},
+	)
+	addToPanel(panel.For(app))
 	app.Seeders(laravel.Seeder{Name: "members:demo", Run: seed})
 	app.Middleware(func(m *laravel.Middleware) { m.Web.Append(auth.Session[Member]{}) })
 	app.Web(func(r *routing.Router, _ *config.Config) {

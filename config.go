@@ -26,6 +26,12 @@ type AccessRule = frontend.AccessRule
 // AccessRules are the rules that people can choose in the Control Panel.
 type AccessRules = frontend.AccessRules
 
+// AccessGroups lets content be open to groups of the application's users.
+type AccessGroups = frontend.AccessGroups
+
+// AccessGroup is a group that people can choose in the Control Panel.
+type AccessGroup = frontend.AccessGroup
+
 // Config holds the runtime settings for the gocms Laravel Go package.
 // Every setting can be driven by environment variables (CMS_*) or overridden
 // in code via functional options passed to gocms.New(...).
@@ -108,6 +114,10 @@ type Config struct {
 	// Access are the rules for who may see protected collections, entries and files.
 	// Without any, everything that is published is public.
 	Access AccessRules
+
+	// AccessGroups are groups of your application's users that content can be open
+	// to. Unlike rules, they can come from the database.
+	AccessGroups AccessGroups
 
 	// SiteName is the brand title shown in the Control Panel and SEO defaults.
 	SiteName string

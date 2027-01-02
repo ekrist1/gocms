@@ -23,7 +23,7 @@ export interface Asset {
 }
 export interface ContainerSettings {
   root?: string
-  /** The access rule for the files. Without one, they are open. */
+  /** Who can open the files, separated by commas. Empty means everyone. */
   access?: string
   allow_uploads: boolean
   allow_downloading: boolean

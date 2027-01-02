@@ -13,8 +13,8 @@ import (
 	cms "github.com/ekrist1/gocms/models"
 )
 
-// seed adds a collection for members, a protected container with a file, and a
-// member to sign in as. What is there already is left alone.
+// seed adds a collection for members, a protected container with a file, a
+// member to sign in as, and a group that the member isn't in. What is there already is left alone.
 func seed(ctx context.Context) error {
 	if n, err := model.Query[cms.Collection]().WhereEq("handle", "members").Count(ctx); err != nil || n > 0 {
 		return err
@@ -23,6 +23,7 @@ func seed(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	board := newGroup("Board")
 	member := Member{Name: "Demo member", Email: "member@example.com", Password: password}
 	// The files must be on a private disk. Anyone can open those on a public one.
 	files := cms.AssetContainer{Handle: "member_files", Title: "Member files", Disk: "local", Settings: db.NewJSON(cms.AssetContainerSettings{
@@ -41,6 +42,7 @@ func seed(ctx context.Context) error {
 	}})}
 	for _, create := range []func() error{
 		func() error { return model.Create(ctx, &member) },
+		func() error { return model.Create(ctx, &board) },
 		func() error { return model.Create(ctx, &files) },
 		func() error { return model.Create(ctx, &collection) },
 		func() error { return model.Create(ctx, &fields) },
@@ -63,6 +65,9 @@ func seed(ctx context.Context) error {
 		})
 	}
 	if err := entry("handbook", "The member handbook", "All you need to know, in one file.", "Only members can read this, and open the file below.", "", "handbook.pdf"); err != nil {
+		return err
+	}
+	if err := entry("board-minutes", "Minutes of the board", "What the board decided.", "Only the group Board can read this.", "group:"+board.Handle); err != nil {
 		return err
 	}
 	return entry("about-membership", "About the membership", "What you get as a member.", "This page is in the same collection, but is open to everyone.", cms.Public)

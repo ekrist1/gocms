@@ -10,7 +10,7 @@ Choose **New container** on the Assets page. It needs permission to configure as
 | --- | --- |
 | Disk | The Laravel Go disk that holds the files |
 | Folder on the disk | Where this container's files are kept |
-| Who can open the files | An [access rule](content-access.md#protect-files), if your application has any. It needs a private disk |
+| Who can open the files | [Access rules and groups](content-access.md#protect-files), if your application has any. They need a private disk |
 | Allow uploads, new folders, renaming, moving | What editors may do in the control panel |
 
 Containers on the same disk each need their own folder. The disk and folder can't change once a container has assets.

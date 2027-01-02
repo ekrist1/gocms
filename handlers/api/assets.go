@@ -5,7 +5,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -20,8 +19,7 @@ import (
 // AssetsController handles REST API endpoints for Statamic asset containers and S3 assets.
 type AssetsController struct {
 	DefaultDisk string
-	// Access are the handles of the rules that can protect containers.
-	Access []string
+	Access      AccessCheck
 }
 
 // readable finds the container of a request, also to change it. Protected ones
@@ -37,20 +35,6 @@ func (c *AssetsController) readable(r *web.Request) (models.AssetContainer, erro
 		err = &web.Error{Status: http.StatusNotFound}
 	}
 	return container, err
-}
-
-// refuses answers a container with a rule that can't protect it.
-func (c *AssetsController) refuses(r *web.Request, container *models.AssetContainer) *web.Response {
-	if !container.Protected() {
-		return nil
-	}
-	if !slices.Contains(c.Access, container.Settings.V.Access) {
-		return ErrorJSON(http.StatusUnprocessableEntity, "There is no access rule for files named "+strconv.Quote(container.Settings.V.Access)+".")
-	}
-	if err := assets.CheckAccess(r, container); err != nil {
-		return assetFailure(err)
-	}
-	return nil
 }
 
 type containerPayload struct {
@@ -104,8 +88,8 @@ func (c *AssetsController) StoreContainer(r *web.Request) *web.Response {
 	if in.Disk == "" {
 		in.Disk = c.DefaultDisk
 	}
-	if in.Settings.Access == models.Public {
-		in.Settings.Access = ""
+	if refused := c.Access.setting(r, &in.Settings.Access, "", true); refused != nil {
+		return refused
 	}
 	container := models.AssetContainer{
 		Handle:   in.Handle,
@@ -113,8 +97,8 @@ func (c *AssetsController) StoreContainer(r *web.Request) *web.Response {
 		Disk:     in.Disk,
 		Settings: db.NewJSON(in.Settings),
 	}
-	if refused := c.refuses(r, &container); refused != nil {
-		return refused
+	if err := assets.CheckAccess(r, &container); err != nil {
+		return assetFailure(err)
 	}
 	if err := assets.CheckContainer(r, &container); err != nil {
 		return assetFailure(err)
@@ -138,12 +122,8 @@ func (c *AssetsController) UpdateContainer(r *web.Request) *web.Response {
 	if in.Settings.Root == "" {
 		in.Settings.Root = container.Settings.V.Root
 	}
-	// Leaving the rule out keeps it, so that nothing opens by accident. Send
-	// "public" to remove it.
-	if in.Settings.Access == "" {
-		in.Settings.Access = container.Settings.V.Access
-	} else if in.Settings.Access == models.Public {
-		in.Settings.Access = ""
+	if refused := c.Access.setting(r, &in.Settings.Access, container.Settings.V.Access, true); refused != nil {
+		return refused
 	}
 	next := container
 	next.Settings = db.NewJSON(in.Settings)
@@ -151,8 +131,8 @@ func (c *AssetsController) UpdateContainer(r *web.Request) *web.Response {
 		next.Disk = disk
 	}
 	if in.Settings.Access != container.Settings.V.Access || next.Disk != container.Disk {
-		if refused := c.refuses(r, &next); refused != nil {
-			return refused
+		if err := assets.CheckAccess(r, &next); err != nil {
+			return assetFailure(err)
 		}
 	}
 	if next.Disk != container.Disk || next.Settings.V.Root != container.Settings.V.Root {

@@ -197,7 +197,7 @@ These work in every view of your application.
 | `cmsEntry "pages" "about"` | One published entry, by slug, or nothing |
 | `cmsTree "pages"` | Published entries of an orderable collection, nested like menu items |
 | `cmsNav "main"` | The items of a menu. See [Menus](#menus) |
-| `cmsAllowed "members"` | Whether the visitor passes an [access rule](content-access.md#in-templates) |
+| `cmsAllowed "members"` | Whether the visitor passes one of the [access rules or groups](content-access.md#in-templates) |
 | `cmsTaxonomy "tags"` | All terms, with their own `.Fields` |
 | `cmsGlobal "site"` | The values of a global set, as they are stored |
 | `cmsGlobalFields "site"` | The values of a global set, [prepared by field type](#field-values) |

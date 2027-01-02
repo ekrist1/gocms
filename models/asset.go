@@ -20,8 +20,8 @@ type AssetContainerSettings struct {
 	// Root is the folder on the disk that holds this container's files. Give each
 	// container its own root when several share a disk. Asset paths are relative to it.
 	Root string `json:"root,omitempty" yaml:"root,omitempty"`
-	// Access is the handle of the access rule that decides who may open the files,
-	// or "" for everyone who has the address.
+	// Access names the access rules and groups that may open the files, separated
+	// by commas, or is "" for everyone who has the address.
 	Access      string `json:"access,omitempty" yaml:"access,omitempty"`
 	SearchIndex string `json:"search_index,omitempty" yaml:"search_index,omitempty"`
 }

@@ -1,0 +1,43 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+{{template "components::style" .}}
+<article>
+  <h1 class="text-4xl font-bold tracking-tight text-slate-950 mb-8">{{.Title}}</h1>
+  {{if not cmsUISDK}}<p class="example-note">UI-SDK is turned off, so this page shows plain HTML. Set <code>CMS_UI_SDK=true</code> in <code>.env</code> and restart to see the components.</p>{{end}}
+
+  {{/* The questions, tabs and images are sets that editors add to this text.
+       Their HTML is in resources/views/sets. */}}
+  <div class="cms-prose text-slate-800">{{.Fields.content}}</div>
+
+  <section class="example-form">
+    <h2 class="text-xl font-semibold text-slate-950 mb-3">A form</h2>
+    <form method="POST" action="{{route "components.feedback"}}">
+      {{csrfField}}
+      {{if cmsUISDK}}
+      <ui-field>
+        <ui-field-label>What is it about?</ui-field-label>
+        <ui-select name="topic" required placeholder="Choose a topic"{{with old "topic"}} default-value="{{.}}"{{end}}>
+          <ui-select-trigger><button type="button"><ui-select-value></ui-select-value></button></ui-select-trigger>
+          <ui-select-content hidden>
+            <ui-select-item value="Content">Content<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+            <ui-select-item value="Design">Design<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+            <ui-select-item value="Something else">Something else<ui-select-item-indicator></ui-select-item-indicator></ui-select-item>
+          </ui-select-content>
+        </ui-select>
+      </ui-field>
+      <ui-field>
+        <ui-field-label>How do you like it?</ui-field-label>
+        <ui-rating name="score" required{{with old "score"}} default-value="{{.}}"{{end}}></ui-rating>
+      </ui-field>
+      {{else}}
+      <label>What is it about?<select name="topic" required><option value="">Choose a topic</option><option{{if eq (old "topic") "Content"}} selected{{end}}>Content</option><option{{if eq (old "topic") "Design"}} selected{{end}}>Design</option><option{{if eq (old "topic") "Something else"}} selected{{end}}>Something else</option></select></label>
+      <label>How do you like it, from 1 to 5?<input type="number" name="score" value="{{old "score"}}" min="1" max="5" required></label>
+      {{end}}
+      {{with error "topic"}}<p role="alert">{{.}}</p>{{end}}
+      {{with error "score"}}<p role="alert">{{.}}</p>{{end}}
+      <button class="example-send">Send</button>
+    </form>
+  </section>
+</article>
+{{end}}

@@ -1,0 +1,7 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+<h1 class="text-4xl font-bold tracking-tight text-slate-950 mb-4">{{.Title}}</h1>
+<p role="status">You gave {{.Score}} of 5 for “{{.Topic}}”. The example doesn’t store it.</p>
+<p class="mt-4"><a class="underline" href="/examples/ui-components">Back to the examples</a></p>
+{{end}}

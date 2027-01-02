@@ -1,0 +1,15 @@
+{{/* Images from the asset library, in the size "slide" from bootstrap/app.go.
+     Without UI-SDK, they are in a row that scrolls. */}}
+{{if .Fields.images}}
+<ui-carousel class="example-gallery" aria-label="{{or .Fields.label "Images"}}">
+  <ui-carousel-viewport>
+    <ui-carousel-content>
+      {{range .Fields.images}}<ui-carousel-item>{{.Picture "slide"}}</ui-carousel-item>{{end}}
+    </ui-carousel-content>
+  </ui-carousel-viewport>
+  {{if cmsUISDK}}
+  <ui-carousel-previous><button type="button" aria-label="Previous image"></button></ui-carousel-previous>
+  <ui-carousel-next><button type="button" aria-label="Next image"></button></ui-carousel-next>
+  {{end}}
+</ui-carousel>
+{{end}}

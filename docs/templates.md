@@ -219,3 +219,33 @@ These work in every view of your application.
 ```
 
 Laravel Go's own functions work too, such as `date`, `default`, `groupBy`, `sort` and `pluck`. For queries beyond these, use `models.PublicEntries` in a controller. It applies the same rules for what visitors can see.
+
+## UI-SDK components
+
+[UI-SDK](https://ui-sdk.dev/docs/web-components) has accordions, tabs, carousels, menus and other controls as HTML elements, with keyboard and screen reader support. With `CMS_UI_SDK=true`, which is the default, GoCMS's own layout loads them. Write the elements in your views. There is nothing to install or build:
+
+```html
+<ui-tabs>
+  <ui-tabs-list aria-label="Product">
+    {{range $i, $tab := .Fields.tabs}}<ui-tabs-tab value="{{$i}}"><button type="button">{{.title}}</button></ui-tabs-tab>{{end}}
+  </ui-tabs-list>
+  {{range $i, $tab := .Fields.tabs}}<ui-tabs-panel value="{{$i}}">{{.text}}</ui-tabs-panel>{{end}}
+</ui-tabs>
+```
+
+Put this in the view of a [set](extending.md#render-your-own-sets), and editors can add tabs to any rich text.
+
+The example site has a page with these, in [`example/components`](../example/components/components.go):
+
+| Example | Elements | View |
+| --- | --- | --- |
+| Questions from a grid field | `ui-accordion` | [`sets/faq.html`](../example/resources/views/sets/faq.html) |
+| Tabs from a grid field | `ui-tabs` | [`sets/tabs.html`](../example/resources/views/sets/tabs.html) |
+| Images from the asset library | `ui-carousel` | [`sets/gallery.html`](../example/resources/views/sets/gallery.html) |
+| A form that a Go handler checks | `ui-field`, `ui-select`, `ui-rating` | [`page.html`](../example/components/views/page.html) |
+
+- **Style them** with CSS variables such as `--ui-primary` and `--ui-radius`, or with your own classes. The example does both in [`style.html`](../example/components/views/style.html).
+- **Think of visitors without the script.** Leave text visible in the HTML, and UI-SDK folds it when it loads. Controls with a `ui-` name can't be filled in without it.
+- **`cmsUISDK`** is true in a template when UI-SDK is on. Use it to show plain HTML otherwise.
+- **In a layout of your own**, load the stylesheet as GoCMS's [`layout.html`](../views/frontend/layout.html) does if you use Tailwind CSS. With a plain `<link>`, Tailwind's reset removes borders and spacing from the components.
+- **The files come from ui-sdk.dev.** To serve them yourself, copy them from the `@ui-sdk/web` package and set `CMS_UI_SDK_SCRIPT_URL` and `CMS_UI_SDK_STYLE_URL`.

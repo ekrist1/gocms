@@ -1,0 +1,20 @@
+<style>
+/* UI-SDK's stylesheet gives the components a plain look. Its variables change
+   all of them at once, and elements can be styled as any other. */
+:root{--ui-radius:.5rem;--ui-font-size:1rem;--ui-font-sans:inherit;--ui-primary:#4f46e5;--ui-primary-foreground:#fff;--ui-ring:#6366f1}
+.cms-prose :is(.example-faq,.example-tabs,.example-gallery){margin:1.5rem 0;max-width:none;width:100%}
+.example-gallery ui-carousel-viewport{min-width:0}
+.example-faq h3{margin:0;font-size:1rem}
+.example-faq p{white-space:pre-line}
+.example-gallery img{display:block;width:100%;height:auto}
+.example-gallery:not(:defined) ui-carousel-content{display:flex;gap:1rem;overflow-x:auto}
+.example-gallery:not(:defined) ui-carousel-item{flex:0 0 100%}
+.example-form{margin-top:3rem}
+.example-form h2{margin-bottom:1rem}
+.example-form form{display:grid;gap:1.25rem;max-width:26rem;justify-items:start}
+.example-form label{display:grid;gap:.3rem;font-weight:500}
+.example-form :is(input,select){border:1px solid #cbd5e1;border-radius:.5rem;padding:.6rem .75rem;font:inherit;background:transparent}
+.example-form [role=alert]{color:var(--color-rose-600);font-size:.875rem}
+.example-send{background:#4f46e5;color:#fff;border-radius:.5rem;padding:.6rem 1.1rem;font-weight:600}
+.example-note{border:1px solid #cbd5e1;border-radius:.5rem;padding:.75rem 1rem;margin-bottom:2rem}
+</style>

@@ -113,6 +113,10 @@ Run the migrations: shared sets have a table of their own, `shared_sets`.
 - GoCMS keeps the images it makes in a folder named `.gocms` at the top of each disk. Files of your own in a folder with that name are no longer synced.
 - The stored width and height of a photo are now those it's shown with. Photos that were uploaded before are corrected the first time they're resized.
 
+### UI-SDK on your pages
+
+- UI-SDK's components now get their own borders and spacing on pages with GoCMS's layout. If you copied `views/frontend/layout.html`, take over how the new version loads the stylesheet.
+
 ### Sign-in and protected content
 
 - Run the migrations. They add two-factor sign-in, `cms_tokens` and the access of entries.

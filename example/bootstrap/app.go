@@ -7,10 +7,13 @@ import (
 	"go.laravel.com/db/sqlite"
 
 	"github.com/ekrist1/gocms"
+	"github.com/ekrist1/gocms/images"
 
+	"example/components"
 	"example/forms"
 	"example/members"
 	"example/rating"
+	"example/resources"
 )
 
 func Options() laravel.Options {
@@ -20,17 +23,21 @@ func Options() laravel.Options {
 			sqlite.Driver,
 			postgres.Driver,
 		},
+		// The application's own views, such as those of its rich text sets.
+		Views: resources.Views(),
 		Packages: []laravel.Package{
 			gocms.New(func(cfg *gocms.Config) {
 				cfg.SiteName = "GoCMS Demo"
 				cfg.Access = gocms.AccessRules{members.Rule()}
 				cfg.AccessGroups = members.Groups()
-				cfg.Templates = []gocms.View{members.Template}
+				cfg.Templates = []gocms.View{members.Template, components.Template}
+				cfg.Images = images.Presets{"slide": {Width: 1200, Height: 675, Fit: images.Crop}}
 			}),
 			// Examples of extensions. See docs/extending.md.
 			forms.New(),
 			rating.New(),
 			members.New(),
+			components.New(),
 		},
 		Routes: laravel.Routes{
 			Health: "/up",

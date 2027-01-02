@@ -34,6 +34,7 @@ func Options() laravel.Options {
 				cfg.Images = images.Presets{"slide": {Width: 1200, Height: 675, Fit: images.Crop}}
 			}),
 			// Examples of extensions. See docs/extending.md.
+			siteSearch{},
 			forms.New(),
 			rating.New(),
 			members.New(),

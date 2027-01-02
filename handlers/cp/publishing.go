@@ -17,6 +17,7 @@ import (
 	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
+	"github.com/ekrist1/gocms/search"
 )
 
 type revisionSummary struct {
@@ -33,11 +34,12 @@ type EntryFormPage struct {
 	RevisionID         string
 	LayoutData
 	FieldForm
-	Collection models.Collection
-	Entry      models.Entry
-	IsNew      bool
-	DateString string
-	Views      []viewPicker
+	Collection        models.Collection
+	Entry             models.Entry
+	IsNew             bool
+	ExcludeFromSearch bool
+	DateString        string
+	Views             []viewPicker
 }
 
 func (c *Controller) EntryCreate(r *web.Request) *web.Response {
@@ -94,6 +96,12 @@ func loadRevision(r *web.Request, col models.Collection, e *models.Entry, id str
 	return true
 }
 
+func excludedFromSearch(r *web.Request, entry models.Entry) (bool, error) {
+	data, err := entry.ResolvedData(r)
+	excluded, _ := data[search.ExclusionKey].(bool)
+	return excluded, err
+}
+
 func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entry models.Entry, isNew bool, errs blueprint.ValidationErrors) *web.Response {
 	schema, err := content.Schema(r, col, entry.Blueprint)
 	if errors.Is(err, content.ErrBlueprint) {
@@ -139,8 +147,13 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 	if err != nil {
 		return web.Fail(err)
 	}
+	excluded, err := excludedFromSearch(r, entry)
+	if err != nil {
+		return web.Fail(err)
+	}
 	response := web.View("cms::cp.entry_form", EntryFormPage{
-		ExtraTabs: tabs, Sidebar: sidebar, Actions: c.Panel.Actions(layout, false),
+		ExcludeFromSearch: excluded,
+		ExtraTabs:         tabs, Sidebar: sidebar, Actions: c.Panel.Actions(layout, false),
 		Revisions:  revisions,
 		RevisionID: r.URL.Query().Get("revision"),
 		LayoutData: layout,
@@ -179,6 +192,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		Version   *int64 `json:"version"`
 		Slug      string `json:"slug"`
 		Published bool   `json:"published"`
+		Exclude   bool   `json:"exclude_from_search"`
 		Date      string `json:"date"`
 		Blueprint string `json:"blueprint"`
 		FieldInput
@@ -210,6 +224,20 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 
 	errs := form.fill(data)
+	if existing.OriginID != nil {
+		// Keep inheriting on unrelated edits. An explicit false overrides an excluded origin.
+		excluded, err := excludedFromSearch(r, existing)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if form.Exclude != excluded {
+			data[search.ExclusionKey] = form.Exclude
+		}
+	} else if form.Exclude {
+		data[search.ExclusionKey] = true
+	} else {
+		delete(data, search.ExclusionKey)
+	}
 	if len(form.Extensions) > 0 {
 		layout := c.layout(r, "")
 		for _, at := range []panel.Placement{panel.EntryTab, panel.EntrySidebar} {

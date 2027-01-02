@@ -18,4 +18,5 @@ var All = []db.Migration{
 	{Name: "2027_01_01_000011_add_access_and_sign_in", Run: addAccessAndSignIn},
 	{Name: "2027_01_02_000012_seo_reports", Run: seoReports},
 	{Name: "2027_01_03_000013_content_services", Run: contentServices},
+	{Name: "2027_01_03_000014_search", Run: searchDocuments},
 }

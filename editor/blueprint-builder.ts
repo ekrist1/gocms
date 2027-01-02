@@ -1967,6 +1967,12 @@ export class BlueprintBuilder extends EditorElement {
           @change=${(e: Event) => set('api_visible', (e.target as HTMLInputElement).checked)}
         />Include in delivery API
       </label>
+      <label class="toggle-label">
+        <input class="switch" role="switch" type="checkbox"
+          .checked=${Boolean(field.cp_searchable)}
+          @change=${(e: Event) => set('cp_searchable', (e.target as HTMLInputElement).checked)}
+        />Index text in control panel search
+      </label>
     </div>`
   }
 }

@@ -80,6 +80,9 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Post("/navigation/{navigation}/delete", c.NavigationDelete).Middleware(middleware.RequirePermission{Permission: "configure navigation"}).Name("navigation.delete")
 		r.Post("/collections/{collection}/actions", c.EntryAction)
 		r.Post("/collections/{collection}/entries/{entry}/actions", c.EntryAction)
+		r.Get("/finder", c.Finder).Name("finder")
+		r.Get("/search", c.SearchIndexes).Middleware(middleware.RequirePermission{Permission: "configure collections"}).Name("search.index")
+		r.Post("/search/{index}/rebuild", c.RebuildSearch).Middleware(middleware.RequirePermission{Permission: "configure collections"}).Name("search.rebuild")
 		r.Get("/entry-search", c.EntrySearch).Name("entries.search")
 		r.Get("/term-search", c.TermSearch).Name("terms.search")
 

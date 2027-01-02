@@ -15,6 +15,7 @@ import (
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/models"
 	"github.com/ekrist1/gocms/panel"
+	"github.com/ekrist1/gocms/search"
 )
 
 type EntriesPage struct {
@@ -77,16 +78,9 @@ func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 		}
 	} else {
 		q := model.Query[models.Entry]().WhereEq("collection", handle)
-		if search := r.URL.Query().Get("q"); search != "" {
-			page.Search = search
-			q = q.WhereGroup(func(q *model.Builder[models.Entry]) *model.Builder[models.Entry] {
-				pattern := "%" + search + "%"
-				matches := db.Table("cms_entry_index").Select("entry_id").WhereLike("search_text", pattern, false)
-				return q.WhereIn("id", matches).
-					OrWhereLike("slug", pattern, false).
-					OrWhereLike("data->title", pattern, false).
-					OrWhereLike("uri", pattern, false)
-			})
+		if text := r.URL.Query().Get("q"); text != "" {
+			page.Search = text
+			q = search.FilterPanel(r, q, text)
 		}
 		listing, err := q.OrderByDesc("updated_at").OrderBy("id").Paginate(r, r.Page(50))
 		if err != nil {

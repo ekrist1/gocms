@@ -10,18 +10,40 @@ import (
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/internal/entryindex"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/search"
 )
 
 // Reindex rebuilds derived data without changing revisions. Migrations use
 // the normal publishing pipeline and roll back the entire run on failure.
 func Reindex(ctx context.Context, migrate bool) error {
+	return rebuild(ctx, migrate, false, "", "")
+}
+
+// ReindexSearch rebuilds a named index and site. Empty values select all.
+func ReindexSearch(ctx context.Context, handle, site string) error {
+	return rebuild(ctx, false, true, handle, site)
+}
+
+func rebuild(ctx context.Context, migrate, onlySearch bool, handle, site string) error {
 	return db.Transaction(ctx, func(tx context.Context) error {
-		if _, err := db.Table("cms_entry_index").WhereNotNull("entry_id").Delete(tx); err != nil {
+		if err := search.Clear(tx, handle, site); err != nil {
 			return err
+		}
+		if !onlySearch {
+			if _, err := db.Table("cms_entry_index").WhereNotNull("entry_id").Delete(tx); err != nil {
+				return err
+			}
 		}
 		collections := map[string]models.Collection{}
 		schemas := map[[2]string]*blueprint.ResolvedSchema{}
-		for entries, err := range model.Query[models.Entry]().ChunkByID(tx, 100) {
+		q := model.Query[models.Entry]()
+		if site != "" {
+			q = q.WhereEq("site", site)
+		}
+		if names := search.From(tx).Collections(handle); len(names) > 0 {
+			q = q.WhereIn("collection", names)
+		}
+		for entries, err := range q.ChunkByID(tx, 100) {
 			if err != nil {
 				return err
 			}
@@ -42,6 +64,13 @@ func Reindex(ctx context.Context, migrate bool) error {
 						return err
 					}
 					schemas[key] = s
+				}
+				if onlySearch {
+					text, _, _ := blueprint.Describe(tx, s, e.Data.V)
+					if err := search.Insert(tx, e, text, handle); err != nil {
+						return err
+					}
+					continue
 				}
 				if migrate {
 					before := models.CloneData(e.Data.V)

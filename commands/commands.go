@@ -15,6 +15,7 @@ import (
 
 	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/blueprint"
+	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/handlers/frontend"
 	"github.com/ekrist1/gocms/importer"
 	"github.com/ekrist1/gocms/models"
@@ -534,5 +535,5 @@ func SeedDemoData(ctx context.Context, defaultSite, defaultDisk string) error {
 		_ = model.Create(ctx, &redir)
 	}
 
-	return nil
+	return content.ReindexSearch(ctx, "", "")
 }

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/search"
 )
 
 // searchLimit is how many items a search for entries or terms answers with. The
@@ -74,11 +75,7 @@ func (c *Controller) EntrySearch(r *web.Request) *web.Response {
 		q = q.WhereIn("collection", in)
 	}
 	if text != "" {
-		q = q.WhereGroup(func(g *model.Builder[models.Entry]) *model.Builder[models.Entry] {
-			return g.WhereContains("data->title", text).OrWhereGroup(func(g *model.Builder[models.Entry]) *model.Builder[models.Entry] {
-				return g.WhereContains("uri", text)
-			})
-		})
+		q = search.FilterPanel(r, q, text)
 	}
 	rows, err := q.OrderByDesc("updated_at").Limit(searchLimit).Get(r)
 	if err != nil {
@@ -102,11 +99,7 @@ func (c *Controller) TermSearch(r *web.Request) *web.Response {
 		q = q.WhereIn("taxonomy", in)
 	}
 	if text != "" {
-		q = q.WhereGroup(func(g *model.Builder[models.Term]) *model.Builder[models.Term] {
-			return g.WhereContains("data->title", text).OrWhereGroup(func(g *model.Builder[models.Term]) *model.Builder[models.Term] {
-				return g.WhereContains("slug", text)
-			})
-		})
+		q = matchingTerms(q, text)
 	}
 	rows, err := q.OrderBy("slug").Limit(searchLimit).Get(r)
 	if err != nil {
@@ -193,4 +186,12 @@ func (ff *EntryFormField) loadRelated(r *web.Request, site string, value any) er
 	b, err := json.Marshal(items)
 	ff.Related = string(b)
 	return err
+}
+
+func matchingTerms(q *model.Builder[models.Term], text string) *model.Builder[models.Term] {
+	return q.WhereGroup(func(g *model.Builder[models.Term]) *model.Builder[models.Term] {
+		return g.WhereContains("data->title", text).OrWhereGroup(func(g *model.Builder[models.Term]) *model.Builder[models.Term] {
+			return g.WhereContains("slug", text)
+		})
+	})
 }

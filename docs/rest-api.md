@@ -110,3 +110,9 @@ curl -X POST https://example.com/api/cms/assets/images \
 For large files on S3, ask `/presign` for an address and upload straight to the bucket. Then call `/sync` so GoCMS finds the file.
 
 Creating folders, and moving or renaming files, is only possible in the control panel.
+
+## Search
+
+GET `/search/{index}` requires a [search index](search.md) with `API: true`. It follows the usual read authentication setting and returns only publicly visible entries on the resolved site, including for token holders. The index field list separately authorizes the search text and excerpts. Check it before enabling delivery.
+
+Example request `/api/cms/search/site?q=mountain&collection=blog&page=1&per_page=20&facets=1`. Use `site=fr` to select a site explicitly. Repeat `collection` for additional collections. Results include `data`, `page`, `per_page`, `total` and optional collection counts. The endpoint accepts 60 requests per minute, at most 512 bytes of query text and up to 100 results per page.

@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/model"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ekrist1/gocms/content"
 	"github.com/ekrist1/gocms/models"
 )
 
@@ -70,6 +71,9 @@ func Import(ctx context.Context, rootDir, defaultSite string, dryRun bool) (*Sum
 		var err error
 		sum, err = importDirectory(tx, rootDir, defaultSite)
 		if err != nil {
+			return err
+		}
+		if err := content.ReindexSearch(tx, "", ""); err != nil {
 			return err
 		}
 		if dryRun {

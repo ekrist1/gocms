@@ -10,6 +10,7 @@ import (
 
 	"github.com/ekrist1/gocms/blueprint"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/search"
 )
 
 // An empty asset marks a fully indexed entry, including those without assets.
@@ -19,10 +20,10 @@ func Replace(ctx context.Context, e models.Entry, s *blueprint.ResolvedSchema) e
 	}
 	text, preview, refs := describe(ctx, s, e.Data.V)
 
-	row := func(asset, text, preview string) db.Values {
-		return db.Values{"entry_id": e.ID, "asset": asset, "search_text": text, "preview": preview}
+	row := func(asset, preview string) db.Values {
+		return db.Values{"entry_id": e.ID, "asset": asset, "preview": preview}
 	}
-	rows := []db.Values{row("", strings.Join([]string{e.Title(), e.Slug, text}, " "), preview)}
+	rows := []db.Values{row("", preview)}
 	seen := map[string]bool{}
 	for _, ref := range refs {
 		if strings.Count(ref, "::") > 1 {
@@ -30,7 +31,7 @@ func Replace(ctx context.Context, e models.Entry, s *blueprint.ResolvedSchema) e
 		}
 		if !seen[ref] && ref != "" && len(ref) <= 1024 {
 			seen[ref] = true
-			rows = append(rows, row(ref, "", ""))
+			rows = append(rows, row(ref, ""))
 		}
 	}
 	for batch := range slices.Chunk(rows, 150) {
@@ -38,7 +39,7 @@ func Replace(ctx context.Context, e models.Entry, s *blueprint.ResolvedSchema) e
 			return err
 		}
 	}
-	return nil
+	return search.Replace(ctx, e, text)
 }
 
 func describe(ctx context.Context, s *blueprint.ResolvedSchema, data map[string]any) (string, string, []string) {

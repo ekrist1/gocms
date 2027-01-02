@@ -19,6 +19,7 @@ import (
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/images"
 	"github.com/ekrist1/gocms/models"
+	"github.com/ekrist1/gocms/search"
 	"github.com/ekrist1/gocms/seo"
 	"github.com/ekrist1/gocms/sites"
 )
@@ -228,6 +229,17 @@ func (c *Controller) Robots(r *web.Request) *web.Response {
 func (c *Controller) ViewFuncs(ctx context.Context) template.FuncMap {
 	s := c.resolver(ctx)
 	return template.FuncMap{
+		"cmsSearch": func(index, text string, page ...int) (search.Results, error) {
+			q := search.Query{Text: text}
+			if len(page) > 0 {
+				q.Page = page[0]
+			}
+			visible, err := s.visible()
+			if err != nil {
+				return search.Results{}, err
+			}
+			return search.From(ctx).SearchVisible(ctx, index, q, visible)
+		},
 		"cmsEntries": func(collection string, args ...any) ([]*Entry, error) {
 			return s.entries(collection, args...)
 		},

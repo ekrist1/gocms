@@ -841,3 +841,4 @@ cms-access-field .search-box {margin-top:8px}
 .cp-shell cms-access-field .check-list label {display:flex;margin:0;padding:4px 0;font-weight:400}
 .cp-shell cms-access-field .check-list .missing {color:var(--danger)}
 .cp-modal .field-label {display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.finder a.chosen {background:var(--inset)}

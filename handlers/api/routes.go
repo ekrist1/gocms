@@ -2,6 +2,7 @@ package api
 
 import (
 	"go.laravel.com/auth"
+	fw "go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -42,6 +43,7 @@ func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
 		readRouter = base.Middleware(auth.Authenticate{})
 	}
 	readRouter.Group(func(r *routing.Router) {
+		r.Get("/search/{index}", searchIndex).Middleware(fw.ThrottlePerMinute(60).WithBucket("cms-search")).Name("search")
 		r.Get("/collections/{collection}/entries", cols.IndexEntries).Name("entries.index")
 		r.Get("/collections/{collection}/entries/{entry}", cols.ShowEntry).Name("entries.show")
 		r.Get("/collections/{collection}/tree", cols.ShowTree).Name("collections.tree.show")

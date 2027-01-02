@@ -83,5 +83,5 @@ The full guide is in [`docs/`](docs/README.md):
 | --- | --- |
 | Get started | [Installation](docs/installation.md) · [Configuration](docs/configuration.md) · [Best practices](docs/best-practices.md) |
 | Content | [Modelling](docs/content-modelling.md) · [Editor](docs/editor.md) · [Assets](docs/assets.md) · [SEO and redirects](docs/seo-and-redirects.md) |
-| Build | [Templates](docs/templates.md) · [REST API](docs/rest-api.md) · [Users and permissions](docs/users-and-permissions.md) · [Extending](docs/extending.md) |
+| Build | [Search](docs/search.md) · [Templates](docs/templates.md) · [REST API](docs/rest-api.md) · [Users and permissions](docs/users-and-permissions.md) · [Extending](docs/extending.md) |
 | Run | [Importing from Statamic](docs/importing-from-statamic.md) · [Deployment and upgrades](docs/deployment.md) |

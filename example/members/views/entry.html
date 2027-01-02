@@ -1,0 +1,14 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+{{template "members::form" .}}
+<article>
+  <p class="mb-4"><a class="member-link" href="/members">All member pages</a></p>
+  <h1 class="text-4xl font-bold tracking-tight text-slate-950 mb-8">{{.Title}}</h1>
+  <div class="cms-prose text-slate-800">{{.Fields.content}}</div>
+  {{with .Fields.downloads}}
+  <h2 class="text-xl font-semibold text-slate-950 mt-10 mb-3">Downloads</h2>
+  <ul>{{range .}}<li><a class="member-link" href="{{.URL}}">{{or .Title .Basename}}</a></li>{{end}}</ul>
+  {{end}}
+</article>
+{{end}}

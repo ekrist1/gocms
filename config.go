@@ -105,7 +105,7 @@ type Config struct {
 	// ImageDriver makes them. The default makes WebP and needs nothing installed.
 	ImageDriver images.Driver
 
-	// Access are the rules for who may see protected collections and entries.
+	// Access are the rules for who may see protected collections, entries and files.
 	// Without any, everything that is published is public.
 	Access AccessRules
 

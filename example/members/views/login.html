@@ -1,0 +1,14 @@
+{{template "cms::frontend.layout" .}}
+
+{{define "content"}}
+{{template "members::form" .}}
+<h1 class="text-4xl font-bold tracking-tight text-slate-950 mb-8">{{.Title}}</h1>
+<form class="member-form" method="POST" action="/login">
+  {{csrfField}}
+  <label>Email<input type="email" name="email" value="{{old "email"}}" required autocomplete="username">{{with error "email"}}<span role="alert">{{.}}</span>{{end}}</label>
+  <label>Password<input type="password" name="password" required autocomplete="current-password">{{with error "password"}}<span role="alert">{{.}}</span>{{end}}</label>
+  <label class="check"><input type="checkbox" name="remember" value="true">Stay signed in</label>
+  <button>Sign in</button>
+  <p>Not a member yet? <a class="member-link" href="/register">Create an account</a></p>
+</form>
+{{end}}

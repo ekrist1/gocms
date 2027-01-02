@@ -100,6 +100,11 @@ func (c *CollectionsController) UpdateCollection(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	// Leaving the rule out keeps it, so that nothing opens by accident. Send
+	// "public" to remove it.
+	if in.Settings.Access == "" {
+		in.Settings.Access = col.Settings.V.Access
+	}
 	// One that is already there may be kept, also when its rule is gone.
 	if in.Settings.Access != col.Settings.V.Access {
 		if refused := c.refusesAccess(in.Settings.Access); refused != nil {

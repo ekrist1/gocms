@@ -14,6 +14,13 @@ type Draft = Omit<Container, 'handle'> & { handle?: string }
 export class AssetManager extends PanelElement {
   /** Disks a container can use. */
   @property({ type: Array }) disks: string[] = []
+  /** Who can open the files on each disk. */
+  @property({ type: Object }) privacy: Record<
+    string,
+    'private' | 'public' | 'unknown'
+  > = {}
+  /** Access rules that can protect a container. */
+  @property({ type: Array }) rules: { handle: string; title: string }[] = []
   /** Whether the user may change containers. */
   @property({ type: Boolean }) configure = false
 
@@ -164,6 +171,44 @@ export class AssetManager extends PanelElement {
     </div>`
   }
 
+  // Nothing to choose from in an application without rules.
+  private access(draft: Draft) {
+    const current = draft.settings.access ?? ''
+    if (!this.rules.length && !current) return nothing
+    const gone = current && !this.rules.some((r) => r.handle === current)
+    const privacy = this.privacy[draft.disk] ?? 'unknown'
+    const blocked = privacy === 'public'
+    return html`<label class="full"
+      >Who can open the files<select
+        class="control"
+        name="access"
+        ?disabled=${blocked && !current}
+        @change=${(e: Event) =>
+          this.change({}, { access: (e.target as HTMLSelectElement).value })}
+      >
+        <option value="" .selected=${!current}>Everyone with the address</option>
+        ${this.rules.map(
+          ({ handle, title }) =>
+            html`<option value=${handle} .selected=${handle === current}>
+              ${title}
+            </option>`,
+        )}
+        ${gone
+          ? html`<option value=${current} .selected=${true}>${current}</option>`
+          : nothing}
+      </select>
+      <small class="hint"
+        >${gone
+          ? 'The site has no access rule with this name for files, so visitors can’t open them.'
+          : blocked
+            ? 'Files on this disk have public addresses. Choose a private disk to protect them.'
+            : privacy === 'unknown' && current
+              ? 'GoCMS can’t see if this bucket is private. Check that its files can’t be opened directly.'
+              : 'With a rule, GoCMS checks it each time someone opens a file.'}</small
+      ></label
+    >`
+  }
+
   private settings(draft: Draft) {
     const fixed = draft.count > 0
     const toggle = (
@@ -235,7 +280,7 @@ export class AssetManager extends PanelElement {
                 : 'Containers that share a disk each need their own folder.'}</small
             ></label
           >
-          ${toggle('allow_uploads', 'Allow uploads')}
+          ${this.access(draft)} ${toggle('allow_uploads', 'Allow uploads')}
           ${toggle('create_folders', 'Allow new folders')}
           ${toggle('allow_renaming', 'Allow renaming')}
           ${toggle('allow_moving', 'Allow moving')}

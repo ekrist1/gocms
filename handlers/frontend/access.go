@@ -16,7 +16,7 @@ import (
 	"github.com/ekrist1/gocms/models"
 )
 
-// AccessRule decides who may see protected entries. The application knows its
+// AccessRule decides who may see protected entries and files. The application knows its
 // own users, so it provides the rules. People choose one for a collection or an
 // entry in the Control Panel.
 type AccessRule struct {
@@ -33,6 +33,9 @@ type AccessRule struct {
 	// Without it, visitors see the view "{collection}.denied", "cms.denied" or a
 	// short message.
 	Denied func(r *web.Request, entry models.Entry) *web.Response
+	// DeniedFile answers when a file in a protected container isn't allowed.
+	// Without it, visitors get status 403.
+	DeniedFile func(r *web.Request) *web.Response
 }
 
 // Label is what people see in the Control Panel.
@@ -113,7 +116,7 @@ func (s *resolver) allowed(handle string, entry *models.Entry) (bool, error) {
 	}
 	if rule.AllowEntry != nil {
 		if entry == nil {
-			return false, fmt.Errorf("the access rule %q decides for each entry, so give it one", handle)
+			return false, fmt.Errorf("the access rule %q decides for each entry, so it can't be asked without one", handle)
 		}
 		return rule.AllowEntry(s.ctx, *entry)
 	}

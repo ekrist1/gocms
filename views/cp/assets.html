@@ -2,5 +2,5 @@
 
 {{define "content"}}
 {{csrfField}}
-<cms-asset-manager disks="{{.Disks}}" {{if .Can "configure asset containers"}}configure{{end}}></cms-asset-manager>
+<cms-asset-manager disks="{{.Disks}}" privacy="{{.Privacy}}" rules="{{.Rules}}" {{if .Can "configure asset containers"}}configure{{end}}></cms-asset-manager>
 {{end}}

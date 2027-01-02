@@ -18,6 +18,9 @@ gocms.New(func(cfg *gocms.Config) {
 			Denied: func(r *web.Request, entry cms.Entry) *web.Response {
 				return web.Fail(auth.ErrUnauthenticated) // to your sign-in page, and back
 			},
+			DeniedFile: func(r *web.Request) *web.Response {
+				return web.Fail(auth.ErrUnauthenticated)
+			},
 		},
 		{
 			Handle: "premium",
@@ -36,6 +39,9 @@ gocms.New(func(cfg *gocms.Config) {
 | `Allow` | Decides for the visitor. It's asked at most once per request |
 | `AllowEntry` | Decides for one entry at a time, such as a course that was bought. Use this or `Allow` |
 | `Denied` | Answers when a page isn't allowed. Without it, visitors see a [page](#the-page-for-others) |
+| `DeniedFile` | Answers when a [file](#protect-files) isn't allowed. Without it, visitors get status 403 |
+
+The example site has a complete member area in [`example/members`](../example/members/members.go), with registration, sign-in and a protected file. It uses a `members` table of its own.
 
 ## Protect something
 
@@ -48,6 +54,32 @@ Translations follow their original, which has to be in the same collection. The 
 
 If you remove a rule from the code, nobody can see what it protected. The control panel says so where the rule is chosen. If a rule returns an error, the page isn't shown either.
 
+## Protect files
+
+An entry's access doesn't cover the files it uses. Put those in a container of their own and protect that:
+
+1. Create an [asset container](assets.md#containers) on a **private disk**, such as `local`.
+2. Choose a rule under **Who can open the files**.
+3. Upload the files there, and use them in your content as usual.
+
+GoCMS then serves the files itself, at `/cms-files/...`, and asks the rule each time. `{{.URL}}`, `cmsAsset` and `cmsAssetURL` give that address. It can be shared, but only works for people the rule allows.
+
+- **A public disk can't be protected**, because its files have addresses that don't pass GoCMS. The disk of a container with files can't be changed, so files that are on a public disk have to be uploaded to a new container.
+- **GoCMS can't see whether an S3 bucket is private.** Check that its files can't be opened directly.
+- **Rules with `AllowEntry` can't protect files**, because a file doesn't belong to one entry. Leave the container open on a private disk instead. Its files then only have temporary addresses, so print them where `cmsAllowed "bought" .Entry` is true.
+- **Images** that the visitor may not see are left out of rich text, and `.Picture` and `.ImageURL` are empty. [Sizes](assets.md#image-sizes) of those they may see have addresses that work for one to two hours, for anyone who has them.
+- **Editors** can open the files in the control panel and in previews, also through temporary addresses. Don't send those to others.
+
+Use `.Allowed` to show what a file is without the link:
+
+```html
+{{range .Fields.downloads}}
+  {{if .Allowed}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}} (members only){{end}}
+{{end}}
+```
+
+Files go through your application, which also answers requests for parts of them, so video can be skipped through. For very large files and many visitors, a private bucket with temporary addresses takes less of your server.
+
 ## Where it applies
 
 | | What visitors without access get |
@@ -56,7 +88,8 @@ If you remove a rule from the code, nobody can see what it protected. The contro
 | `cmsEntries`, `cmsPaginate`, `cmsCollection`, `cmsEntry`, `cmsTree` and related entries | The entry is left out |
 | Menus | The link stays, so that it can lead to where they sign in |
 | The sitemap and the [REST API](rest-api.md#what-is-public) | The entry is left out for everyone, whatever the rules say |
-| Files and images | **Not protected.** Anyone who has the address of a file can open it |
+| Files in a [protected container](#protect-files) | The answer from `DeniedFile`, or status 403. In the REST API, the container is left out for everyone |
+| Other files and images | **Not protected.** Anyone who has the address of a file can open it |
 
 Previews in the control panel show everything.
 

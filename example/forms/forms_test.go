@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
@@ -29,12 +30,17 @@ func TestContactForm(t *testing.T) {
 		t.Fatalf("got %d submissions, want 1: %v", len(rows), err)
 	}
 
-	user := models.User{Name: "Admin", Email: "a@example.com", Password: "x", Super: true, Roles: db.NewJSON([]string{}),
+	password, err := hash.Make(client.Context(), "secretpass123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := models.User{Name: "Admin", Email: "a@example.com", Password: password, Super: true, Roles: db.NewJSON([]string{}),
 		Groups: db.NewJSON([]string{}), Preferences: db.NewJSON(map[string]any{}), Data: db.NewJSON(map[string]any{})}
 	if err := model.Create(client.Context(), &user); err != nil {
 		t.Fatal(err)
 	}
-	cp := client.ActingAs(&user)
-	cp.Get("/cp/forms").AssertOK().AssertSee("&lt;b&gt;Hi&lt;/b&gt;")
-	cp.Post("/cp/forms/1/delete", url.Values{}).AssertOK().AssertSee("Submission deleted.").AssertSee("Nobody has used the form yet.")
+	// Not ActingAs, which signs in to the site, where the users are members.
+	client.Post("/cp/login", url.Values{"email": {"a@example.com"}, "password": {"secretpass123"}})
+	client.Get("/cp/forms").AssertOK().AssertSee("&lt;b&gt;Hi&lt;/b&gt;")
+	client.Post("/cp/forms/1/delete", url.Values{}).AssertOK().AssertSee("Submission deleted.").AssertSee("Nobody has used the form yet.")
 }

@@ -43,6 +43,8 @@ type RenderOptions struct {
 	DefaultSetRenderer SetRenderer
 	// AssetURL resolves a Statamic asset path (e.g. "assets::hero.jpg") to a URL.
 	AssetURL func(ref string) string
+	// Hide leaves out images that the visitor may not see.
+	Hide func(ref string) bool
 	// Image returns an img element for an image, with more attributes as names
 	// and values, or "" to show it at its own address.
 	Image func(src string, attributes ...string) template.HTML
@@ -50,6 +52,9 @@ type RenderOptions struct {
 
 // image returns an img element, or "" if the address can't be used.
 func (o RenderOptions) image(src string, attributes ...string) string {
+	if o.Hide != nil && o.Hide(src) {
+		return ""
+	}
 	if o.Image != nil {
 		if img := o.Image(src, attributes...); img != "" {
 			return string(img)

@@ -9,6 +9,7 @@ import (
 	"github.com/ekrist1/gocms"
 
 	"example/forms"
+	"example/members"
 	"example/rating"
 )
 
@@ -22,10 +23,13 @@ func Options() laravel.Options {
 		Packages: []laravel.Package{
 			gocms.New(func(cfg *gocms.Config) {
 				cfg.SiteName = "GoCMS Demo"
+				cfg.Access = gocms.AccessRules{members.Rule()}
+				cfg.Templates = []gocms.View{members.Template}
 			}),
 			// Examples of extensions. See docs/extending.md.
 			forms.New(),
 			rating.New(),
+			members.New(),
 		},
 		Routes: laravel.Routes{
 			Health: "/up",

@@ -23,6 +23,8 @@ export interface Asset {
 }
 export interface ContainerSettings {
   root?: string
+  /** The access rule for the files. Without one, they are open. */
+  access?: string
   allow_uploads: boolean
   allow_downloading: boolean
   allow_renaming: boolean

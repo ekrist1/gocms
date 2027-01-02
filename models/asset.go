@@ -19,7 +19,10 @@ type AssetContainerSettings struct {
 	CreateFolders    bool `json:"create_folders" yaml:"create_folders"`
 	// Root is the folder on the disk that holds this container's files. Give each
 	// container its own root when several share a disk. Asset paths are relative to it.
-	Root        string `json:"root,omitempty" yaml:"root,omitempty"`
+	Root string `json:"root,omitempty" yaml:"root,omitempty"`
+	// Access is the handle of the access rule that decides who may open the files,
+	// or "" for everyone who has the address.
+	Access      string `json:"access,omitempty" yaml:"access,omitempty"`
 	SearchIndex string `json:"search_index,omitempty" yaml:"search_index,omitempty"`
 }
 
@@ -38,6 +41,11 @@ type AssetContainer struct {
 }
 
 func (AssetContainer) TableName() string { return "asset_containers" }
+
+// Protected reports whether an access rule decides who may open the files.
+func (c AssetContainer) Protected() bool {
+	return c.Settings.V.Access != "" && c.Settings.V.Access != Public
+}
 
 // AssetMeta stores Statamic-compatible metadata for an asset object stored on S3 / storage disk.
 type AssetMeta struct {

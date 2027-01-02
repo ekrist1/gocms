@@ -20,6 +20,7 @@ import (
 	fw "go.laravel.com/middleware"
 	"go.laravel.com/routing"
 
+	"github.com/ekrist1/gocms/assets"
 	"github.com/ekrist1/gocms/bard"
 	"github.com/ekrist1/gocms/commands"
 	"github.com/ekrist1/gocms/field"
@@ -182,6 +183,8 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		if cfg.EnableCP {
 			cpCtrl.RegisterRoutes(route)
 		}
+		// Without a time limit, for large files on slow connections.
+		route.Get(assets.FilePath+"/{container}/{path...}", frontCtrl.File).Timeout(0).Name("cms.file")
 		if cfg.EnableFrontend {
 			route.Get("/sitemap.xml", frontCtrl.Sitemap).Name("cms.sitemap")
 			route.Get("/robots.txt", frontCtrl.Robots).Name("cms.robots")
@@ -189,9 +192,11 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 		}
 	})
 
-	var ruleHandles []string
-	for _, rule := range cfg.Access {
-		ruleHandles = append(ruleHandles, rule.Handle)
+	handles := func(rules AccessRules) (out []string) {
+		for _, rule := range rules {
+			out = append(out, rule.Handle)
+		}
+		return out
 	}
 	if cfg.EnableAPI {
 		app.API(func(route *routing.Router, _ *config.Config) {
@@ -201,7 +206,8 @@ func (c *CMS) Register(app *laravel.Registrar) error {
 				DefaultDisk: cfg.AssetDisk,
 				PublicRead:  cfg.APIPublicRead,
 				MaxUpload:   cfg.MaxUploadSize,
-				Access:      ruleHandles,
+				Access:      handles(cfg.Access),
+				FileAccess:  handles(cfg.Access.ForFiles()),
 				TokenPrefix: cfg.TokenPrefix,
 			})
 		})

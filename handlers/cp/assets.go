@@ -48,7 +48,7 @@ func (c *Controller) assetItem(r *web.Request, container *models.AssetContainer,
 	return assetItem{
 		ID: m.ID, Ref: container.Handle + "::" + m.Path, Path: m.Path, Folder: m.Folder, Name: m.Basename,
 		Stem: m.Filename, Ext: m.Extension, Mime: m.MimeType, Size: m.Size, Width: m.Width, Height: m.Height,
-		Title: m.Title(), Alt: m.Alt(), Focus: m.Focus(), URL: assets.URLFor(r, container, m.Path), Image: m.IsImage(),
+		Title: m.Title(), Alt: m.Alt(), Focus: m.Focus(), URL: assets.OpenURL(r, container, m.Path), Image: m.IsImage(),
 		Thumb: c.AssetImage(r, container, &m, frontend.PanelThumb), Preview: c.AssetImage(r, container, &m, frontend.PanelPreview),
 		Modified: m.UpdatedAt.Format("Jan 2, 2006"),
 	}
@@ -94,15 +94,33 @@ func assetFailure(err error) *web.Response {
 type AssetsPage struct {
 	LayoutData
 	Disks string
+	// Privacy tells which disks can hold protected files, and Rules who may see them.
+	Privacy, Rules string
 }
 
 func (c *Controller) AssetsIndex(r *web.Request) *web.Response {
 	disks := slices.Sorted(maps.Keys(config.From(r).Filesystems.Disks))
-	b, err := json.Marshal(disks)
-	if err != nil {
-		return web.Fail(err)
+	privacy := map[string]assets.Privacy{}
+	for _, disk := range disks {
+		privacy[disk] = assets.PrivacyOf(r, disk)
 	}
-	return web.View("cms::cp.assets", AssetsPage{LayoutData: c.layout(r, "Assets"), Disks: string(b)})
+	type option struct {
+		Handle string `json:"handle"`
+		Title  string `json:"title"`
+	}
+	rules := []option{}
+	for _, rule := range c.Access.ForFiles() {
+		rules = append(rules, option{rule.Handle, rule.Label()})
+	}
+	page := AssetsPage{LayoutData: c.layout(r, "Assets")}
+	for to, v := range map[*string]any{&page.Disks: disks, &page.Privacy: privacy, &page.Rules: rules} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return web.Fail(err)
+		}
+		*to = string(b)
+	}
+	return web.View("cms::cp.assets", page)
 }
 
 const assetsPerPage = 48
@@ -420,6 +438,12 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 		next.Disk = in.Disk
 		in.Settings.SearchIndex = old.Settings.V.SearchIndex
 		next.Settings = db.NewJSON(in.Settings)
+		// One that is already there may be kept, also when its rule is gone.
+		if in.Settings.Access != old.Settings.V.Access {
+			if problem := c.checkFileAccess(r, &next); problem != nil {
+				return problem
+			}
+		}
 		if next.Disk != old.Disk || in.Settings.Root != old.Settings.V.Root {
 			n, err := model.Query[models.AssetMeta]().WhereEq("container", handle).Count(r)
 			if err != nil {
@@ -428,7 +452,7 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 			if n > 0 {
 				return assetProblem("The disk and folder can't change while the container has assets.")
 			}
-			if err := assets.CheckContainer(r, &next); err != nil {
+			if err := errors.Join(assets.CheckContainer(r, &next), assets.CheckAccess(r, &next)); err != nil {
 				return assetFailure(err)
 			}
 		}
@@ -452,6 +476,9 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 		return assetProblem("Another container already uses this handle.")
 	}
 	container := models.AssetContainer{Handle: handle, Title: in.Title, Disk: in.Disk, Settings: db.NewJSON(in.Settings)}
+	if problem := c.checkFileAccess(r, &container); problem != nil {
+		return problem
+	}
 	if err := assets.CheckContainer(r, &container); err != nil {
 		return assetFailure(err)
 	}
@@ -459,6 +486,20 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return web.JSON(map[string]string{"container": handle}).WithStatus(http.StatusCreated)
+}
+
+// checkFileAccess answers a container with a rule that can't protect it.
+func (c *Controller) checkFileAccess(r *web.Request, container *models.AssetContainer) *web.Response {
+	if !container.Protected() {
+		return nil
+	}
+	if _, ok := c.Access.ForFiles().Find(container.Settings.V.Access); !ok {
+		return assetProblem("Choose who can open the files from the list.")
+	}
+	if err := assets.CheckAccess(r, container); err != nil {
+		return assetFailure(err)
+	}
+	return nil
 }
 
 func (c *Controller) AssetContainerDelete(r *web.Request) *web.Response {

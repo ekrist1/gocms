@@ -48,7 +48,7 @@
                 </label>
                 <label class="flex items-center justify-between text-sm">
                     <span>Exclude from site search</span>
-                    <input type="checkbox" name="exclude_from_search" value="true" {{if index .Entry.Data.V "_exclude_from_search"}}checked{{end}} class="switch" role="switch">
+                    <input type="checkbox" name="exclude_from_search" value="true" {{if .ExcludeFromSearch}}checked{{end}} class="switch" role="switch">
                 </label>
                 <div>
                     <label class="block text-xs font-medium text-slate-700 mb-1">Slug</label>

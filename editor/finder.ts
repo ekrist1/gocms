@@ -62,7 +62,11 @@ export default function finder() {
       const n = this.results.length
       if (!n) return
       this.active = (this.active + delta + n) % n
-      document.querySelectorAll('#cp-search .results a')[this.active]?.scrollIntoView({ block: 'nearest' })
+      const target = document.querySelectorAll<HTMLAnchorElement>('#cp-search .results a')[this.active]
+      if (document.activeElement?.matches('#cp-search .results a')) {
+        target?.focus({ preventScroll: true })
+      }
+      target?.scrollIntoView({ block: 'nearest' })
     },
   }
 }

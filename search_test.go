@@ -157,3 +157,37 @@ func TestSearchBardExtraction(t *testing.T) {
 		t.Fatalf("unexpected text %q", got)
 	}
 }
+
+func TestTranslatedSearchExclusion(t *testing.T) {
+	client := extendedApp(t, gocms.New(func(c *gocms.Config) { c.APIPublicRead = true }), searchExample{})
+	ctx := client.Context()
+	admin, _ := seedAdminAndToken(t, client)
+	create(t, client, models.Collection{Handle: "blog", Title: "Blog", Settings: db.NewJSON(models.CollectionSettings{
+		Routes: map[string]string{"default": "/{slug}", "fr": "/fr/{slug}"},
+	})})
+	origin := models.Entry{Collection: "blog", Slug: "house", Published: true, Data: db.NewJSON(map[string]any{"title": "House", search.ExclusionKey: true})}
+	if _, err := content.Save(ctx, &origin, content.Change{Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	child := models.Entry{Collection: "blog", Slug: "maison", Site: "fr", OriginID: &origin.ID, Published: true, Data: db.NewJSON(map[string]any{"title": "Maison"})}
+	if _, err := content.Save(ctx, &child, content.Change{Create: true}); err != nil {
+		t.Fatal(err)
+	}
+	cp := client.ActingAs(&admin).WithoutRedirects()
+	edit := "/cp/collections/blog/entries/" + child.ID
+	const checked = `name="exclude_from_search" value="true" checked`
+	const api = "/api/cms/search/site?q=maison"
+	cp.Get(edit).AssertOK().AssertSee(checked)
+	client.Get(api + "&site=fr").AssertOK().AssertDontSee("Maison")
+	form := url.Values{"field[title]": {"Maison"}, "slug": {"maison"}, "published": {"true"}, "exclude_from_search": {"true"}}
+	cp.Post(edit, form).AssertStatus(302)
+	stored, err := db.Table("entries").WhereEq("id", child.ID).Value[db.JSON[map[string]any]](ctx, "data")
+	if err != nil || stored.V[search.ExclusionKey] != nil {
+		t.Fatalf("unchanged setting should still inherit: %v %v", stored, err)
+	}
+	form.Del("exclude_from_search")
+	cp.Post(edit, form).AssertStatus(302)
+	cp.Get(edit).AssertOK().AssertDontSee(checked)
+	client.Get(api + "&site=fr").AssertOK().AssertSee("Maison")
+	client.Get(api).AssertOK().AssertDontSee("Maison")
+}

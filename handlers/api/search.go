@@ -20,7 +20,10 @@ func searchIndex(r *web.Request) *web.Response {
 	if len(params["collection"]) > 32 || len(params.Get("q")) > 512 {
 		return web.Abort(422)
 	}
-	result, err := reg.Search(r, handle, search.Query{Text: params.Get("q"), Page: page, PerPage: size, Collections: params["collection"], Facets: params.Get("facets") == "1"})
+	result, err := reg.Search(r, handle, search.Query{
+		Text: params.Get("q"), Site: querySite(r, reg.DefaultSite),
+		Page: page, PerPage: size, Collections: params["collection"], Facets: params.Get("facets") == "1",
+	})
 	if err != nil {
 		return web.Fail(err)
 	}

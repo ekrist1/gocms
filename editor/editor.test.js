@@ -1754,7 +1754,7 @@ test('SEO tab previews unsaved changes and keeps the revision', async (t) => {
 test('finder matches navigation, escapes content, and ignores responses after closing', async (t) => {
   const layout = fs.readFileSync(new URL('../views/cp/layout.html', import.meta.url), 'utf8')
   const dialog = layout.slice(layout.indexOf('<dialog id="cp-search"'), layout.indexOf('</dialog>') + 9)
-  const { window } = new JSDOM('<body data-cp="/cp"><nav id="navigation"><a href="/cp/blog">Blog</a></nav>' + dialog, {
+  const { window } = new JSDOM('<body data-cp="/cp"><nav id="navigation"><a href="/cp/blog">Blog</a><a href="/cp/pages">Pages</a></nav>' + dialog, {
     runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://test.local',
   })
   t.after(() => window.close())
@@ -1766,6 +1766,15 @@ test('finder matches navigation, escapes content, and ignores responses after cl
   const doc = window.document
   const result = () => doc.querySelector('.results a')?.textContent
   assert.match(result(), /Blog/)
+  doc.querySelector('dialog').showModal()
+  const links = doc.querySelectorAll('.results a')
+  window.HTMLElement.prototype.scrollIntoView = () => {}
+  links[0].focus()
+  links[0].dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+  await tick()
+  assert.ok(doc.activeElement === links[1], 'focus follows the active result')
+  assert.ok(links[1].classList.contains('chosen'))
+  doc.querySelector('input').focus()
   const type = value => input(window, doc.querySelector('input'), value)
   type('fish')
   await new Promise(resolve => setTimeout(resolve, 220))

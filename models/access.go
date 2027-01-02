@@ -19,6 +19,16 @@ func ParseAccess(access string) []string {
 	return out
 }
 
+// TidyAccess returns access as it is stored, without spaces around the handles.
+// Queries rely on that. Text without any handle stays closed to everyone, and
+// doesn't turn into "", which opens it.
+func TidyAccess(access string) string {
+	if handles := ParseAccess(access); len(handles) > 0 || access == "" {
+		return strings.Join(handles, ",")
+	}
+	return ","
+}
+
 // WhereAccess keeps entries that name one of the handles themselves. It doesn't
 // look at their collections.
 func WhereAccess(q *model.Builder[Entry], handles ...string) *model.Builder[Entry] {

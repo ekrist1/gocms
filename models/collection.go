@@ -23,7 +23,8 @@ type CollectionSettings struct {
 	Routes   map[string]string `json:"routes,omitempty" yaml:"routes,omitempty"`
 	Template string            `json:"template,omitempty" yaml:"template,omitempty"`
 	Layout   string            `json:"layout,omitempty" yaml:"layout,omitempty"`
-	// Access is the rule that protects the entries, or "" for everyone.
+	// Access names the rules and groups that may see the entries, or is "" for
+	// everyone. See [TidyAccess].
 	Access              string               `json:"access,omitempty" yaml:"access,omitempty"`
 	Mount               string               `json:"mount,omitempty" yaml:"mount,omitempty"`
 	Dated               bool                 `json:"dated,omitempty" yaml:"dated,omitempty"`
@@ -84,7 +85,8 @@ type Entry struct {
 	Order      *int64     `json:"order"`
 	Collection string     `json:"collection"`
 	Blueprint  string     `json:"blueprint"`
-	// Access is a rule, [Public], or "" to follow the collection.
+	// Access names rules and groups, or is [Public], or "" to follow the
+	// collection. See [TidyAccess].
 	Access    string                  `json:"access"`
 	Data      db.JSON[map[string]any] `json:"data"`
 	CreatedAt time.Time               `json:"created_at"`

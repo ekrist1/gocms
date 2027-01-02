@@ -26,7 +26,8 @@ import (
 type club struct {
 	*laraveltest.Client
 	groups, visitor []string
-	err             error
+	err, listErr    error
+	staff           atomic.Bool
 	asked           atomic.Int32
 }
 
@@ -42,13 +43,13 @@ func newClub(t *testing.T) *club {
 	c.Client = laraveltest.New(t, laravel.Options{
 		Drivers: testDrivers, Views: views,
 		Packages: []laravel.Package{gocms.New(func(cfg *gocms.Config) {
-			cfg.Access = gocms.AccessRules{{Handle: "staff", Title: "Staff", Allow: func(context.Context) (bool, error) { return false, nil }}}
+			cfg.Access = gocms.AccessRules{{Handle: "staff", Title: "Staff", Allow: func(context.Context) (bool, error) { return c.staff.Load(), nil }}}
 			cfg.AccessGroups = gocms.AccessGroups{
 				List: func(context.Context) (out []gocms.AccessGroup, err error) {
 					for _, handle := range c.groups {
 						out = append(out, gocms.AccessGroup{Handle: handle, Title: "The " + handle})
 					}
-					return out, nil
+					return out, c.listErr
 				},
 				Visitor: func(context.Context) ([]string, error) { c.asked.Add(1); return c.visitor, c.err },
 				Denied: func(r *web.Request, _ models.Entry) *web.Response {
@@ -102,8 +103,51 @@ func TestAccessGroups(t *testing.T) {
 		t.Errorf("Cache-Control is %q", cache)
 	}
 
+	// Without an answer, the visitor is in no group. Rules still count.
 	c.err = errors.New("no database")
+	c.staff.Store(true)
+	c.asked.Store(0)
+	c.Get("/list").AssertOK().AssertSee("[both][open]|IN")
+	if n := c.asked.Load(); n != 1 {
+		t.Errorf("failing groups were asked for %d times", n)
+	}
+	c.staff.Store(false)
 	c.Get("/gold").AssertStatus(500).AssertDontSee("secret")
+	c.asked.Store(0)
+	c.Get("/both").AssertStatus(500)
+	if n := c.asked.Load(); n != 1 {
+		t.Errorf("failing groups were asked for %d times", n)
+	}
+}
+
+// Names of groups are nice to have in an answer, but it's given without them.
+func TestDeniedWithoutGroupNames(t *testing.T) {
+	c := newClub(t)
+	if err := model.Create(c.Context(), &models.Collection{Handle: "pages", Title: "Pages"}); err != nil {
+		t.Fatal(err)
+	}
+	addPage(t, c.Client, "pages", "rule", "staff")
+	addPage(t, c.Client, "pages", "gold", "group:gold")
+	c.listErr = errors.New("no database")
+	c.Get("/rule").AssertStatus(403).AssertSee("FOR Staff")
+	c.Get("/gold").AssertStatus(403).AssertSee("FOR gold")
+	c.Get("/gold?answer").AssertRedirect("/join")
+}
+
+func TestContainerAccessIsTidied(t *testing.T) {
+	c := newClub(t)
+	seedAdminAndToken(t, c.Client)
+	container := addVault(t, c.Client, "staff")
+	c.Post("/cp/login", url.Values{"email": {"super@example.com"}, "password": {"secretpass123"}})
+	for sent, want := range map[string]string{" staff, group:gold,staff ": "staff,group:gold", " public ": ""} {
+		c.PostJSON("/cp/asset-containers/vault", map[string]any{"title": "Vault", "disk": "local", "settings": map[string]any{"root": "vault", "access": sent}}).AssertOK()
+		if err := model.Refresh(c.Context(), container); err != nil {
+			t.Fatal(err)
+		}
+		if got := container.Settings.V.Access; got != want {
+			t.Errorf("%q is stored as %q", sent, got)
+		}
+	}
 }
 
 func TestChoosingGroups(t *testing.T) {

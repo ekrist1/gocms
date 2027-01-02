@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/head"
 	"go.laravel.com/view"
 	"go.laravel.com/web"
@@ -84,8 +85,10 @@ func (rules AccessRules) Find(handle string) (AccessRule, bool) {
 type visitor struct {
 	mu      sync.Mutex
 	answers map[string]bool
-	groups  []string
-	asked   bool // for the groups
+	// What the application answered about the groups, once asked
+	groups   []string
+	groupErr error
+	asked    bool
 	// editor is set in previews, which show everything. The rules are about the
 	// application's users, and can't be asked there.
 	editor bool
@@ -147,11 +150,12 @@ func (s *resolver) visible() (*entryQuery, error) {
 	if s.editor() {
 		return models.PublishedEntries(s.ctx)
 	}
-	open, err := s.groups()
+	groups, err := s.groups()
 	if err != nil {
-		return nil, err
+		// In no group then. What a rule allows is still listed.
+		laravel.Report(s.ctx, err)
 	}
-	open = slices.Clone(open)
+	open := slices.Clone(groups)
 	for _, rule := range s.c.Access.Rules {
 		if rule.Allow == nil {
 			continue
@@ -231,10 +235,7 @@ type DeniedPageData struct {
 }
 
 func (c *Controller) denied(r *web.Request, handle string, entry models.Entry, col models.Collection) *web.Response {
-	rules, err := c.named(r, handle)
-	if err != nil {
-		return web.Fail(err)
-	}
+	rules := c.named(r, handle)
 	for _, rule := range rules {
 		if rule.Denied != nil {
 			if answer := rule.Denied(r, entry); answer != nil {

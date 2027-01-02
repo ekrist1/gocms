@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/web"
 
 	"github.com/ekrist1/gocms/models"
@@ -147,12 +148,12 @@ func (s *resolver) groups() ([]string, error) {
 		v.mu.Lock()
 		defer v.mu.Unlock()
 		if v.asked {
-			return v.groups, nil
+			return v.groups, v.groupErr
 		}
 	}
 	handles, err := ask(s.ctx)
 	if err != nil {
-		return nil, err
+		handles = nil
 	}
 	var groups []string
 	for _, handle := range handles {
@@ -161,9 +162,9 @@ func (s *resolver) groups() ([]string, error) {
 		}
 	}
 	if ok {
-		v.groups, v.asked = groups, true
+		v.groups, v.groupErr, v.asked = groups, err, true
 	}
-	return groups, nil
+	return groups, err
 }
 
 // allowed reports whether one of the rules or groups in access lets the visitor
@@ -187,14 +188,18 @@ func (s *resolver) allowed(access string, entry *models.Entry) (bool, error) {
 
 // named returns the rules and groups in access, with what they answer when
 // someone isn't let in. Groups have only a name and those answers.
-func (c *Controller) named(ctx context.Context, access string) ([]AccessRule, error) {
-	choices, err := c.Access.Choices(ctx, false, access)
-	if err != nil {
-		return nil, err
+func (c *Controller) named(ctx context.Context, access string) []AccessRule {
+	handles := models.ParseAccess(access)
+	var choices []AccessChoice
+	if slices.ContainsFunc(handles, func(h string) bool { return strings.HasPrefix(h, GroupPrefix) }) {
+		var err error
+		if choices, err = c.Access.Choices(ctx, false, access); err != nil {
+			laravel.Report(ctx, err) // the handles do as names
+		}
 	}
 	titles := Titles(access, choices)
 	var out []AccessRule
-	for i, handle := range models.ParseAccess(access) {
+	for i, handle := range handles {
 		rule, ok := c.Access.Rules.Find(handle)
 		if !ok {
 			rule = AccessRule{Handle: handle, Title: titles[i]}
@@ -204,5 +209,5 @@ func (c *Controller) named(ctx context.Context, access string) ([]AccessRule, er
 		}
 		out = append(out, rule)
 	}
-	return out, nil
+	return out
 }

@@ -531,7 +531,7 @@ func TestImportedTranslationsFollowTheirOriginal(t *testing.T) {
 	client := shopApp(t)
 	dir := t.TempDir()
 	for name, content := range map[string]string{
-		"content/collections/guides.yaml":      "title: Guides\ninject:\n  protect: members\nroute: '/guides/{slug}'\n",
+		"content/collections/guides.yaml":      "title: Guides\ninject:\n  protect: ' members , members'\nroute: '/guides/{slug}'\n",
 		"content/collections/guides/en/one.md": "---\nid: 11111111-1111-4111-8111-111111111111\ntitle: One\n---\n",
 		"content/collections/guides/no/one.md": "---\nid: 22222222-2222-4222-8222-222222222222\norigin: 11111111-1111-4111-8111-111111111111\ntitle: En\nprotect: public\n---\n",
 	} {
@@ -556,5 +556,8 @@ func TestImportedTranslationsFollowTheirOriginal(t *testing.T) {
 	}
 	if rule := translation.Protection(&col); rule != "members" {
 		t.Errorf("the translation is protected by %q", rule)
+	}
+	if got := models.TidyAccess(" , "); got != "," {
+		t.Errorf("a choice without handles became %q", got)
 	}
 }

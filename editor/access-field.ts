@@ -14,7 +14,15 @@ export interface AccessChoice {
 // More choices than this get a search box.
 const many = 8
 
-const split = (value: string) => value.split(',').filter(Boolean)
+// As the server reads it.
+const split = (value: string) => [
+  ...new Set(
+    value
+      .split(',')
+      .map((handle) => handle.trim())
+      .filter(Boolean),
+  ),
+]
 
 /**
  * Chooses who can see something: everyone, or one or more rules and groups. It

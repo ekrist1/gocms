@@ -433,10 +433,15 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 		next := *old
 		next.Disk = in.Disk
 		in.Settings.SearchIndex = old.Settings.V.SearchIndex
+		if in.Settings.Access != old.Settings.V.Access {
+			if problem := c.chooseFileAccess(r, &in.Settings.Access, old.Settings.V.Access); problem != nil {
+				return problem
+			}
+		}
 		next.Settings = db.NewJSON(in.Settings)
 		if in.Settings.Access != old.Settings.V.Access {
-			if problem := c.checkFileAccess(r, &next, old.Settings.V.Access); problem != nil {
-				return problem
+			if err := assets.CheckAccess(r, &next); err != nil {
+				return assetFailure(err)
 			}
 		}
 		if next.Disk != old.Disk || in.Settings.Root != old.Settings.V.Root {
@@ -470,9 +475,12 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 	} else if n > 0 {
 		return assetProblem("Another container already uses this handle.")
 	}
-	container := models.AssetContainer{Handle: handle, Title: in.Title, Disk: in.Disk, Settings: db.NewJSON(in.Settings)}
-	if problem := c.checkFileAccess(r, &container, ""); problem != nil {
+	if problem := c.chooseFileAccess(r, &in.Settings.Access, ""); problem != nil {
 		return problem
+	}
+	container := models.AssetContainer{Handle: handle, Title: in.Title, Disk: in.Disk, Settings: db.NewJSON(in.Settings)}
+	if err := assets.CheckAccess(r, &container); err != nil {
+		return assetFailure(err)
 	}
 	if err := assets.CheckContainer(r, &container); err != nil {
 		return assetFailure(err)
@@ -483,22 +491,20 @@ func (c *Controller) AssetContainerSave(r *web.Request) *web.Response {
 	return web.JSON(map[string]string{"container": handle}).WithStatus(http.StatusCreated)
 }
 
-// checkFileAccess answers a container with a rule or group that can't protect
-// it. Those in current may be kept, also when they are gone.
-func (c *Controller) checkFileAccess(r *web.Request, container *models.AssetContainer, current string) *web.Response {
-	if !container.Protected() {
-		return nil
-	}
-	_, ok, err := c.Access.Clean(r, container.Settings.V.Access, current, true)
+// chooseFileAccess tidies what someone chose, or answers that it can't be used.
+// What is in current may be kept, also when it's gone.
+func (c *Controller) chooseFileAccess(r *web.Request, access *string, current string) *web.Response {
+	stored, ok, err := c.Access.Clean(r, *access, current, true)
 	if err != nil {
 		return web.Fail(err)
 	}
 	if !ok {
 		return assetProblem("Choose who can open the files from the list.")
 	}
-	if err := assets.CheckAccess(r, container); err != nil {
-		return assetFailure(err)
+	if stored == models.Public {
+		stored = ""
 	}
+	*access = stored
 	return nil
 }
 

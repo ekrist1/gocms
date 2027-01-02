@@ -457,6 +457,7 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 		if settings.Access == "" {
 			settings.Access, _ = settings.Inject["protect"].(string)
 		}
+		settings.Access = models.TidyAccess(settings.Access)
 
 		var col models.Collection
 		existing, err := model.Query[models.Collection]().WhereEq("handle", handle).First(ctx)
@@ -566,7 +567,8 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 				Data:       db.NewJSON(fm),
 			}
 			// Without a rule of the same name, nobody can see what was protected.
-			entry.Access, _ = fm["protect"].(string)
+			protect, _ := fm["protect"].(string)
+			entry.Access = models.TidyAccess(protect)
 			entry.Status = entry.ComputeStatus(col, time.Now().UTC())
 			entry.URI = entry.ComputeURI(col)
 

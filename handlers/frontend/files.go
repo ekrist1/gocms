@@ -42,11 +42,7 @@ func (c *Controller) File(r *web.Request) *web.Response {
 		}
 		if !ok {
 			res := web.Abort(http.StatusForbidden)
-			rules, err := c.named(r, rule)
-			if err != nil {
-				return web.Fail(err)
-			}
-			for _, rule := range rules {
+			for _, rule := range c.named(r, rule) {
 				if rule.DeniedFile == nil {
 					continue
 				}

@@ -173,7 +173,8 @@ export class AssetManager extends PanelElement {
 
   // Nothing to choose from in an application without rules.
   private access(draft: Draft) {
-    const current = draft.settings.access ?? ''
+    const stored = draft.settings.access ?? ''
+    const current = stored === 'public' ? '' : stored
     if (!this.rules.length && !current) return nothing
     const gone = current && !this.rules.some((r) => r.handle === current)
     const privacy = this.privacy[draft.disk] ?? 'unknown'

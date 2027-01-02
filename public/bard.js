@@ -517,21 +517,21 @@ ${n?'Expression: "'+n+`"
       >
         ${this.draft?this.settings(this.draft):k}
       </dialog>
-    </div>`}access(n){let r=n.settings.access??"";if(!this.rules.length&&!r)return k;let o=r&&!this.rules.some(a=>a.handle===r),s=this.privacy[n.disk]??"unknown",i=s==="public";return x`<label class="full"
+    </div>`}access(n){let r=n.settings.access??"",o=r==="public"?"":r;if(!this.rules.length&&!o)return k;let s=o&&!this.rules.some(l=>l.handle===o),i=this.privacy[n.disk]??"unknown",a=i==="public";return x`<label class="full"
       >Who can open the files<select
         class="control"
         name="access"
-        ?disabled=${i&&!r}
-        @change=${a=>this.change({},{access:a.target.value})}
+        ?disabled=${a&&!o}
+        @change=${l=>this.change({},{access:l.target.value})}
       >
-        <option value="" .selected=${!r}>Everyone with the address</option>
-        ${this.rules.map(({handle:a,title:l})=>x`<option value=${a} .selected=${a===r}>
-              ${l}
+        <option value="" .selected=${!o}>Everyone with the address</option>
+        ${this.rules.map(({handle:l,title:c})=>x`<option value=${l} .selected=${l===o}>
+              ${c}
             </option>`)}
-        ${o?x`<option value=${r} .selected=${!0}>${r}</option>`:k}
+        ${s?x`<option value=${o} .selected=${!0}>${o}</option>`:k}
       </select>
       <small class="hint"
-        >${o?"The site has no access rule with this name for files, so visitors can\u2019t open them.":i?"Files on this disk have public addresses. Choose a private disk to protect them.":s==="unknown"&&r?"GoCMS can\u2019t see if this bucket is private. Check that its files can\u2019t be opened directly.":"With a rule, GoCMS checks it each time someone opens a file."}</small
+        >${s?"The site has no access rule with this name for files, so visitors can\u2019t open them.":a?"Files on this disk have public addresses. Choose a private disk to protect them.":i==="unknown"&&o?"GoCMS can\u2019t see if this bucket is private. Check that its files can\u2019t be opened directly.":"With a rule, GoCMS checks it each time someone opens a file."}</small
       ></label
     >`}settings(n){let r=n.count>0,o=(s,i)=>x`<label class="toggle-label"
         ><input

@@ -214,3 +214,39 @@ func TestProtectedFilesInThePanelAndAPI(t *testing.T) {
 	client.Post("/cp/collections/pages/entries/"+entry.ID+"/preview", url.Values{"slug": {"open"}, "blueprint": {"pages"}}).
 		AssertOK().AssertSee("signature=")
 }
+
+// Permission to change files isn't permission to see what is protected.
+func TestProtectedFilesNeedMoreThanEditingThem(t *testing.T) {
+	client := filesApp(t)
+	ctx := client.Context()
+	_, admin := seedAdminAndToken(t, client)
+	vault := addVault(t, client, "members")
+	if err := model.Create(ctx, &models.Role{Handle: "files", Title: "Files", Permissions: db.NewJSON([]string{"upload assets", "edit assets", "delete assets", "configure asset containers"})}); err != nil {
+		t.Fatal(err)
+	}
+	user := models.User{Name: "Bot", Email: "bot@example.com", Password: "x", Roles: db.NewJSON([]string{"files"}), Groups: db.NewJSON([]string{}),
+		Preferences: db.NewJSON(map[string]any{}), Data: db.NewJSON(map[string]any{})}
+	if err := model.Create(ctx, &user); err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := models.CreateToken(ctx, &user, "cms_", "bot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot := client.WithToken(token)
+	const file = "/api/cms/assets/vault/guide%201.pdf"
+	bot.PutJSON(file, map[string]any{}).AssertStatus(404).AssertDontSee("signature")
+	bot.DeleteJSON(file, nil).AssertStatus(404)
+	bot.PostJSON("/api/cms/assets/vault/presign", map[string]any{"path": "x.pdf"}).AssertStatus(404)
+	bot.PostJSON("/api/cms/assets/vault/sync", nil).AssertStatus(404)
+	bot.PostJSON("/api/cms/assets/vault", map[string]any{"folder": "x"}).AssertStatus(404)
+	bot.PutJSON("/api/cms/assets/containers/vault", map[string]any{"settings": map[string]any{"access": "public"}}).AssertStatus(404)
+	bot.DeleteJSON("/api/cms/assets/containers/vault", nil).AssertStatus(404)
+
+	// "public" is how a rule is removed, and isn't kept as if it were one.
+	client.WithToken(admin).PutJSON("/api/cms/assets/containers/vault", map[string]any{"settings": map[string]any{"access": "public"}}).AssertOK().AssertDontSee(`"access"`)
+	if client.Refresh(vault); vault.Settings.V.Access != "" {
+		t.Errorf("access is %q", vault.Settings.V.Access)
+	}
+	bot.PutJSON(file, map[string]any{}).AssertOK()
+}

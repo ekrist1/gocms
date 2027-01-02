@@ -24,8 +24,9 @@ type AssetsController struct {
 	Access []string
 }
 
-// readable finds the container of a request. Protected ones don't exist for
-// those who can't see everything, because the API doesn't ask the rules.
+// readable finds the container of a request, also to change it. Protected ones
+// don't exist for those who can't see everything, because the API doesn't ask the
+// rules, and answers with addresses that open the files.
 func (c *AssetsController) readable(r *web.Request) (models.AssetContainer, error) {
 	container, err := model.Query[models.AssetContainer]().WhereEq("handle", r.PathValue("container")).First(r)
 	if err != nil || !container.Protected() {
@@ -103,6 +104,9 @@ func (c *AssetsController) StoreContainer(r *web.Request) *web.Response {
 	if in.Disk == "" {
 		in.Disk = c.DefaultDisk
 	}
+	if in.Settings.Access == models.Public {
+		in.Settings.Access = ""
+	}
 	container := models.AssetContainer{
 		Handle:   in.Handle,
 		Title:    in.Title,
@@ -122,7 +126,7 @@ func (c *AssetsController) StoreContainer(r *web.Request) *web.Response {
 }
 
 func (c *AssetsController) UpdateContainer(r *web.Request) *web.Response {
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", r.PathValue("container")).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -138,6 +142,8 @@ func (c *AssetsController) UpdateContainer(r *web.Request) *web.Response {
 	// "public" to remove it.
 	if in.Settings.Access == "" {
 		in.Settings.Access = container.Settings.V.Access
+	} else if in.Settings.Access == models.Public {
+		in.Settings.Access = ""
 	}
 	next := container
 	next.Settings = db.NewJSON(in.Settings)
@@ -175,8 +181,7 @@ func (c *AssetsController) UpdateContainer(r *web.Request) *web.Response {
 }
 
 func (c *AssetsController) DestroyContainer(r *web.Request) *web.Response {
-	handle := r.PathValue("container")
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -239,8 +244,7 @@ type assetUploadForm struct {
 }
 
 func (c *AssetsController) UploadAsset(r *web.Request) *web.Response {
-	handle := r.PathValue("container")
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -278,8 +282,7 @@ type presignPayload struct {
 }
 
 func (c *AssetsController) PresignAsset(r *web.Request) *web.Response {
-	handle := r.PathValue("container")
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -301,7 +304,7 @@ func (c *AssetsController) PresignAsset(r *web.Request) *web.Response {
 func (c *AssetsController) UpdateAsset(r *web.Request) *web.Response {
 	handle := r.PathValue("container")
 	assetPath := strings.TrimPrefix(r.PathValue("path"), "/")
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -333,9 +336,8 @@ func (c *AssetsController) UpdateAsset(r *web.Request) *web.Response {
 }
 
 func (c *AssetsController) DestroyAsset(r *web.Request) *web.Response {
-	handle := r.PathValue("container")
 	assetPath := strings.TrimPrefix(r.PathValue("path"), "/")
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -347,7 +349,7 @@ func (c *AssetsController) DestroyAsset(r *web.Request) *web.Response {
 
 func (c *AssetsController) SyncAssets(r *web.Request) *web.Response {
 	handle := r.PathValue("container")
-	container, err := model.Query[models.AssetContainer]().WhereEq("handle", handle).First(r)
+	container, err := c.readable(r)
 	if err != nil {
 		return web.Fail(err)
 	}

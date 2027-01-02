@@ -104,6 +104,8 @@ func (c *CollectionsController) UpdateCollection(r *web.Request) *web.Response {
 	// "public" to remove it.
 	if in.Settings.Access == "" {
 		in.Settings.Access = col.Settings.V.Access
+	} else if in.Settings.Access == models.Public {
+		in.Settings.Access = ""
 	}
 	// One that is already there may be kept, also when its rule is gone.
 	if in.Settings.Access != col.Settings.V.Access {

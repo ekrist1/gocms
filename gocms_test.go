@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
@@ -71,11 +70,11 @@ func seedAdminAndToken(t testing.TB, client *laraveltest.Client) (models.User, s
 	if err := model.Create(ctx, &admin); err != nil {
 		t.Fatalf("create admin: %v", err)
 	}
-	tok, err := auth.CreateToken(ctx, &admin, "test-suite")
+	_, token, err := models.CreateToken(ctx, &admin, "cms_", "test-suite")
 	if err != nil {
 		t.Fatalf("create token: %v", err)
 	}
-	return admin, tok.PlainText()
+	return admin, token
 }
 
 func TestBardRenderAndPlainText(t *testing.T) {

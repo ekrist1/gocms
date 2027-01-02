@@ -15,20 +15,25 @@ type RouteConfig struct {
 	DefaultDisk string
 	PublicRead  bool
 	MaxUpload   int64
+	// Access are the handles of the rules that can protect entries.
+	Access []string
+	// TokenPrefix starts each API token.
+	TokenPrefix string
 }
 
 // RegisterRoutes mounts the full Statamic-compatible REST API on Laravel Go's API router.
 func RegisterRoutes(route *routing.Router, cfg RouteConfig) {
-	cols := &CollectionsController{DefaultSite: cfg.DefaultSite}
+	cols := &CollectionsController{DefaultSite: cfg.DefaultSite, Access: cfg.Access}
 	tax := &TaxonomiesController{DefaultSite: cfg.DefaultSite}
 	globs := &GlobalsController{DefaultSite: cfg.DefaultSite}
 	navs := &NavigationController{DefaultSite: cfg.DefaultSite}
 	bps := &BlueprintsController{}
 	ast := &AssetsController{DefaultDisk: cfg.DefaultDisk}
-	usr := &UsersController{}
+	usr := &UsersController{TokenPrefix: cfg.TokenPrefix}
 	seoCtrl := &SEOController{DefaultSite: cfg.DefaultSite}
 
-	base := route.Prefix(cfg.Prefix).Name("cms.api.").JSON()
+	// These tokens are GoCMS's own. The application can have others for its users.
+	base := route.Prefix(cfg.Prefix).Name("cms.api.").JSON().Middleware(auth.Via(tokenUser).Optional())
 
 	// Content read routes (optionally public for published content, like Statamic Content API)
 	readRouter := base

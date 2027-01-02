@@ -22,14 +22,13 @@ gocms.New(func(cfg *gocms.Config) {
 | `CMS_REDIRECTS_ENABLED` | `EnableRedirects` | `true` | Apply redirects |
 | `CMS_ASSET_DISK` | `AssetDisk` | `s3` | Disk for containers that don't name one |
 | `CMS_MAX_UPLOAD_MB` | `MaxUploadSize` | `64` | Largest asset upload request. The field is in bytes |
-| `CMS_REGISTER_AUTH` | `RegisterAuth` | `true` | Add session and token authentication |
 | `CMS_LAYOUT` | `Layout` | none | Layout for pages that [don't choose one](templates.md#layouts) |
 | `CMS_TOKEN_PREFIX` | `TokenPrefix` | `cms_` | Start of each API token |
 | `CMS_UI_SDK` | `UISDK` | `true` | Load UI-SDK web components from their CDN |
 | `CMS_UI_SDK_SCRIPT_URL` | `UISDKScriptURL` | `https://ui-sdk.dev/web.js` | Script address |
 | `CMS_UI_SDK_STYLE_URL` | `UISDKStyleURL` | `https://ui-sdk.dev/web.css` | Stylesheet address |
 
-Image sizes are set in code, with `Images` and `RichTextImage`. See [Image sizes](assets.md#image-sizes).
+Image sizes are set in code, with `Images` and `RichTextImage`. See [Image sizes](assets.md#image-sizes). Rules for who can see content are set with `Access`. See [Protected content](content-access.md).
 
 Uploads are held in memory while they are stored. Choose `CMS_MAX_UPLOAD_MB` with the server's memory in mind, and allow the same size in any proxy in front of it.
 

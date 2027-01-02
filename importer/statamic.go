@@ -425,6 +425,7 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 		return err
 	}
 
+	origins := map[string]bool{}
 	for _, de := range entries {
 		if de.IsDir() || !isYAML(de.Name()) {
 			continue
@@ -452,6 +453,9 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 		}
 		if dateBool, ok := doc["date"].(bool); ok {
 			settings.Dated = dateBool
+		}
+		if settings.Access == "" {
+			settings.Access, _ = settings.Inject["protect"].(string)
 		}
 
 		var col models.Collection
@@ -561,6 +565,8 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 				Blueprint:  bp,
 				Data:       db.NewJSON(fm),
 			}
+			// Without a rule of the same name, nobody can see what was protected.
+			entry.Access, _ = fm["protect"].(string)
 			entry.Status = entry.ComputeStatus(col, time.Now().UTC())
 			entry.URI = entry.ComputeURI(col)
 
@@ -577,16 +583,37 @@ func importCollectionsAndEntries(ctx context.Context, dir, defaultSite string, s
 					"collection": entry.Collection,
 					"blueprint":  entry.Blueprint,
 					"data":       entry.Data,
+					"access":     entry.Access,
 				})
 			} else {
 				if err := model.Create(ctx, &entry); err != nil {
 					return err
 				}
 			}
+			if originID != nil {
+				origins[*originID] = true
+			}
 			sum.Entries++
 			return nil
 		})
 		if err != nil {
+			return err
+		}
+	}
+	// Translations are as protected as their original, whichever came first and
+	// whatever they say themselves.
+	for id := range origins {
+		origin, err := model.Find[models.Entry](ctx, id)
+		if db.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if origin.OriginID != nil && origins[*origin.OriginID] {
+			continue // the first original covers it
+		}
+		if err := models.ShareAccess(ctx, &origin); err != nil {
 			return err
 		}
 	}

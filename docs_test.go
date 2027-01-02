@@ -23,12 +23,14 @@ func TestDocs(t *testing.T) {
 	}
 	all := ""
 	link := regexp.MustCompile(`\]\(([^)#:]*)(?:#([^):]+))?\)`)
+	code := regexp.MustCompile("(?s)```.*?```")
 	heading := regexp.MustCompile(`(?m)^#+ (.+)$`)
 	unsafe := regexp.MustCompile(`[^a-z0-9 -]`)
 	for _, file := range append(files, "README.md") {
 		text := read(file)
 		all += text
-		for _, m := range link.FindAllStringSubmatch(text, -1) {
+		// Generic calls in Go, such as User[T](ctx), look like links.
+		for _, m := range link.FindAllStringSubmatch(code.ReplaceAllString(text, ""), -1) {
 			target := file
 			if m[1] != "" {
 				target = filepath.Join(filepath.Dir(file), m[1])

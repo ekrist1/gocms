@@ -16,7 +16,9 @@ import (
 )
 
 // UsersController handles REST API requests for CMS users, roles, groups, and API tokens.
-type UsersController struct{}
+type UsersController struct {
+	TokenPrefix string
+}
 
 type userPayload struct {
 	Name        string         `json:"name"`
@@ -365,8 +367,7 @@ func (c *UsersController) StoreToken(r *web.Request) *web.Response {
 		return web.Fail(auth.ErrUnauthenticated)
 	}
 	var in struct {
-		Name   string   `json:"name"`
-		Scopes []string `json:"scopes"`
+		Name string `json:"name"`
 	}
 	if err := r.BindInto(&in); err != nil {
 		return web.Fail(err)
@@ -375,16 +376,9 @@ func (c *UsersController) StoreToken(r *web.Request) *web.Response {
 	if name == "" {
 		name = "API Token"
 	}
-	var opts []auth.TokenOption
-	if len(in.Scopes) > 0 {
-		opts = append(opts, auth.WithScopes(in.Scopes...))
-	}
-	tok, err := auth.CreateToken(r, user, name, opts...)
+	token, plain, err := models.CreateToken(r, user, c.TokenPrefix, name)
 	if err != nil {
 		return web.Fail(err)
 	}
-	return CreatedEnvelope(map[string]any{
-		"token":            tok.Token,
-		"plain_text_token": tok.PlainText(),
-	})
+	return CreatedEnvelope(map[string]any{"token": token, "plain_text_token": plain})
 }

@@ -142,7 +142,7 @@ body.cp-shell :is(.control,input.rounded-lg):focus-visible {outline-offset:-1px;
 .avatar {width:28px;height:28px;font-size:12px;font-weight:700;background:var(--accent);color:var(--on-accent)}
 .account-menu {position:absolute;bottom:calc(100% + 8px);left:0;right:0;border-radius:var(--radius);background:var(--surface);color:var(--ink);border:var(--edge);padding:14px;z-index:3}
 .account-menu small {display:block;color:var(--subtle)}
-.cp-shell #navigation .account-menu :is(button,select,label) {color:var(--ink)}
+.cp-shell #navigation .account-menu :is(button,select,label,a) {color:var(--ink)}
 .cp-shell #navigation .account-menu cms-icon {color:var(--subtle)}
 .cp-shell .account-menu form button {display:flex;align-items:center;gap:9px;margin-top:12px;border-top:var(--hairline);width:100%;padding-top:12px;background:transparent}
 .theme-picker {margin-top:12px;border-top:var(--hairline);padding-top:12px;font-size:14px}
@@ -799,3 +799,12 @@ cms-field {display:block}
 
 cms-navigation-editor[collection] .order-help {padding:12px 16px}
 cms-navigation-editor[collection] .field-title {cursor:default}
+
+/* Two-factor sign-in */
+.cp-shell #navigation .account-menu a {display:flex;align-items:center;gap:9px;margin-top:12px;border-top:var(--hairline);padding:12px 0 0}
+.two-factor-step {display:grid;gap:14px;justify-items:start;padding:16px 0;max-width:520px}
+.qr-code {background:#fff;padding:10px;border:var(--hairline);border-radius:var(--radius)}
+.qr-code svg {display:block;width:180px;height:180px}
+.recovery-codes {display:grid;grid-template-columns:repeat(2,max-content);gap:8px 28px;list-style:none;margin:0;padding:0}
+.recovery-codes code {user-select:all}
+@media(max-width:480px) {.recovery-codes {grid-template-columns:1fr}}

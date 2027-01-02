@@ -112,3 +112,11 @@ Run the migrations: shared sets have a table of their own, `shared_sets`.
 - The control panel makes smaller versions of images itself. The first visit to a folder with many large photos takes longer, while they are made. Run `go run . cms:make-images` after upgrading to [make them in advance](assets.md#make-them-in-advance).
 - GoCMS keeps the images it makes in a folder named `.gocms` at the top of each disk. Files of your own in a folder with that name are no longer synced.
 - The stored width and height of a photo are now those it's shown with. Photos that were uploaded before are corrected the first time they're resized.
+
+### Sign-in and protected content
+
+- Run the migrations. They add two-factor sign-in, `cms_tokens` and the access of entries.
+- **Everyone signs in again**, because the control panel now has a session of its own.
+- **Create new API tokens.** The old ones stop working. Reading drafts through the API now needs a token from a user with `access cp`.
+- The `RegisterAuth` option is gone, and its environment variable. GoCMS no longer adds `auth.Session` to your application, and the route name `login` is yours. If your own pages use GoCMS's users, add `auth.Session` with its `models.User` yourself.
+- If you copied `layout.html`, `login.html`, `users.html`, `entries.html` or `entry_form.html`, start again from the new versions.

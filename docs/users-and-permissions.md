@@ -4,6 +4,22 @@ Create users on the **Users & tokens** page or with `cms:make-user`. Give them a
 
 A **super administrator** can do everything. Other users get permissions from their roles, and from the roles of their groups. Everyone who uses the control panel needs `access cp`.
 
+## Signing in
+
+People sign in at `/cp/login`. This is separate from your application's own sign-in: GoCMS's users are in the table `cms_users`, and the session is kept in cookies of its own. For members or customers, use your application's users and [access rules](content-access.md).
+
+### Two-factor sign-in
+
+Each person can turn this on under **Your account**, at the bottom of the sidebar. They then sign in with their password and a code from an authenticator app. They also get recovery codes, which each work once.
+
+If someone loses both their phone and the codes, a colleague with `edit users` can turn it off for them on the **Users & tokens** page, if that person's access is no wider than their own. For the last administrator, use the command:
+
+```shell
+go run . cms:reset-two-factor --email=you@example.com
+```
+
+The codes are encrypted with your `APP_KEY`. If you change the key, keep the old one in `APP_PREVIOUS_KEYS`.
+
 ## Permissions
 
 | Area | Permissions |

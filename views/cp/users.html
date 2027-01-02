@@ -20,9 +20,9 @@
     {{range .Users}}
       <tr data-search="{{.Name}} {{.Email}}{{if .Super}} administrator{{end}}{{range .Roles.V}} {{index $.RoleTitles . | default .}}{{end}}" x-show="matches($el)">
         <td>{{if .Editable}}<button type="button" class="entry-name" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)">{{.Name}}</button>{{else}}<span class="entry-name">{{.Name}}</span>{{end}}<small class="hint">{{.Email}}</small></td>
-        <td class="keep">{{if .Super}}<span class="pill">Administrator</span>{{end}}{{range .Roles.V}}<span class="pill">{{index $.RoleTitles . | default .}}</span>{{else}}{{if not .Super}}<span class="hint">No roles</span>{{end}}{{end}}</td>
+        <td class="keep">{{if .Super}}<span class="pill">Administrator</span>{{end}}{{range .Roles.V}}<span class="pill">{{index $.RoleTitles . | default .}}</span>{{else}}{{if not .Super}}<span class="hint">No roles</span>{{end}}{{end}}{{if .TwoFactor}}<span class="pill">Two-factor</span>{{end}}</td>
         <td class="hint wide">{{with .LastLogin}}{{.Format "Jan 2, 2006 · 15:04"}}{{else}}Never{{end}}</td>
-        <td class="keep"><div class="row-actions">{{if .Editable}}<button type="button" class="icon-action" title="Edit user" aria-label="Edit {{.Name}}" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)"><cms-icon name="Pencil"></cms-icon></button>{{end}}</div></td>
+        <td class="keep"><div class="row-actions">{{if and .Editable .TwoFactor (ne .ID $.User.ID)}}<form method="POST" action="{{$.CPPrefix}}/users/{{.ID}}/two-factor/reset" data-confirm="Turn off two-factor sign-in for {{.Name}}? Their password alone is then enough, until they set it up again.">{{csrfField}}<button class="icon-action" title="Turn off two-factor sign-in" aria-label="Turn off two-factor sign-in for {{.Name}}"><cms-icon name="KeyRound"></cms-icon></button></form>{{end}}{{if .Editable}}<button type="button" class="icon-action" title="Edit user" aria-label="Edit {{.Name}}" data-form="{{.Form.JSON}}" @click="open($el.dataset.form)"><cms-icon name="Pencil"></cms-icon></button>{{end}}</div></td>
       </tr>
     {{end}}
     </tbody>

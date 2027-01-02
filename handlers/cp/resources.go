@@ -681,12 +681,11 @@ func (c *Controller) TokenStore(r *web.Request) *web.Response {
 	if name == "" {
 		name = "CP API Token"
 	}
-	tok, err := auth.CreateToken(r, user, name)
+	_, plain, err := models.CreateToken(r, user, c.TokenPrefix, name)
 	if err != nil {
-		c.flashError(r, err.Error())
-		return web.Redirect(c.CPPrefix + "/users")
+		return web.Fail(err)
 	}
-	r.Session().Flash("cms_new_token", tok.PlainText())
+	r.Session().Flash("cms_new_token", plain)
 	c.flash(r, "API token created. Copy it now — it will only be shown once.")
 	return web.Redirect(c.CPPrefix + "/users")
 }

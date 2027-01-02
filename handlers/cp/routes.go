@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/head"
+	fw "go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -14,17 +15,30 @@ import (
 // RegisterRoutes mounts the Control Panel routes under c.CPPrefix on Laravel Go's web router.
 func (c *Controller) RegisterRoutes(route *routing.Router) {
 	cpRouter := route.Prefix(c.CPPrefix).
+		Without(fw.ValidateCSRFToken{}). // it runs in c.Session
+		Middleware(c.Session).
 		WithHead(head.Head{Robots: "noindex, nofollow"}).
 		Name("cms.cp.")
 
-	// Public CP login route (also named "login" so auth.Authenticate redirects guests here)
-	route.Get(c.CPPrefix+"/login", c.LoginForm).Name("login")
+	// These names leave "login" to the application.
+	cpRouter.Get("/login", c.LoginForm).Name("login")
 	cpRouter.Post("/login", c.Login).Name("login.store")
+	cpRouter.Get("/login/code", c.CodeForm).Name("login.code")
+	cpRouter.Post("/login/code", c.Code).Name("login.code.store")
 
 	// Authenticated Control Panel routes
-	cpRouter.Middleware(auth.Authenticate{}, middleware.RequirePermission{Permission: "access cp"}, c.Panel.Guard()).Group(func(r *routing.Router) {
+	cpRouter.Middleware(web.MiddlewareFunc(c.requireUser), middleware.RequirePermission{Permission: "access cp"}, c.Panel.Guard()).Group(func(r *routing.Router) {
 		r.Get("/", c.Dashboard).Name("dashboard")
 		r.Post("/logout", c.Logout).Name("logout")
+
+		// The user's own sign-in. Passwords and codes can't be guessed at speed.
+		r.Get("/account", c.Account).Name("account")
+		account := r.Middleware(fw.ThrottlePerMinute(10).WithBucket("cms-account"))
+		account.Post("/account/two-factor", c.confirmed(auth.EnableTwoFactor, "", false)).Name("account.two-factor")
+		account.Post("/account/two-factor/confirm", c.TwoFactorConfirm).Name("account.two-factor.confirm")
+		account.Post("/account/two-factor/cancel", c.TwoFactorCancel).Name("account.two-factor.cancel")
+		account.Post("/account/two-factor/codes", c.confirmed(auth.RegenerateRecoveryCodes, "Your old recovery codes no longer work.", true)).Name("account.two-factor.codes")
+		account.Post("/account/two-factor/off", c.confirmed(auth.DisableTwoFactor, "Two-factor sign-in is off.", false)).Name("account.two-factor.off")
 
 		// Collections & Entries
 		r.Get("/collections", c.CollectionsIndex).Name("collections.index")
@@ -94,6 +108,7 @@ func (c *Controller) RegisterRoutes(route *routing.Router) {
 		r.Get("/users", c.UsersIndex).Middleware(middleware.RequirePermission{Permission: "view users"}).Name("users.index")
 		r.Post("/users", c.UserStore).Middleware(middleware.RequirePermission{Permission: "create users"}).Name("users.store")
 		r.Post("/users/{user}", c.UserUpdate).Middleware(middleware.RequirePermission{Permission: "edit users"}).Name("users.update")
+		r.Post("/users/{user}/two-factor/reset", c.UserTwoFactorReset).Middleware(middleware.RequirePermission{Permission: "edit users"}).Name("users.two-factor.reset")
 		r.Get("/roles", c.RolesIndex).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.index")
 		r.Post("/roles", c.RoleSave).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.store")
 		r.Get("/roles/{role}", c.RoleEdit).Middleware(middleware.RequirePermission{Permission: "edit roles"}).Name("roles.edit")

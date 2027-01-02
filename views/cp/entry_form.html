@@ -82,8 +82,9 @@
                 {{range .Views}}
                 <div>
                     <label for="view-{{.Name}}" class="block text-xs font-medium text-slate-700 mb-1">{{.Label}}</label>
-                    <select id="view-{{.Name}}" class="control" name="view[{{.Name}}]"><option value="">Default</option>{{$current := .Current}}{{range .Choices}}<option value="{{.Name}}" {{if eq .Name $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>
-                    {{if .Missing}}<small class="text-rose-700">The view “{{.Current}}” doesn’t exist, so the default is used.</small>{{end}}
+                    <select id="view-{{.Name}}" class="control" name="view[{{.Name}}]"><option value="">{{.Default}}</option>{{$current := .Current}}{{range .Choices}}<option value="{{.Name}}" {{if eq .Name $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>
+                    {{with .Hint}}<small class="hint">{{.}}</small>{{end}}
+                    {{with .Warning}}<small class="text-rose-700">{{.}}</small>{{end}}
                 </div>
                 {{end}}
                 {{if not .IsNew}}

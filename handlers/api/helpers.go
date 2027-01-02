@@ -35,8 +35,19 @@ func ErrorJSON(status int, message string, details ...any) *web.Response {
 	return web.JSON(body).WithStatus(status)
 }
 
-func isAuthenticated(r *web.Request) bool {
-	return auth.Check(r)
+// tokenUser finds the user whose token came with the request.
+func tokenUser(r *web.Request) (*models.User, error) {
+	return models.UserByToken(r, r.BearerToken())
+}
+
+// readsAll reports whether the request may see drafts and protected content, as
+// in the Control Panel. A token alone isn't enough.
+func readsAll(r *web.Request) (bool, error) {
+	user := auth.User[models.User](r)
+	if user == nil {
+		return false, nil
+	}
+	return user.HasPermission(r, "access cp")
 }
 
 func querySite(r *web.Request, defaultSite string) string {
@@ -177,6 +188,7 @@ func serializeEntry(e models.Entry, fields []string) map[string]any {
 		"order":      e.Order,
 		"collection": e.Collection,
 		"blueprint":  e.Blueprint,
+		"access":     e.Access,
 		"data":       e.Data.V,
 		"created_at": e.CreatedAt,
 		"updated_at": e.UpdatedAt,

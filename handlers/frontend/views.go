@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"log/slog"
 	"strings"
@@ -45,9 +46,9 @@ func pickView(r *web.Request, kind string, names ...string) string {
 
 var warned sync.Map
 
-func warnOnce(r *web.Request, key, message string, args ...any) {
+func warnOnce(ctx context.Context, key, message string, args ...any) {
 	if _, seen := warned.LoadOrStore(key, true); !seen {
-		slog.WarnContext(r, message, args...)
+		slog.WarnContext(ctx, message, args...)
 	}
 }
 

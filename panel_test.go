@@ -9,7 +9,6 @@ import (
 	"testing/fstest"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -155,11 +154,11 @@ func TestRolesAndUsersCannotEscalate(t *testing.T) {
 	as.Post("/cp/users/"+manager.ID, url.Values{"name": {"manager"}, "roles[]": {"manager", "author"}})
 	as.Post("/cp/users/"+admin.ID, url.Values{"name": {"Hacked"}})
 	// And in the API.
-	tok, err := auth.CreateToken(ctx, &manager, "t")
+	_, token, err := models.CreateToken(ctx, &manager, "cms_", "t")
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := client.WithToken(tok.PlainText())
+	api := client.WithToken(token)
 	yes := true
 	api.PostJSON("/api/cms/roles", map[string]any{"title": "Sneaky", "permissions": []string{"super"}}).AssertStatus(403)
 	api.PutJSON("/api/cms/roles/manager", map[string]any{"permissions": []string{"*"}}).AssertStatus(403)

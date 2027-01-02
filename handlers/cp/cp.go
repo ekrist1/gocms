@@ -34,6 +34,12 @@ type Controller struct {
 	// Templates and Layouts can be chosen for collections and entries.
 	Templates []frontend.View
 	Layouts   []frontend.View
+	// Access are the rules that can protect collections and entries.
+	Access frontend.AccessRules
+	// Session signs people in to the Control Panel, apart from the site's own users.
+	Session Session
+	// TokenPrefix starts each API token.
+	TokenPrefix string
 	// SetRenderers are the functions that packages registered to show sets.
 	SetRenderers   map[string]bard.SetRenderer
 	CPPrefix       string
@@ -70,50 +76,6 @@ func (c *Controller) saveFailed(r *web.Request, err error, path, duplicate strin
 	}
 	c.flashError(r, duplicate)
 	return web.Redirect(c.CPPrefix + path)
-}
-
-// --- Auth ---
-
-func (c *Controller) LoginForm(r *web.Request) *web.Response {
-	if auth.Check(r) {
-		return web.Redirect(c.CPPrefix)
-	}
-	return web.View("cms::cp.login", map[string]any{
-		"SiteName":       c.SiteName,
-		"CPPrefix":       c.CPPrefix,
-		"UISDK":          c.UISDK,
-		"UISDKScriptURL": c.UISDKScriptURL,
-		"UISDKStyleURL":  c.UISDKStyleURL,
-		"ErrorMsg":       func() string { v, _ := r.Session().Value[string]("cms_error"); return v }(),
-	})
-}
-
-func (c *Controller) Login(r *web.Request) *web.Response {
-	var form struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
-		Remember bool   `json:"remember"`
-	}
-	if err := r.BindInto(&form); err != nil {
-		c.flashError(r, "Please enter a valid email and password.")
-		return web.Redirect(c.CPPrefix + "/login")
-	}
-
-	if err := auth.Attempt(r, strings.ToLower(strings.TrimSpace(form.Email)), form.Password, form.Remember); err != nil {
-		c.flashError(r, "Invalid credentials. Please try again.")
-		return web.Redirect(c.CPPrefix + "/login")
-	}
-
-	if u := auth.User[models.User](r); u != nil {
-		now := time.Now().UTC()
-		_ = model.Update(r, u, db.Values{"last_login": &now})
-	}
-	return web.Redirect(c.CPPrefix)
-}
-
-func (c *Controller) Logout(r *web.Request) *web.Response {
-	_ = auth.Logout(r)
-	return web.Redirect(c.CPPrefix + "/login")
 }
 
 // --- Dashboard ---
@@ -313,10 +275,13 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 			if !ok || !picker.allows(name) {
 				return web.Abort(422)
 			}
-			if key == "template" {
+			switch key {
+			case "template":
 				settings.Template = name
-			} else {
+			case "layout":
 				settings.Layout = name
+			case "access":
+				settings.Access = name
 			}
 		}
 	}
@@ -332,6 +297,7 @@ func (c *Controller) CollectionSettings(r *web.Request) *web.Response {
 }
 
 type EntriesPage struct {
+	access                   frontend.AccessRules
 	Site                     string
 	Sites                    []string
 	Depth                    map[string]int
@@ -344,13 +310,22 @@ type EntriesPage struct {
 	Views      []viewPicker
 }
 
+// Protection names the rule that protects an entry, or is empty.
+func (p EntriesPage) Protection(entry models.Entry) string {
+	handle := entry.Protection(&p.Collection)
+	if rule, ok := p.access.Find(handle); ok {
+		return rule.Label()
+	}
+	return handle
+}
+
 func (c *Controller) EntriesIndex(r *web.Request) *web.Response {
 	handle := r.PathValue("collection")
 	col, err := model.Query[models.Collection]().WhereEq("handle", handle).First(r)
 	if err != nil {
 		return web.Fail(err)
 	}
-	page := EntriesPage{Configure: r.URL.Query().Get("settings") == "1", LayoutData: c.layout(r, col.Title), Collection: col, Site: c.DefaultSite}
+	page := EntriesPage{access: c.Access, Configure: r.URL.Query().Get("settings") == "1", LayoutData: c.layout(r, col.Title), Collection: col, Site: c.DefaultSite}
 	if col.Settings.V.Structure != nil {
 		page.Sites, err = model.Query[models.Entry]().WhereEq("collection", handle).Distinct().Pluck[string](r, "site")
 		if err != nil {
@@ -530,7 +505,7 @@ func (c *Controller) renderEntryForm(r *web.Request, col models.Collection, entr
 		IsNew:      isNew,
 		FieldForm:  form,
 		DateString: dateStr,
-		Views:      c.entryViews(r, entry, schema),
+		Views:      c.entryViews(r, col, entry, schema),
 	})
 	if errs.HasErrors() {
 		return response.WithStatus(422)
@@ -653,12 +628,15 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 		bpHandle = existing.Blueprint
 	}
 	form.convert(schema, data, errs)
+	access := existing.Access
 	for key, name := range form.Views.strings() {
-		picker, ok := findPicker(c.entryViews(r, existing, schema), key)
+		picker, ok := findPicker(c.entryViews(r, col, existing, schema), key)
 		if !ok || !picker.allows(name) {
 			return web.Abort(422)
 		}
-		if name == "" {
+		if key == "access" {
+			access = name
+		} else if name == "" {
 			delete(data, key)
 		} else {
 			data[key] = name
@@ -676,6 +654,7 @@ func (c *Controller) submitEntry(r *web.Request, preview bool) *web.Response {
 	}
 	entry.Data = db.NewJSON(data)
 	entry.Blueprint = bpHandle
+	entry.Access = access
 	entry.Date = entryDate
 	entry.Slug = slug
 	entry.Published = form.Published

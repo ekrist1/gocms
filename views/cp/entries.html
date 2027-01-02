@@ -47,11 +47,11 @@
     </label>
   </section>
   <section class="setting-group">
-    <h2>Appearance</h2>
+    <h2>Appearance and access</h2>
     {{range .Views}}
     <label class="setting">
       <span>{{.Label}}<small>{{.Hint}}</small></span>
-      <span><select class="control" name="view[{{.Name}}]"><option value="">Default</option>{{$current := .Current}}{{range .Choices}}<option value="{{.Name}}" {{if eq .Name $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{if .Missing}}<small class="text-rose-700">The view “{{.Current}}” doesn’t exist, so the default is used.</small>{{end}}</span>
+      <span><select class="control" name="view[{{.Name}}]"><option value="">{{.Default}}</option>{{$current := .Current}}{{range .Choices}}<option value="{{.Name}}" {{if eq .Name $current}}selected{{end}}>{{.Label}}</option>{{end}}</select>{{with .Warning}}<small class="text-rose-700">{{.}}</small>{{end}}</span>
     </label>
     {{end}}
   </section>
@@ -102,7 +102,7 @@
       <tbody>
       {{range $i,$entry:=.Entries}}
         <tr data-search="{{.Title}} {{.Slug}} {{with .URI}}{{.}}{{end}}" data-status="{{.Status}}" x-show="matches($el)">
-          <td><a {{if $structure}}style="padding-left:calc({{index $.Depth .ID}} * 1.5rem)"{{end}} class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="{{if index $.Depth .ID}}CornerDownRight{{else}}FileText{{end}}"></cms-icon>{{.Title}}{{if and $structure $structure.HasRoot (eq $i 0)}} <small class="pill">Root</small>{{end}}</a></td>
+          <td><a {{if $structure}}style="padding-left:calc({{index $.Depth .ID}} * 1.5rem)"{{end}} class="entry-name" href="{{$url}}/entries/{{.ID}}"><cms-icon name="{{if index $.Depth .ID}}CornerDownRight{{else}}FileText{{end}}"></cms-icon>{{.Title}}{{if and $structure $structure.HasRoot (eq $i 0)}} <small class="pill">Root</small>{{end}}{{with $.Protection $entry}} <small class="pill" title="Who can see it">{{.}}</small>{{end}}</a></td>
           <td>{{with .URI}}<a class="entry-url" href="{{.}}" target="_blank" rel="noopener">{{.}} <cms-icon name="ExternalLink"></cms-icon></a>{{else}}—{{end}}</td>
           <td><span class="status" data-state="{{.Status}}">{{.Status}}</span></td>
           <td class="hint">{{.UpdatedAt.Format "Jan 2, 2006 · 15:04"}}</td>

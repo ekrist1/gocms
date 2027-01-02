@@ -114,11 +114,12 @@ type NavItem struct {
 }
 
 // ResolveNavigation fills in the titles and addresses of entries. Items whose
-// entry visitors can't see are left out, with what is below them.
+// entry isn't published are left out, with what is below them. Protected entries
+// stay, because a menu often leads visitors to where they can sign in.
 func ResolveNavigation(ctx context.Context, nodes []TreeNode) ([]NavItem, error) {
 	entries := map[string]*Entry{}
 	if ids := NavigationEntries(nodes); len(ids) > 0 {
-		q, err := PublicEntries(ctx)
+		q, err := PublishedEntries(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -157,6 +158,19 @@ func resolveNodes(nodes []TreeNode, entries map[string]*Entry) []NavItem {
 		items = append(items, item)
 	}
 	return items
+}
+
+// KeepEntries leaves out the entries that aren't in ids, and what is below them.
+func KeepEntries(nodes []TreeNode, ids []string) []TreeNode {
+	out := []TreeNode{}
+	for _, node := range nodes {
+		if node.Entry != "" && !slices.Contains(ids, node.Entry) {
+			continue
+		}
+		node.Children = KeepEntries(node.Children, ids)
+		out = append(out, node)
+	}
+	return out
 }
 
 // NavigationEntries returns the IDs of the entries that items link to.

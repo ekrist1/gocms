@@ -1,0 +1,11 @@
+{{/* A tab and its panel have the same value. Without UI-SDK, the tabs are headings. */}}
+{{if cmsUISDK}}
+<ui-tabs class="example-tabs">
+  <ui-tabs-list aria-label="{{or .Fields.label "More information"}}">
+    {{range $i, $tab := .Fields.tabs}}<ui-tabs-tab value="{{$i}}"><button type="button">{{.title}}</button></ui-tabs-tab>{{end}}
+  </ui-tabs-list>
+  {{range $i, $tab := .Fields.tabs}}<ui-tabs-panel value="{{$i}}"><p>{{.text}}</p></ui-tabs-panel>{{end}}
+</ui-tabs>
+{{else}}
+{{range .Fields.tabs}}<h3>{{.title}}</h3><p>{{.text}}</p>{{end}}
+{{end}}

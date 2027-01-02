@@ -678,3 +678,15 @@ func TestEmptyAssetFieldAllowsSeveralFiles(t *testing.T) {
 		}
 	}
 }
+
+// The reset in panel.css must not win over UI-SDK's styles.
+func TestFrontendLayersUISDK(t *testing.T) {
+	client := newTestApp(t, func(cfg *gocms.Config) { cfg.UISDK = true; cfg.UISDKStyleURL = "https://ui-sdk.dev/web.css?a=1&b=2" })
+	if err := commands.SeedDemoData(client.Context(), "default", "public"); err != nil {
+		t.Fatal(err)
+	}
+	body := client.Get("/").AssertOK().AssertSee(`@import url("https://ui-sdk.dev/web.css?a=1`).AssertSee("layer(components)").Body
+	if strings.Index(body, "@layer") > strings.Index(body, "panel.css") {
+		t.Error("the order of the layers comes after panel.css")
+	}
+}

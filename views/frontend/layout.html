@@ -5,12 +5,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     {{head}}
-    <link rel="stylesheet" href="{{vendorAsset "cms" "panel.css"}}">
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     {{if .UISDK}}
-    <link rel="stylesheet" href="{{.UISDKStyleURL}}">
+    {{/* Above the reset in panel.css and below its utilities, also once UI-SDK
+         adds a layer of its own. Plain links keep the look they have without it. */}}
+    <style>@layer properties, theme, base, components, site, utilities; @import url("{{.UISDKStyleURL}}") layer(components); @layer site { a:not([data-slot]) { color: inherit; text-decoration: inherit } }</style>
     <script type="module" src="{{.UISDKScriptURL}}"></script>
     {{end}}
+    <link rel="stylesheet" href="{{vendorAsset "cms" "panel.css"}}">
     <link rel="stylesheet" href="{{vendorAsset "cms" "cp.css"}}">
 </head>
 <body class="min-h-screen bg-white text-slate-900 antialiased flex flex-col">

@@ -1,0 +1,10 @@
+{{/* Questions that open one at a time. The answers aren't hidden here, so that
+     people can read them if the script doesn't load. */}}
+<ui-accordion class="example-faq">
+  {{range $i, $row := .Fields.questions}}
+  <ui-accordion-item value="{{$i}}">
+    <ui-accordion-header><h3><ui-accordion-trigger><button type="button">{{.question}}</button></ui-accordion-trigger></h3></ui-accordion-header>
+    <ui-accordion-panel><p>{{.answer}}</p></ui-accordion-panel>
+  </ui-accordion-item>
+  {{end}}
+</ui-accordion>

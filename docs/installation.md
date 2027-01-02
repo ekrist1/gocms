@@ -56,6 +56,7 @@ cp .env.example .env
 go run . migrate
 go run . cms:seed-demo
 go run . db:seed members:demo
+go run . db:seed components:demo
 go run . serve
 ```
 
@@ -64,6 +65,7 @@ go run . serve
 | Site | `http://localhost:8000/` |
 | Control panel | `http://localhost:8000/cp` (`admin@example.com` / `password`) |
 | REST API | `http://localhost:8000/api/cms/collections` |
+| UI-SDK components | `http://localhost:8000/examples/ui-components` |
 | Member area | `http://localhost:8000/members` (`member@example.com` / `password`). Manage members and groups in the control panel |
 
 The demo accounts and the `APP_KEY` in `.env.example` are public. Never use either on a real site.
